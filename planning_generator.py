@@ -1,5 +1,6 @@
 from models import Player, Team, Round, Tournament
 from match_optimizer import MatchOptimizer
+from game_allocator import GameAllocator
 
 
 class PlanningGenerator:
@@ -21,28 +22,14 @@ class PlanningGenerator:
                 p2 = players[nb_players - 1 - i]
                 teams.append(Team(p1, p2))
 
-            rounds.append(
-                Round(
-                    number=round_index + 1,
-                    teams=teams,
-                )
-            )
+            rounds.append(Round(number=round_index + 1, teams=teams))
 
-            players = (
-                [players[0]]
-                + [players[-1]]
-                + players[1:-1]
-            )
+            players = [players[0]] + [players[-1]] + players[1:-1]
 
-        return Tournament(
-            players=self.players,
-            rounds=rounds,
-        )
+        return Tournament(players=self.players, rounds=rounds)
 
     def generate_tournament(self) -> Tournament:
         tournament = self.generate_rounds()
-
-        optimizer = MatchOptimizer()
-        tournament = optimizer.optimize(tournament)
-
+        tournament = MatchOptimizer().optimize(tournament)
+        tournament = GameAllocator().assign_games(tournament)
         return tournament

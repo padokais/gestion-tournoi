@@ -18,7 +18,7 @@ def print_tournament(tournament) -> None:
         print(f"\nManche {rnd.number}")
 
         for i, match in enumerate(rnd.matches, start=1):
-            print(f"  Match {i} : {match}")
+            print(f"  Match {i} [{match.game}] : {match}")
 
 
 def main() -> None:

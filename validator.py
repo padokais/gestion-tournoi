@@ -15,7 +15,9 @@ class Validator:
         ok &= self._validate_unique_pairs(tournament)
         ok &= self._validate_matches_per_round(tournament)
         ok &= self._validate_match_players(tournament)
-
+        ok &= self._validate_games(tournament)
+        
+        self._print_game_report(tournament)
         self._print_opponent_report(tournament)
 
         if ok:
@@ -165,3 +167,51 @@ class Validator:
                 f"max={max(per_player)}, "
                 f"total={sum(per_player)}"
             )
+
+    def _validate_games(self, tournament: Tournament) -> bool:
+        ok = True
+
+        for rnd in tournament.rounds:
+            games = [match.game for match in rnd.matches]
+
+            if any(game is None for game in games):
+                print(f"❌ Manche {rnd.number} : jeu manquant")
+                ok = False
+
+            if len(games) != len(set(games)):
+                print(f"❌ Manche {rnd.number} : jeu utilisé deux fois")
+                ok = False
+
+        if ok:
+            print("Jeux affectés correctement par manche ✅")
+
+        return ok
+
+    def _print_game_report(self, tournament: Tournament) -> None:
+        from collections import Counter, defaultdict
+
+        game_counter = Counter()
+        player_games = defaultdict(Counter)
+
+        for rnd in tournament.rounds:
+            for match in rnd.matches:
+                game_counter[match.game] += 1
+
+                for player in (
+                    match.team1.player1,
+                    match.team1.player2,
+                    match.team2.player1,
+                    match.team2.player2,
+                ):
+                    player_games[player.name][match.game] += 1
+
+        print("\n===== JEUX =====")
+
+        for game, count in sorted(game_counter.items()):
+            print(f"{game} : {count} match(s)")
+
+        print("\nJeux différents par joueur :")
+
+        for player in tournament.players:
+            count = len(player_games[player.name])
+            print(f"{player.name} : {count} jeu(x) différent(s)")
