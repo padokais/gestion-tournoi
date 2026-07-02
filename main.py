@@ -12,20 +12,19 @@ def create_players() -> list[Player]:
 
 
 def print_tournament(tournament) -> None:
-    print("\n===== PLANNING DES MATCHS =====")
+    print("\n===== PLANNING =====")
 
     for rnd in tournament.rounds:
         print(f"\nManche {rnd.number}")
 
-        for i, match in enumerate(rnd.matches, start=1):
-            print(f"  Match {i} [{match.game}] : {match}")
+        for index, match in enumerate(rnd.matches, start=1):
+            print(f"  Match {index} [{match.game}] : {match}")
 
 
 def main() -> None:
     players = create_players()
 
-    generator = PlanningGenerator(players)
-    tournament = generator.generate_tournament()
+    tournament = PlanningGenerator(players).generate_tournament()
 
     validator = Validator()
     valid = validator.validate_tournament(tournament)

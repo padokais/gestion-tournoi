@@ -6,43 +6,50 @@ from models import Tournament
 
 
 class GameAllocator:
-    def __init__(self, games: list[str] | None = None):
+    def __init__(self, games: list[str] | None = None, beam_width: int = 1000):
         self.games = games or GAMES
+        self.beam_width = beam_width
 
     def assign_games(self, tournament: Tournament) -> Tournament:
-        game_usage = Counter()
-        player_game_usage = defaultdict(Counter)
+        target_counts = self._target_game_counts(tournament)
 
-        target_total = self._target_game_counts(tournament)
+        states = [
+            {
+                "assignments": [],
+                "game_usage": Counter(),
+                "player_game_usage": defaultdict(Counter),
+                "score": 0,
+            }
+        ]
 
         for rnd in tournament.rounds:
-            best_assignment = None
-            best_score = None
+            new_states = []
 
-            for selected_games in permutations(self.games, len(rnd.matches)):
-                score = self._score_round(
-                    rnd.matches,
-                    selected_games,
-                    game_usage,
-                    player_game_usage,
-                    target_total,
-                )
+            for state in states:
+                for games_for_round in permutations(self.games, len(rnd.matches)):
+                    if not self._can_use_games(games_for_round, state["game_usage"], target_counts):
+                        continue
 
-                if best_score is None or score < best_score:
-                    best_score = score
-                    best_assignment = selected_games
+                    next_state = self._apply_round_assignment(
+                        state,
+                        rnd,
+                        games_for_round,
+                        target_counts,
+                    )
 
-            for match, game in zip(rnd.matches, best_assignment):
+                    new_states.append(next_state)
+
+            if not new_states:
+                raise RuntimeError("Impossible d'affecter les jeux avec les contraintes actuelles.")
+
+            new_states.sort(key=lambda s: s["score"])
+            states = new_states[: self.beam_width]
+
+        best = min(states, key=lambda s: self._final_score(s, tournament))
+
+        for rnd, games_for_round in zip(tournament.rounds, best["assignments"]):
+            for match, game in zip(rnd.matches, games_for_round):
                 match.game = game
-                game_usage[game] += 1
-
-                for player in (
-                    match.team1.player1,
-                    match.team1.player2,
-                    match.team2.player1,
-                    match.team2.player2,
-                ):
-                    player_game_usage[player.id][game] += 1
 
         return tournament
 
@@ -51,52 +58,95 @@ class GameAllocator:
         base = total_matches // len(self.games)
         extra = total_matches % len(self.games)
 
-        result = {}
+        return {
+            game: base + (1 if i < extra else 0)
+            for i, game in enumerate(self.games)
+        }
 
-        for i, game in enumerate(self.games):
-            result[game] = base + (1 if i < extra else 0)
-
-        return result
-
-    def _score_round(
+    def _can_use_games(
         self,
-        matches,
-        selected_games,
-        game_usage,
-        player_game_usage,
-        target_total,
+        games_for_round: tuple[str, ...],
+        game_usage: Counter,
+        target_counts: dict[str, int],
+    ) -> bool:
+        temp = game_usage.copy()
+
+        for game in games_for_round:
+            temp[game] += 1
+            if temp[game] > target_counts[game]:
+                return False
+
+        return True
+
+    def _apply_round_assignment(
+        self,
+        state: dict,
+        rnd,
+        games_for_round: tuple[str, ...],
+        target_counts: dict[str, int],
+    ) -> dict:
+        game_usage = state["game_usage"].copy()
+
+        player_game_usage = defaultdict(Counter)
+        for player_id, counter in state["player_game_usage"].items():
+            player_game_usage[player_id] = counter.copy()
+
+        for match, game in zip(rnd.matches, games_for_round):
+            game_usage[game] += 1
+
+            for player in self._players_in_match(match):
+                player_game_usage[player.id][game] += 1
+
+        score = self._partial_score(game_usage, player_game_usage, target_counts)
+
+        return {
+            "assignments": state["assignments"] + [games_for_round],
+            "game_usage": game_usage,
+            "player_game_usage": player_game_usage,
+            "score": score,
+        }
+
+    def _partial_score(
+        self,
+        game_usage: Counter,
+        player_game_usage: dict[int, Counter],
+        target_counts: dict[str, int],
     ) -> int:
         score = 0
-        temp_game_usage = game_usage.copy()
 
-        temp_player_game_usage = defaultdict(Counter)
-        for player_id, counter in player_game_usage.items():
-            temp_player_game_usage[player_id] = counter.copy()
+        for game, count in game_usage.items():
+            if count > target_counts[game]:
+                score += 10_000 * (count - target_counts[game])
 
-        for match, game in zip(matches, selected_games):
-            temp_game_usage[game] += 1
+        for counter in player_game_usage.values():
+            for game_count in counter.values():
+                if game_count == 2:
+                    score += 2
+                elif game_count == 3:
+                    score += 50
+                elif game_count >= 4:
+                    score += 500
 
-            if temp_game_usage[game] > target_total[game]:
-                score += 1000 * (temp_game_usage[game] - target_total[game])
-
-            for player in (
-                match.team1.player1,
-                match.team1.player2,
-                match.team2.player1,
-                match.team2.player2,
-            ):
-                temp_player_game_usage[player.id][game] += 1
-
-                count = temp_player_game_usage[player.id][game]
-                if count == 2:
-                    score += 1
-                elif count == 3:
-                    score += 20
-                elif count >= 4:
-                    score += 200
-
-        for counter in temp_player_game_usage.values():
             missing_games = len(self.games) - len(counter)
-            score += missing_games * 3
+            score += missing_games * 20
 
         return score
+
+    def _final_score(self, state: dict, tournament: Tournament) -> int:
+        score = state["score"]
+        player_game_usage = state["player_game_usage"]
+
+        for player in tournament.players:
+            games_played = len(player_game_usage[player.id])
+            missing = len(self.games) - games_played
+            score += missing * 10_000
+
+        return score
+
+    def _players_in_match(self, match):
+        return (
+            match.team1.player1,
+            match.team1.player2,
+            match.team2.player1,
+            match.team2.player2,
+        )

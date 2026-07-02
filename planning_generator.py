@@ -18,9 +18,12 @@ class PlanningGenerator:
             teams: list[Team] = []
 
             for i in range(nb_players // 2):
-                p1 = players[i]
-                p2 = players[nb_players - 1 - i]
-                teams.append(Team(p1, p2))
+                teams.append(
+                    Team(
+                        players[i],
+                        players[nb_players - 1 - i],
+                    )
+                )
 
             rounds.append(Round(number=round_index + 1, teams=teams))
 
