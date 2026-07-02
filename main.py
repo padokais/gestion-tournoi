@@ -11,27 +11,27 @@ def create_players() -> list[Player]:
     ]
 
 
-def print_rounds(tournament) -> None:
-    print("\n===== PLANNING DES BINÔMES =====")
+def print_tournament(tournament) -> None:
+    print("\n===== PLANNING DES MATCHS =====")
 
     for rnd in tournament.rounds:
         print(f"\nManche {rnd.number}")
 
-        for team in rnd.teams:
-            print(f"  - {team}")
+        for i, match in enumerate(rnd.matches, start=1):
+            print(f"  Match {i} : {match}")
 
 
 def main() -> None:
     players = create_players()
 
     generator = PlanningGenerator(players)
-    tournament = generator.generate_rounds()
+    tournament = generator.generate_tournament()
 
     validator = Validator()
-    valid = validator.validate_rounds(tournament)
+    valid = validator.validate_tournament(tournament)
 
     if valid:
-        print_rounds(tournament)
+        print_tournament(tournament)
 
 
 if __name__ == "__main__":

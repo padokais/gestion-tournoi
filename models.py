@@ -16,12 +16,14 @@ class Team:
         if self.player1.id > self.player2.id:
             old_player1 = self.player1
             old_player2 = self.player2
-
             object.__setattr__(self, "player1", old_player2)
             object.__setattr__(self, "player2", old_player1)
 
     def ids(self) -> tuple[int, int]:
         return self.player1.id, self.player2.id
+
+    def players(self) -> tuple[Player, Player]:
+        return self.player1, self.player2
 
     def contains(self, player: Player) -> bool:
         return player.id in self.ids()
@@ -36,6 +38,17 @@ class Match:
     team2: Team
     game: str | None = None
     winner: int | None = None
+
+    def opponent_pairs(self) -> list[tuple[int, int]]:
+        pairs = []
+        for p1 in self.team1.players():
+            for p2 in self.team2.players():
+                a, b = sorted((p1.id, p2.id))
+                pairs.append((a, b))
+        return pairs
+
+    def __str__(self) -> str:
+        return f"{self.team1}  VS  {self.team2}"
 
 
 @dataclass
