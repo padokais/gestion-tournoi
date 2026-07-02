@@ -1,4 +1,5 @@
 from config import NB_PLAYERS
+from excel_export import ExcelExporter
 from models import Player
 from planning_generator import PlanningGenerator
 from validator import Validator
@@ -30,6 +31,7 @@ def main() -> None:
     valid = validator.validate_tournament(tournament)
 
     if valid:
+        ExcelExporter().export(tournament)
         print_tournament(tournament)
 
 
