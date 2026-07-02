@@ -13,18 +13,53 @@ def _load_openpyxl():
 
     try:
         from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
         from openpyxl.worksheet.datavalidation import DataValidation
+        from openpyxl.utils import get_column_letter
     finally:
         if numpy_was_missing:
             sys.modules.pop("numpy", None)
 
-    return Workbook, DataValidation
+    return (
+        Alignment,
+        Border,
+        DataValidation,
+        Font,
+        PatternFill,
+        Side,
+        Workbook,
+        get_column_letter,
+    )
 
 
-Workbook, DataValidation = _load_openpyxl()
+(
+    Alignment,
+    Border,
+    DataValidation,
+    Font,
+    PatternFill,
+    Side,
+    Workbook,
+    get_column_letter,
+) = _load_openpyxl()
 
 
 class ExcelExporter:
+    TITLE_FILL = PatternFill("solid", fgColor="1F4E78")
+    TITLE_FONT = Font(color="FFFFFF", bold=True)
+    HEADER_FILL = PatternFill("solid", fgColor="D9E1F2")
+    ROUND_FILLS = (
+        PatternFill("solid", fgColor="FFFFFF"),
+        PatternFill("solid", fgColor="F2F2F2"),
+    )
+    WINNER_FILL = PatternFill("solid", fgColor="FFF2CC")
+    THIN_BORDER = Border(
+        left=Side(style="thin", color="BFBFBF"),
+        right=Side(style="thin", color="BFBFBF"),
+        top=Side(style="thin", color="BFBFBF"),
+        bottom=Side(style="thin", color="BFBFBF"),
+    )
+
     def __init__(self, output_path: Path | None = None):
         self.output_path = output_path or OUTPUT / "tournoi.xlsx"
 
@@ -43,7 +78,7 @@ class ExcelExporter:
         self._fill_results(results_sheet, planning_rows)
 
         ranking_sheet = workbook.create_sheet("Classement")
-        self._fill_ranking(ranking_sheet)
+        self._fill_ranking(ranking_sheet, tournament)
 
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         workbook.save(self.output_path)
@@ -51,29 +86,49 @@ class ExcelExporter:
         return self.output_path
 
     def _fill_parameters(self, sheet, tournament: Tournament) -> None:
+        sheet["A1"] = "Joueurs"
+        sheet["C1"] = "Jeux"
+        self._apply_title_style(sheet[1])
+
         for index, player in enumerate(tournament.players, start=2):
             sheet.cell(row=index, column=1, value=player.name)
 
         for index, game in enumerate(GAMES, start=2):
             sheet.cell(row=index, column=3, value=game)
 
-    def _fill_planning(self, sheet, rows: list[list[str | int]]) -> None:
+        self._apply_body_border(sheet)
+        self._auto_adjust_columns(sheet)
+
+    def _fill_planning(
+        self,
+        sheet,
+        rows: list[list[str | int]],
+        include_winner: bool = False,
+    ) -> None:
         headers = [
             "Manche",
+            "Terrain",
             "Jeu",
-            "Equipe A joueur 1",
-            "Equipe A joueur 2",
-            "Equipe B joueur 1",
-            "Equipe B joueur 2",
+            "Equipe A",
+            "Equipe B",
         ]
+
+        if include_winner:
+            headers.append("Vainqueur")
+
         sheet.append(headers)
+        self._apply_planning_header_style(sheet[1])
+        sheet.freeze_panes = "A2"
 
         for row in rows:
-            sheet.append(row)
+            sheet.append(row + ([""] if include_winner else []))
+
+        self._apply_round_fill(sheet, include_winner)
+        self._apply_body_border(sheet)
+        self._auto_adjust_columns(sheet)
 
     def _fill_results(self, sheet, rows: list[list[str | int]]) -> None:
-        self._fill_planning(sheet, rows)
-        sheet.cell(row=1, column=7, value="Equipe gagnante")
+        self._fill_planning(sheet, rows, include_winner=True)
 
         validation = DataValidation(
             type="list",
@@ -83,25 +138,86 @@ class ExcelExporter:
         sheet.add_data_validation(validation)
 
         if rows:
-            validation.add(f"G2:G{len(rows) + 1}")
+            validation.add(f"F2:F{len(rows) + 1}")
 
-    def _fill_ranking(self, sheet) -> None:
+            for row_index in range(2, len(rows) + 2):
+                sheet.cell(row=row_index, column=6).fill = self.WINNER_FILL
+
+        self._auto_adjust_columns(sheet)
+
+    def _fill_ranking(self, sheet, tournament: Tournament) -> None:
         sheet.append(["Joueur", "Victoires", "Défaites", "Points"])
+
+        for player in tournament.players:
+            sheet.append([player.name, "", "", ""])
+
+        self._apply_title_style(sheet[1])
+        self._apply_body_border(sheet)
+        self._auto_adjust_columns(sheet)
 
     def _planning_rows(self, tournament: Tournament) -> list[list[str | int]]:
         rows = []
 
         for rnd in tournament.rounds:
-            for match in rnd.matches:
+            for match_index, match in enumerate(rnd.matches, start=1):
                 rows.append(
                     [
                         rnd.number,
+                        f"Terrain {match_index}",
                         match.game,
-                        match.team1.player1.name,
-                        match.team1.player2.name,
-                        match.team2.player1.name,
-                        match.team2.player2.name,
+                        self._format_team(match.team1),
+                        self._format_team(match.team2),
                     ]
                 )
 
         return rows
+
+    def _format_team(self, team) -> str:
+        return f"{team.player1.name} / {team.player2.name}"
+
+    def _apply_title_style(self, cells) -> None:
+        for cell in cells:
+            if cell.value is None:
+                continue
+
+            cell.fill = self.TITLE_FILL
+            cell.font = self.TITLE_FONT
+            cell.alignment = Alignment(horizontal="center")
+
+    def _apply_planning_header_style(self, cells) -> None:
+        for cell in cells:
+            cell.fill = self.HEADER_FILL
+            cell.font = Font(bold=True)
+            cell.alignment = Alignment(horizontal="center")
+
+    def _apply_round_fill(self, sheet, include_winner: bool) -> None:
+        max_column = sheet.max_column
+
+        for row in sheet.iter_rows(min_row=2, max_col=max_column):
+            round_number = row[0].value
+            fill = self.ROUND_FILLS[int(round_number) % 2]
+
+            for cell in row:
+                if include_winner and cell.column == 6:
+                    cell.fill = self.WINNER_FILL
+                else:
+                    cell.fill = fill
+
+    def _apply_body_border(self, sheet) -> None:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if cell.value is not None:
+                    cell.border = self.THIN_BORDER
+
+    def _auto_adjust_columns(self, sheet) -> None:
+        for column_cells in sheet.columns:
+            max_length = 0
+            column_letter = get_column_letter(column_cells[0].column)
+
+            for cell in column_cells:
+                if cell.value is None:
+                    continue
+
+                max_length = max(max_length, len(str(cell.value)))
+
+            sheet.column_dimensions[column_letter].width = max_length + 2
