@@ -33,11 +33,18 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Manche",
         "Terrain",
         "Jeu",
-        "Equipe A",
-        "Equipe B",
+        "Equipe A - Joueur 1",
+        "Equipe A - Joueur 2",
+        "Equipe B - Joueur 1",
+        "Equipe B - Joueur 2",
     ]
     assert planning.freeze_panes == "A2"
-    assert " / " in planning["D2"].value
+    assert planning["C2"].value.startswith("=Paramètres!$C$")
+    assert planning["D2"].value.startswith("=Paramètres!$A$")
+    assert planning["E2"].value.startswith("=Paramètres!$A$")
+    assert planning["F2"].value.startswith("=Paramètres!$A$")
+    assert planning["G2"].value.startswith("=Paramètres!$A$")
+    assert " / " not in planning["D2"].value
     assert planning["A2"].fill.fgColor.rgb != planning["A5"].fill.fgColor.rgb
 
     results = workbook["Résultats"]
@@ -45,15 +52,22 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Manche",
         "Terrain",
         "Jeu",
-        "Equipe A",
-        "Equipe B",
+        "Equipe A - Joueur 1",
+        "Equipe A - Joueur 2",
+        "Equipe B - Joueur 1",
+        "Equipe B - Joueur 2",
         "Vainqueur",
     ]
-    assert results["F2"].fill.fgColor.rgb == "00FFF2CC"
+    assert results["C2"].value.startswith("=Paramètres!$C$")
+    assert results["D2"].value.startswith("=Paramètres!$A$")
+    assert results["E2"].value.startswith("=Paramètres!$A$")
+    assert results["F2"].value.startswith("=Paramètres!$A$")
+    assert results["G2"].value.startswith("=Paramètres!$A$")
+    assert results["H2"].fill.fgColor.rgb == "00FFF2CC"
     validations = list(results.data_validations.dataValidation)
     assert len(validations) == 1
     assert validations[0].formula1 == '"Equipe A,Equipe B"'
-    assert "F2:F34" in str(validations[0].sqref)
+    assert "H2:H34" in str(validations[0].sqref)
 
     ranking = workbook["Classement"]
     assert [cell.value for cell in ranking[1]] == [
@@ -63,4 +77,4 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Points",
     ]
     assert ranking.max_row == 13
-    assert ranking["A2"].value == tournament.players[0].name
+    assert ranking["A2"].value == "=Paramètres!$A$2"

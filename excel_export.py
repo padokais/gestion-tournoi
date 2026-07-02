@@ -109,8 +109,10 @@ class ExcelExporter:
             "Manche",
             "Terrain",
             "Jeu",
-            "Equipe A",
-            "Equipe B",
+            "Equipe A - Joueur 1",
+            "Equipe A - Joueur 2",
+            "Equipe B - Joueur 1",
+            "Equipe B - Joueur 2",
         ]
 
         if include_winner:
@@ -138,18 +140,18 @@ class ExcelExporter:
         sheet.add_data_validation(validation)
 
         if rows:
-            validation.add(f"F2:F{len(rows) + 1}")
+            validation.add(f"H2:H{len(rows) + 1}")
 
             for row_index in range(2, len(rows) + 2):
-                sheet.cell(row=row_index, column=6).fill = self.WINNER_FILL
+                sheet.cell(row=row_index, column=8).fill = self.WINNER_FILL
 
         self._auto_adjust_columns(sheet)
 
     def _fill_ranking(self, sheet, tournament: Tournament) -> None:
         sheet.append(["Joueur", "Victoires", "Défaites", "Points"])
 
-        for player in tournament.players:
-            sheet.append([player.name, "", "", ""])
+        for index, _player in enumerate(tournament.players, start=2):
+            sheet.append([self._player_formula(index), "", "", ""])
 
         self._apply_title_style(sheet[1])
         self._apply_body_border(sheet)
@@ -157,6 +159,14 @@ class ExcelExporter:
 
     def _planning_rows(self, tournament: Tournament) -> list[list[str | int]]:
         rows = []
+        player_rows = {
+            player.id: index
+            for index, player in enumerate(tournament.players, start=2)
+        }
+        game_rows = {
+            game: index
+            for index, game in enumerate(GAMES, start=2)
+        }
 
         for rnd in tournament.rounds:
             for match_index, match in enumerate(rnd.matches, start=1):
@@ -164,16 +174,21 @@ class ExcelExporter:
                     [
                         rnd.number,
                         f"Terrain {match_index}",
-                        match.game,
-                        self._format_team(match.team1),
-                        self._format_team(match.team2),
+                        self._game_formula(game_rows[match.game]),
+                        self._player_formula(player_rows[match.team1.player1.id]),
+                        self._player_formula(player_rows[match.team1.player2.id]),
+                        self._player_formula(player_rows[match.team2.player1.id]),
+                        self._player_formula(player_rows[match.team2.player2.id]),
                     ]
                 )
 
         return rows
 
-    def _format_team(self, team) -> str:
-        return f"{team.player1.name} / {team.player2.name}"
+    def _player_formula(self, row_index: int) -> str:
+        return f"=Paramètres!$A${row_index}"
+
+    def _game_formula(self, row_index: int) -> str:
+        return f"=Paramètres!$C${row_index}"
 
     def _apply_title_style(self, cells) -> None:
         for cell in cells:
@@ -198,7 +213,7 @@ class ExcelExporter:
             fill = self.ROUND_FILLS[int(round_number) % 2]
 
             for cell in row:
-                if include_winner and cell.column == 6:
+                if include_winner and cell.column == 8:
                     cell.fill = self.WINNER_FILL
                 else:
                     cell.fill = fill
