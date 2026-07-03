@@ -1,0 +1,66 @@
+from config import (
+    DEFAULT_GAME_MATCH_COUNTS,
+    DEFAULT_GAMES,
+    DEFAULT_PLAYERS,
+    DEFAULT_TOURNAMENT_DATE,
+    DEFAULT_TOURNAMENT_NAME,
+    load_tournament_config,
+)
+
+
+def test_load_tournament_config_from_yaml(tmp_path):
+    config_path = tmp_path / "config_tournoi.yaml"
+    config_path.write_text(
+        """
+tournoi:
+  nom: Tournoi test
+  date: 2026-08-15
+
+joueurs:
+  - Alice
+  - Bob
+  - Chloé
+  - David
+  - Emma
+  - Farid
+  - Gina
+  - Hugo
+
+jeux:
+  - nom: Kubb
+    matchs: 7
+  - nom: Cornhole
+    matchs: 7
+""",
+        encoding="utf-8",
+    )
+
+    loaded_config = load_tournament_config(config_path)
+
+    assert loaded_config["tournament_name"] == "Tournoi test"
+    assert loaded_config["tournament_date"] == "2026-08-15"
+    assert loaded_config["players"] == [
+        "Alice",
+        "Bob",
+        "Chloé",
+        "David",
+        "Emma",
+        "Farid",
+        "Gina",
+        "Hugo",
+    ]
+    assert loaded_config["games"] == ["Kubb", "Cornhole"]
+    assert loaded_config["game_match_counts"] == {
+        "Kubb": 7,
+        "Cornhole": 7,
+    }
+
+
+def test_load_tournament_config_falls_back_to_defaults(tmp_path):
+    loaded_config = load_tournament_config(tmp_path / "missing.yaml")
+
+    assert loaded_config["tournament_name"] == DEFAULT_TOURNAMENT_NAME
+    assert loaded_config["tournament_date"] == DEFAULT_TOURNAMENT_DATE
+    assert loaded_config["players"] == DEFAULT_PLAYERS
+    assert loaded_config["games"] == DEFAULT_GAMES
+    assert loaded_config["game_match_counts"] == DEFAULT_GAME_MATCH_COUNTS

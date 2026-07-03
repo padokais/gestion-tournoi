@@ -5,3 +5,4 @@ numpy
 networkx
 rich
 pytest
+pyYAML

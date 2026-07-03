@@ -2,11 +2,23 @@ from pathlib import Path
 import re
 import unicodedata
 
+import yaml
+
 # ----------------------------
-# Tournoi
+# Répertoires
 # ----------------------------
 
-PLAYERS = [
+ROOT = Path(__file__).parent
+
+DATA = ROOT / "data"
+OUTPUT = ROOT / "output"
+CONFIG_FILE = ROOT / "config_tournoi.yaml"
+
+# ----------------------------
+# Configuration par défaut
+# ----------------------------
+
+DEFAULT_PLAYERS = [
     "Joueur 1",
     "Joueur 2",
     "Joueur 3",
@@ -21,15 +33,10 @@ PLAYERS = [
     "Joueur 12",
 ]
 
-TOURNAMENT_NAME = "Tournoi jeux insolites"
-TOURNAMENT_DATE = "2026-07-04"
+DEFAULT_TOURNAMENT_NAME = "Tournoi jeux insolites"
+DEFAULT_TOURNAMENT_DATE = "2026-07-04"
 
-NB_PLAYERS = len(PLAYERS)
-NB_ROUNDS = 11
-NB_MATCHES_PER_ROUND = 3
-NB_GAMES = 7
-
-GAMES = [
+DEFAULT_GAMES = [
     "Cornhole",
     "Jeu de la grenouille",
     "Kubb",
@@ -39,7 +46,7 @@ GAMES = [
     "Bibock"
 ]
 
-GAME_MATCH_COUNTS = {
+DEFAULT_GAME_MATCH_COUNTS = {
     "Cornhole": 5,
     "Jeu de la grenouille": 5,
     "Kubb": 4,
@@ -50,13 +57,70 @@ GAME_MATCH_COUNTS = {
 }
 
 # ----------------------------
-# Répertoires
+# Tournoi
 # ----------------------------
 
-ROOT = Path(__file__).parent
 
-DATA = ROOT / "data"
-OUTPUT = ROOT / "output"
+def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
+    if not config_path.exists():
+        return _default_config()
+
+    with config_path.open(encoding="utf-8") as file:
+        data = yaml.safe_load(file) or {}
+
+    tournament = data.get("tournoi") or {}
+    players = data.get("joueurs") or []
+    games = data.get("jeux") or []
+
+    parsed_games = [
+        game
+        if isinstance(game, dict)
+        else {"nom": "", "matchs": None}
+        for game in games
+    ]
+
+    return {
+        "tournament_name": _as_string(tournament.get("nom", "")),
+        "tournament_date": _as_string(tournament.get("date", "")),
+        "players": [_as_string(player) for player in players],
+        "games": [_as_string(game.get("nom", "")) for game in parsed_games],
+        "game_match_counts": {
+            _as_string(game.get("nom", "")): game.get("matchs")
+            for game in parsed_games
+        },
+    }
+
+
+def _default_config() -> dict:
+    return {
+        "tournament_name": DEFAULT_TOURNAMENT_NAME,
+        "tournament_date": DEFAULT_TOURNAMENT_DATE,
+        "players": DEFAULT_PLAYERS,
+        "games": DEFAULT_GAMES,
+        "game_match_counts": DEFAULT_GAME_MATCH_COUNTS,
+    }
+
+
+def _as_string(value) -> str:
+    if value is None:
+        return ""
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return str(value)
+
+
+_TOURNAMENT_CONFIG = load_tournament_config()
+
+PLAYERS = _TOURNAMENT_CONFIG["players"]
+TOURNAMENT_NAME = _TOURNAMENT_CONFIG["tournament_name"]
+TOURNAMENT_DATE = _TOURNAMENT_CONFIG["tournament_date"]
+GAMES = _TOURNAMENT_CONFIG["games"]
+GAME_MATCH_COUNTS = _TOURNAMENT_CONFIG["game_match_counts"]
+
+NB_PLAYERS = len(PLAYERS)
+NB_ROUNDS = NB_PLAYERS - 1
+NB_MATCHES_PER_ROUND = NB_PLAYERS // 4
+NB_GAMES = len(GAMES)
 
 
 def tournament_output_filename() -> str:
