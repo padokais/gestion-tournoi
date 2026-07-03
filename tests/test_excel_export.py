@@ -11,6 +11,15 @@ def test_excel_file_is_created(tournament, tmp_path):
     assert output_path.exists()
 
 
+def assert_sortby_tiebreakers(formula: str) -> None:
+    assert "SORTBY" in formula
+    assert "Calculs!$D$2:$D$13,-1" in formula
+    assert "Calculs!$E$2:$E$13,-1" in formula
+    assert "Calculs!$F$2:$F$13,1" in formula
+    assert "Calculs!$B$2:$B$13,-1" in formula
+    assert "Calculs!$A$2:$A$13,1" in formula
+
+
 def test_excel_workbook_layout(tournament, tmp_path):
     output_path = ExcelExporter(tmp_path / "tournoi.xlsx").export(tournament)
     workbook = load_workbook(output_path)
@@ -103,6 +112,13 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert "XLOOKUP" in calculations["E2"].value
     assert "Tournoi!" in calculations["E2"].value
     assert "Calculs!$D$2:$D$13" in calculations["E2"].value
+    for row_index in range(2, 14):
+        buchholz_formula = calculations[f"E{row_index}"].value
+        assert isinstance(buchholz_formula, str)
+        assert buchholz_formula.startswith("=SUMPRODUCT")
+        assert "XLOOKUP" in buchholz_formula
+        assert "Tournoi!" in buchholz_formula
+        assert "Calculs!$D$2:$D$13" in buchholz_formula
     assert calculations["F2"].value == (
         "=SUMPRODUCT((Tournoi!$C$2:$C$34=A2)"
         "*XLOOKUP(Tournoi!$D$2:$D$34,Calculs!$A$2:$A$13,Calculs!$D$2:$D$13))"
@@ -116,6 +132,13 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert "XLOOKUP" in calculations["F2"].value
     assert "Tournoi!" in calculations["F2"].value
     assert "Calculs!$D$2:$D$13" in calculations["F2"].value
+    for row_index in range(2, 14):
+        partner_formula = calculations[f"F{row_index}"].value
+        assert isinstance(partner_formula, str)
+        assert partner_formula.startswith("=SUMPRODUCT")
+        assert "XLOOKUP" in partner_formula
+        assert "Tournoi!" in partner_formula
+        assert "Calculs!$D$2:$D$13" in partner_formula
     assert calculations.column_dimensions["A"].width == 18
     assert calculations.column_dimensions["B"].width == 10
     assert calculations.column_dimensions["C"].width == 10
@@ -166,6 +189,8 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert ranking["G2"].value.endswith(",1,6)")
     assert "Calculs!" in ranking["B2"].value
     assert "SORTBY" in ranking["B2"].value
+    for column in ("B", "C", "D", "E", "F", "G"):
+        assert_sortby_tiebreakers(ranking[f"{column}2"].value)
     assert ranking["A2"].fill.fgColor.rgb == "00FFD966"
     assert ranking["G2"].fill.fgColor.rgb == "00FFD966"
     assert ranking["A3"].fill.fgColor.rgb == "00D9E1F2"
