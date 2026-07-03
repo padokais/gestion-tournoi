@@ -1,4 +1,4 @@
-from config import NB_PLAYERS
+from config import PLAYERS
 from excel_export import ExcelExporter
 from models import Player
 from planning_generator import PlanningGenerator
@@ -7,8 +7,8 @@ from validator import Validator
 
 def create_players() -> list[Player]:
     return [
-        Player(id=i, name=f"Joueur {i + 1}")
-        for i in range(NB_PLAYERS)
+        Player(id=i, name=name)
+        for i, name in enumerate(PLAYERS)
     ]
 
 

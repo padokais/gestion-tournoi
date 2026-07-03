@@ -1,4 +1,4 @@
-from config import GAMES, GAME_MATCH_COUNTS
+from config import GAMES, GAME_MATCH_COUNTS, PLAYERS
 from excel_export import ExcelExporter
 from openpyxl import load_workbook
 
@@ -55,6 +55,8 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert parameters["C1"].font.bold
     assert parameters["E5"].font.bold
     assert len(parameters.conditional_formatting) == 1
+    for row_index, player_name in enumerate(PLAYERS, start=2):
+        assert parameters.cell(row=row_index, column=1).value == player_name
     for row_index, game in enumerate(GAMES, start=2):
         assert parameters.cell(row=row_index, column=3).value == game
         assert parameters.cell(row=row_index, column=4).value == GAME_MATCH_COUNTS[game]
