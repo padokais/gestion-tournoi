@@ -92,6 +92,11 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert "Résultats!" not in calculations["C2"].value
     assert calculations["D2"].value == "=B2*Paramètres!$F$2+C2*Paramètres!$F$3"
     assert calculations["E2"].value == 0
+    assert calculations.column_dimensions["A"].width == 18
+    assert calculations.column_dimensions["B"].width == 10
+    assert calculations.column_dimensions["C"].width == 10
+    assert calculations.column_dimensions["D"].width == 10
+    assert calculations.column_dimensions["E"].width == 20
 
     ranking = workbook["Classement"]
     assert ranking.freeze_panes == "A2"
@@ -175,3 +180,9 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert statistics["D19"].value == (
         '=COUNTIFS(Tournoi!$B$2:$B$34,A19,Tournoi!$G$2:$G$34,"Equipe B")'
     )
+    assert statistics.column_dimensions["A"].width == 18
+    assert statistics.column_dimensions["B"].width == 14
+    assert statistics.column_dimensions["C"].width == 10
+    assert statistics.column_dimensions["D"].width == 16
+    assert statistics.column_dimensions["E"].width == 16
+    assert statistics.column_dimensions["F"].width == 20

@@ -252,7 +252,7 @@ class ExcelExporter:
             ])
 
         self._apply_body_border(sheet)
-        self._auto_adjust_columns(sheet)
+        self._set_calculations_column_widths(sheet)
 
     def _fill_statistics(
         self,
@@ -320,7 +320,32 @@ class ExcelExporter:
         self._apply_title_style(sheet[1])
         self._apply_planning_header_style(sheet[games_header_row])
         self._apply_body_border(sheet)
-        self._auto_adjust_columns(sheet)
+        self._set_statistics_column_widths(sheet)
+
+    def _set_calculations_column_widths(self, sheet) -> None:
+        widths = {
+            "A": 18,
+            "B": 10,
+            "C": 10,
+            "D": 10,
+            "E": 20,
+        }
+
+        for column, width in widths.items():
+            sheet.column_dimensions[column].width = width
+
+    def _set_statistics_column_widths(self, sheet) -> None:
+        widths = {
+            "A": 18,
+            "B": 14,
+            "C": 10,
+            "D": 16,
+            "E": 16,
+            "F": 20,
+        }
+
+        for column, width in widths.items():
+            sheet.column_dimensions[column].width = width
 
     def _player_match_count_formula(
         self,
