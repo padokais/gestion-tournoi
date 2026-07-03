@@ -53,6 +53,10 @@ class ExcelExporter:
         PatternFill("solid", fgColor="F2F2F2"),
     )
     WINNER_FILL = PatternFill("solid", fgColor="FFF2CC")
+    GOLD_FILL = PatternFill("solid", fgColor="FFD966")
+    SILVER_FILL = PatternFill("solid", fgColor="D9E1F2")
+    BRONZE_FILL = PatternFill("solid", fgColor="F4B183")
+    LAST_PLACE_FILL = PatternFill("solid", fgColor="F4CCCC")
     THIN_BORDER = Border(
         left=Side(style="thin", color="BFBFBF"),
         right=Side(style="thin", color="BFBFBF"),
@@ -76,6 +80,7 @@ class ExcelExporter:
 
         calculations_sheet = workbook.create_sheet("Calculs")
         self._fill_calculations(calculations_sheet, tournament, len(planning_rows))
+        calculations_sheet.sheet_state = "hidden"
 
         ranking_sheet = workbook.create_sheet("Classement")
         self._fill_ranking(ranking_sheet, tournament)
@@ -169,8 +174,22 @@ class ExcelExporter:
             ])
 
         self._apply_title_style(sheet[1])
+        self._apply_ranking_highlights(sheet)
+        sheet.freeze_panes = "A2"
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)
+
+    def _apply_ranking_highlights(self, sheet) -> None:
+        row_fills = {
+            2: self.GOLD_FILL,
+            3: self.SILVER_FILL,
+            4: self.BRONZE_FILL,
+            sheet.max_row: self.LAST_PLACE_FILL,
+        }
+
+        for row_index, fill in row_fills.items():
+            for cell in sheet[row_index]:
+                cell.fill = fill
 
     def _ranking_formula(
         self,

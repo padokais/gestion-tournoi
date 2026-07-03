@@ -61,6 +61,7 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert "H2:H34" in str(validations[0].sqref)
 
     calculations = workbook["Calculs"]
+    assert calculations.sheet_state == "hidden"
     assert [cell.value for cell in calculations[1]] == [
         "Joueur",
         "Victoires",
@@ -88,6 +89,7 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert calculations["E2"].value == 0
 
     ranking = workbook["Classement"]
+    assert ranking.freeze_panes == "A2"
     assert [cell.value for cell in ranking[1]] == [
         "Rang",
         "Joueur",
@@ -118,3 +120,11 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert ranking["F2"].value.endswith(",1,5)")
     assert "Calculs!" in ranking["B2"].value
     assert "SORTBY" in ranking["B2"].value
+    assert ranking["A2"].fill.fgColor.rgb == "00FFD966"
+    assert ranking["F2"].fill.fgColor.rgb == "00FFD966"
+    assert ranking["A3"].fill.fgColor.rgb == "00D9E1F2"
+    assert ranking["F3"].fill.fgColor.rgb == "00D9E1F2"
+    assert ranking["A4"].fill.fgColor.rgb == "00F4B183"
+    assert ranking["F4"].fill.fgColor.rgb == "00F4B183"
+    assert ranking["A13"].fill.fgColor.rgb == "00F4CCCC"
+    assert ranking["F13"].fill.fgColor.rgb == "00F4CCCC"
