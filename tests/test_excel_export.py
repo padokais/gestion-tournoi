@@ -44,8 +44,17 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert parameters["F2"].value == 1
     assert parameters["E3"].value == "Points défaite"
     assert parameters["F3"].value == 0
+    assert parameters["E5"].value == "Contrôle des matchs"
+    assert parameters["E6"].value == "Matchs totaux du tournoi"
+    assert parameters["F6"].value == "=COUNTA(Tournoi!$B:$B)-1"
+    assert parameters["E7"].value == "Matchs souhaités renseignés"
+    assert parameters["F7"].value == "=SUM($D$2:$D$8)"
+    assert parameters["E8"].value == "Écart"
+    assert parameters["F8"].value == "=F7-F6"
     assert parameters["A1"].font.bold
     assert parameters["C1"].font.bold
+    assert parameters["E5"].font.bold
+    assert len(parameters.conditional_formatting) == 1
     for row_index, game in enumerate(GAMES, start=2):
         assert parameters.cell(row=row_index, column=3).value == game
         assert parameters.cell(row=row_index, column=4).value == GAME_MATCH_COUNTS[game]

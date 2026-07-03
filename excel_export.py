@@ -13,6 +13,7 @@ def _load_openpyxl():
 
     try:
         from openpyxl import Workbook
+        from openpyxl.formatting.rule import CellIsRule
         from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
         from openpyxl.worksheet.datavalidation import DataValidation
         from openpyxl.utils import get_column_letter
@@ -23,6 +24,7 @@ def _load_openpyxl():
     return (
         Alignment,
         Border,
+        CellIsRule,
         DataValidation,
         Font,
         PatternFill,
@@ -35,6 +37,7 @@ def _load_openpyxl():
 (
     Alignment,
     Border,
+    CellIsRule,
     DataValidation,
     Font,
     PatternFill,
@@ -57,6 +60,8 @@ class ExcelExporter:
     SILVER_FILL = PatternFill("solid", fgColor="D9E1F2")
     BRONZE_FILL = PatternFill("solid", fgColor="F4B183")
     LAST_PLACE_FILL = PatternFill("solid", fgColor="F4CCCC")
+    CONTROL_OK_FILL = PatternFill("solid", fgColor="C6EFCE")
+    CONTROL_ERROR_FILL = PatternFill("solid", fgColor="F4CCCC")
     THIN_BORDER = Border(
         left=Side(style="thin", color="BFBFBF"),
         right=Side(style="thin", color="BFBFBF"),
@@ -111,8 +116,36 @@ class ExcelExporter:
             sheet.cell(row=index, column=3, value=game)
             sheet.cell(row=index, column=4, value=GAME_MATCH_COUNTS[game])
 
+        self._fill_match_quota_control(sheet)
+
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)
+
+    def _fill_match_quota_control(self, sheet) -> None:
+        last_game_row = len(GAMES) + 1
+
+        sheet["E5"] = "Contrôle des matchs"
+        sheet["E6"] = "Matchs totaux du tournoi"
+        sheet["F6"] = "=COUNTA(Tournoi!$B:$B)-1"
+        sheet["E7"] = "Matchs souhaités renseignés"
+        sheet["F7"] = f"=SUM($D$2:$D${last_game_row})"
+        sheet["E8"] = "Écart"
+        sheet["F8"] = "=F7-F6"
+
+        self._apply_title_style(sheet[5][4:6])
+
+        for row in sheet.iter_rows(min_row=6, max_row=8, min_col=5, max_col=6):
+            for cell in row:
+                cell.fill = self.HEADER_FILL
+
+        sheet.conditional_formatting.add(
+            "F8",
+            CellIsRule(operator="equal", formula=["0"], fill=self.CONTROL_OK_FILL),
+        )
+        sheet.conditional_formatting.add(
+            "F8",
+            CellIsRule(operator="notEqual", formula=["0"], fill=self.CONTROL_ERROR_FILL),
+        )
 
     def _fill_tournament(
         self,
