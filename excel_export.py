@@ -85,6 +85,9 @@ class ExcelExporter:
         ranking_sheet = workbook.create_sheet("Classement")
         self._fill_ranking(ranking_sheet, tournament)
 
+        statistics_sheet = workbook.create_sheet("Statistiques")
+        self._fill_statistics(statistics_sheet, tournament, len(planning_rows))
+
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         workbook.save(self.output_path)
 
@@ -230,6 +233,102 @@ class ExcelExporter:
 
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)
+
+    def _fill_statistics(
+        self,
+        sheet,
+        tournament: Tournament,
+        planning_row_count: int,
+    ) -> None:
+        first_tournament_row = 2
+        last_tournament_row = planning_row_count + 1
+
+        sheet.append([
+            "Joueur",
+            "Matchs joués",
+            "Victoires",
+            "Défaites",
+            "Taux de victoire",
+            "Jeux différents joués",
+        ])
+
+        for row_index, _player in enumerate(tournament.players, start=2):
+            sheet.append([
+                f"=Calculs!A{row_index}",
+                self._player_match_count_formula(row_index, first_tournament_row, last_tournament_row),
+                f"=Calculs!B{row_index}",
+                f"=Calculs!C{row_index}",
+                f"=IF(B{row_index}=0,0,C{row_index}/B{row_index})",
+                self._different_games_count_formula(
+                    row_index,
+                    first_tournament_row,
+                    last_tournament_row,
+                ),
+            ])
+
+        games_header_row = 18
+        sheet.cell(row=games_header_row, column=1, value="Jeu")
+        sheet.cell(row=games_header_row, column=2, value="Nombre de matchs")
+        sheet.cell(row=games_header_row, column=3, value="Victoires Equipe A")
+        sheet.cell(row=games_header_row, column=4, value="Victoires Equipe B")
+
+        for row_index, _game in enumerate(GAMES, start=games_header_row + 1):
+            parameter_row = row_index - games_header_row + 1
+            sheet.cell(row=row_index, column=1, value=self._game_formula(parameter_row))
+            sheet.cell(
+                row=row_index,
+                column=2,
+                value=f"=COUNTIF(Tournoi!$C${first_tournament_row}:$C${last_tournament_row},A{row_index})",
+            )
+            sheet.cell(
+                row=row_index,
+                column=3,
+                value=(
+                    f'=COUNTIFS(Tournoi!$C${first_tournament_row}:$C${last_tournament_row},A{row_index},'
+                    f'Tournoi!$H${first_tournament_row}:$H${last_tournament_row},"Equipe A")'
+                ),
+            )
+            sheet.cell(
+                row=row_index,
+                column=4,
+                value=(
+                    f'=COUNTIFS(Tournoi!$C${first_tournament_row}:$C${last_tournament_row},A{row_index},'
+                    f'Tournoi!$H${first_tournament_row}:$H${last_tournament_row},"Equipe B")'
+                ),
+            )
+
+        self._apply_title_style(sheet[1])
+        self._apply_planning_header_style(sheet[games_header_row])
+        self._apply_body_border(sheet)
+        self._auto_adjust_columns(sheet)
+
+    def _player_match_count_formula(
+        self,
+        row_index: int,
+        first_tournament_row: int,
+        last_tournament_row: int,
+    ) -> str:
+        return (
+            f"=COUNTIF(Tournoi!$D${first_tournament_row}:$G${last_tournament_row},"
+            f"A{row_index})"
+        )
+
+    def _different_games_count_formula(
+        self,
+        row_index: int,
+        first_tournament_row: int,
+        last_tournament_row: int,
+    ) -> str:
+        player_condition = (
+            f"(Tournoi!$D${first_tournament_row}:$D${last_tournament_row}=A{row_index})"
+            f"+(Tournoi!$E${first_tournament_row}:$E${last_tournament_row}=A{row_index})"
+            f"+(Tournoi!$F${first_tournament_row}:$F${last_tournament_row}=A{row_index})"
+            f"+(Tournoi!$G${first_tournament_row}:$G${last_tournament_row}=A{row_index})"
+        )
+        return (
+            f"=COUNTA(UNIQUE(FILTER(Tournoi!$C${first_tournament_row}:$C${last_tournament_row},"
+            f"{player_condition})))"
+        )
 
     def _victories_formula(
         self,

@@ -20,6 +20,7 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Tournoi",
         "Calculs",
         "Classement",
+        "Statistiques",
     ]
     assert "Planning" not in workbook.sheetnames
     assert "Résultats" not in workbook.sheetnames
@@ -128,3 +129,39 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert ranking["F4"].fill.fgColor.rgb == "00F4B183"
     assert ranking["A13"].fill.fgColor.rgb == "00F4CCCC"
     assert ranking["F13"].fill.fgColor.rgb == "00F4CCCC"
+
+    statistics = workbook["Statistiques"]
+    assert [cell.value for cell in statistics[1][:6]] == [
+        "Joueur",
+        "Matchs joués",
+        "Victoires",
+        "Défaites",
+        "Taux de victoire",
+        "Jeux différents joués",
+    ]
+    assert statistics["A2"].value == "=Calculs!A2"
+    assert statistics["B2"].value == "=COUNTIF(Tournoi!$D$2:$G$34,A2)"
+    assert statistics["C2"].value == "=Calculs!B2"
+    assert statistics["D2"].value == "=Calculs!C2"
+    assert statistics["E2"].value == "=IF(B2=0,0,C2/B2)"
+    assert statistics["F2"].value == (
+        "=COUNTA(UNIQUE(FILTER(Tournoi!$C$2:$C$34,"
+        "(Tournoi!$D$2:$D$34=A2)"
+        "+(Tournoi!$E$2:$E$34=A2)"
+        "+(Tournoi!$F$2:$F$34=A2)"
+        "+(Tournoi!$G$2:$G$34=A2))))"
+    )
+    assert [cell.value for cell in statistics[18][:4]] == [
+        "Jeu",
+        "Nombre de matchs",
+        "Victoires Equipe A",
+        "Victoires Equipe B",
+    ]
+    assert statistics["A19"].value == "=Paramètres!$C$2"
+    assert statistics["B19"].value == "=COUNTIF(Tournoi!$C$2:$C$34,A19)"
+    assert statistics["C19"].value == (
+        '=COUNTIFS(Tournoi!$C$2:$C$34,A19,Tournoi!$H$2:$H$34,"Equipe A")'
+    )
+    assert statistics["D19"].value == (
+        '=COUNTIFS(Tournoi!$C$2:$C$34,A19,Tournoi!$H$2:$H$34,"Equipe B")'
+    )
