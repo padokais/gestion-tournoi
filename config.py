@@ -1,4 +1,6 @@
 from pathlib import Path
+import re
+import unicodedata
 
 # ----------------------------
 # Tournoi
@@ -18,6 +20,9 @@ PLAYERS = [
     "Joueur 11",
     "Joueur 12",
 ]
+
+TOURNAMENT_NAME = "Tournoi jeux insolites"
+TOURNAMENT_DATE = "2026-07-04"
 
 NB_PLAYERS = len(PLAYERS)
 NB_ROUNDS = 11
@@ -58,3 +63,13 @@ ROOT = Path(__file__).parent
 
 DATA = ROOT / "data"
 OUTPUT = ROOT / "output"
+
+
+def tournament_output_filename() -> str:
+    normalized_name = unicodedata.normalize("NFKD", TOURNAMENT_NAME)
+    ascii_name = normalized_name.encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", ascii_name).strip("_")
+    return f"{slug}_{TOURNAMENT_DATE}.xlsx"
+
+
+TOURNAMENT_OUTPUT = OUTPUT / tournament_output_filename()

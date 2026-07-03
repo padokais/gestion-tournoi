@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys
 
-from config import GAMES, GAME_MATCH_COUNTS, OUTPUT
+from config import GAMES, GAME_MATCH_COUNTS, TOURNAMENT_DATE, TOURNAMENT_NAME, TOURNAMENT_OUTPUT
 from models import Tournament
 
 
@@ -70,7 +70,7 @@ class ExcelExporter:
     )
 
     def __init__(self, output_path: Path | None = None):
-        self.output_path = output_path or OUTPUT / "tournoi.xlsx"
+        self.output_path = output_path or TOURNAMENT_OUTPUT
 
     def export(self, tournament: Tournament) -> Path:
         workbook = Workbook()
@@ -107,6 +107,10 @@ class ExcelExporter:
         sheet["F2"] = 1
         sheet["E3"] = "Points défaite"
         sheet["F3"] = 0
+        sheet["E10"] = "Tournoi"
+        sheet["F10"] = TOURNAMENT_NAME
+        sheet["E11"] = "Date"
+        sheet["F11"] = TOURNAMENT_DATE
         self._apply_title_style(sheet[1])
 
         for index, player in enumerate(tournament.players, start=2):
@@ -117,6 +121,7 @@ class ExcelExporter:
             sheet.cell(row=index, column=4, value=GAME_MATCH_COUNTS[game])
 
         self._fill_match_quota_control(sheet)
+        self._apply_title_style(sheet[10][4:6])
 
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)

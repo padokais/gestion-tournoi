@@ -1,4 +1,4 @@
-from config import GAMES, GAME_MATCH_COUNTS, PLAYERS
+from config import GAMES, GAME_MATCH_COUNTS, PLAYERS, TOURNAMENT_DATE, TOURNAMENT_NAME, TOURNAMENT_OUTPUT
 from excel_export import ExcelExporter
 from openpyxl import load_workbook
 
@@ -7,6 +7,17 @@ def test_excel_file_is_created(tournament, tmp_path):
     output_path = tmp_path / "tournoi.xlsx"
 
     exported_path = ExcelExporter(output_path).export(tournament)
+
+    assert exported_path == output_path
+    assert output_path.exists()
+
+
+def test_default_excel_file_uses_tournament_name(tournament, monkeypatch, tmp_path):
+    output_path = tmp_path / TOURNAMENT_OUTPUT.name
+
+    monkeypatch.setattr("excel_export.TOURNAMENT_OUTPUT", output_path)
+
+    exported_path = ExcelExporter().export(tournament)
 
     assert exported_path == output_path
     assert output_path.exists()
@@ -51,6 +62,10 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert parameters["F7"].value == "=SUM($D$2:$D$8)"
     assert parameters["E8"].value == "Écart"
     assert parameters["F8"].value == "=F7-F6"
+    assert parameters["E10"].value == "Tournoi"
+    assert parameters["F10"].value == TOURNAMENT_NAME
+    assert parameters["E11"].value == "Date"
+    assert parameters["F11"].value == TOURNAMENT_DATE
     assert parameters["A1"].font.bold
     assert parameters["C1"].font.bold
     assert parameters["E5"].font.bold
