@@ -259,7 +259,12 @@ class ExcelExporter:
                 self._victories_formula(player_cell, first_result_row, last_result_row),
                 self._defeats_formula(player_cell, first_result_row, last_result_row),
                 f"=B{row_index}*Paramètres!$F$2+C{row_index}*Paramètres!$F$3",
-                0,
+                self._buchholz_formula(
+                    player_cell,
+                    first_result_row,
+                    last_result_row,
+                    len(tournament.players) + 1,
+                ),
                 0,
             ])
 
@@ -401,6 +406,27 @@ class ExcelExporter:
             f'+SUMPRODUCT((Tournoi!$G${first_result_row}:$G${last_result_row}="Equipe B")'
             f'*((Tournoi!$E${first_result_row}:$E${last_result_row}={player_cell})'
             f'+(Tournoi!$F${first_result_row}:$F${last_result_row}={player_cell})))'
+        )
+
+    def _buchholz_formula(
+        self,
+        player_cell: str,
+        first_tournament_row: int,
+        last_tournament_row: int,
+        last_calculation_row: int,
+    ) -> str:
+        player_range = f"Calculs!$A$2:$A${last_calculation_row}"
+        points_range = f"Calculs!$D$2:$D${last_calculation_row}"
+
+        return (
+            f"=SUMPRODUCT(((Tournoi!$C${first_tournament_row}:$C${last_tournament_row}={player_cell})"
+            f"+(Tournoi!$D${first_tournament_row}:$D${last_tournament_row}={player_cell}))"
+            f"*(XLOOKUP(Tournoi!$E${first_tournament_row}:$E${last_tournament_row},{player_range},{points_range})"
+            f"+XLOOKUP(Tournoi!$F${first_tournament_row}:$F${last_tournament_row},{player_range},{points_range})))"
+            f"+SUMPRODUCT(((Tournoi!$E${first_tournament_row}:$E${last_tournament_row}={player_cell})"
+            f"+(Tournoi!$F${first_tournament_row}:$F${last_tournament_row}={player_cell}))"
+            f"*(XLOOKUP(Tournoi!$C${first_tournament_row}:$C${last_tournament_row},{player_range},{points_range})"
+            f"+XLOOKUP(Tournoi!$D${first_tournament_row}:$D${last_tournament_row},{player_range},{points_range})))"
         )
 
     def _defeats_formula(
