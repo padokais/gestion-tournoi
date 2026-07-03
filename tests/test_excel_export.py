@@ -23,6 +23,16 @@ def test_default_excel_file_uses_tournament_name(tournament, monkeypatch, tmp_pa
     assert output_path.exists()
 
 
+def test_excel_export_creates_output_directory(tournament, tmp_path):
+    output_path = tmp_path / "missing-output" / "tournoi.xlsx"
+
+    exported_path = ExcelExporter(output_path).export(tournament)
+
+    assert exported_path == output_path
+    assert output_path.exists()
+    assert output_path.parent.exists()
+
+
 def assert_sortby_tiebreakers(formula: str) -> None:
     assert "SORTBY" in formula
     assert "Calculs!$D$2:$D$13,-1" in formula

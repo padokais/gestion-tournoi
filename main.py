@@ -1,13 +1,14 @@
-from config import PLAYERS
+from config import GAME_MATCH_COUNTS, GAMES, PLAYERS, TOURNAMENT_DATE, TOURNAMENT_NAME
 from excel_export import ExcelExporter
 from models import Player
 from planning_generator import PlanningGenerator
+from validation_config import ConfigurationError, validate_configuration
 from validator import Validator
 
 
 def create_players() -> list[Player]:
     return [
-        Player(id=i, name=name)
+        Player(id=i, name=name.strip())
         for i, name in enumerate(PLAYERS)
     ]
 
@@ -23,6 +24,18 @@ def print_tournament(tournament) -> None:
 
 
 def main() -> None:
+    try:
+        validate_configuration(
+            players=PLAYERS,
+            games=GAMES,
+            game_match_counts=GAME_MATCH_COUNTS,
+            tournament_name=TOURNAMENT_NAME,
+            tournament_date=TOURNAMENT_DATE,
+        )
+    except ConfigurationError as error:
+        print(error)
+        return
+
     players = create_players()
 
     tournament = PlanningGenerator(players).generate_tournament()
@@ -31,7 +44,12 @@ def main() -> None:
     valid = validator.validate_tournament(tournament)
 
     if valid:
-        ExcelExporter().export(tournament)
+        try:
+            ExcelExporter().export(tournament)
+        except RuntimeError as error:
+            print(error)
+            return
+
         print_tournament(tournament)
 
 

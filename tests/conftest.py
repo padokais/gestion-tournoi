@@ -14,7 +14,7 @@ from planning_generator import PlanningGenerator
 @pytest.fixture(scope="session")
 def tournament():
     players = [
-        Player(id=i, name=name)
+        Player(id=i, name=name.strip())
         for i, name in enumerate(PLAYERS)
     ]
     return PlanningGenerator(players).generate_tournament()

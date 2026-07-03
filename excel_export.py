@@ -94,7 +94,20 @@ class ExcelExporter:
         self._fill_statistics(statistics_sheet, tournament, len(planning_rows))
 
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
-        workbook.save(self.output_path)
+        try:
+            workbook.save(self.output_path)
+        except PermissionError as error:
+            raise RuntimeError(
+                "Impossible d'écrire le fichier Excel. "
+                "Fermez le fichier s'il est ouvert, puis réessayez : "
+                f"{self.output_path}"
+            ) from error
+        except OSError as error:
+            raise RuntimeError(
+                "Impossible d'écrire le fichier Excel. "
+                "Vérifiez le dossier de sortie et les permissions : "
+                f"{self.output_path}"
+            ) from error
 
         return self.output_path
 

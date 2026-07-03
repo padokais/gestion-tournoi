@@ -49,12 +49,6 @@ GAME_MATCH_COUNTS = {
     "Bibock": 5,
 }
 
-if len(set(PLAYERS)) != len(PLAYERS):
-    raise ValueError("Les noms des joueurs doivent être uniques.")
-
-if set(GAMES) != set(GAME_MATCH_COUNTS):
-    raise ValueError("Les jeux et les quotas GAME_MATCH_COUNTS doivent correspondre.")
-
 # ----------------------------
 # Répertoires
 # ----------------------------
