@@ -39,7 +39,6 @@ def test_excel_workbook_layout(tournament, tmp_path):
     tournament_sheet = workbook["Tournoi"]
     assert [cell.value for cell in tournament_sheet[1]] == [
         "Manche",
-        "Terrain",
         "Jeu",
         "Equipe A - Joueur 1",
         "Equipe A - Joueur 2",
@@ -47,19 +46,24 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Equipe B - Joueur 2",
         "Équipe gagnante",
     ]
+    assert "Terrain" not in [cell.value for cell in tournament_sheet[1]]
     assert tournament_sheet.freeze_panes == "A2"
-    assert tournament_sheet["C2"].value.startswith("=Paramètres!$C$")
+    assert tournament_sheet["B2"].value.startswith("=Paramètres!$C$")
+    assert tournament_sheet["C2"].value.startswith("=Paramètres!$A$")
     assert tournament_sheet["D2"].value.startswith("=Paramètres!$A$")
     assert tournament_sheet["E2"].value.startswith("=Paramètres!$A$")
     assert tournament_sheet["F2"].value.startswith("=Paramètres!$A$")
-    assert tournament_sheet["G2"].value.startswith("=Paramètres!$A$")
-    assert " / " not in tournament_sheet["D2"].value
+    assert " / " not in tournament_sheet["C2"].value
     assert tournament_sheet["A2"].fill.fgColor.rgb != tournament_sheet["A5"].fill.fgColor.rgb
-    assert tournament_sheet["H2"].fill.fgColor.rgb == "00FFF2CC"
+    assert tournament_sheet["G2"].fill.fgColor.rgb == "00FFF2CC"
+    assert "A2:A4" in [str(merged_range) for merged_range in tournament_sheet.merged_cells.ranges]
+    assert "A5:A7" in [str(merged_range) for merged_range in tournament_sheet.merged_cells.ranges]
+    assert tournament_sheet["A2"].alignment.horizontal == "center"
+    assert tournament_sheet["A2"].alignment.vertical == "center"
     validations = list(tournament_sheet.data_validations.dataValidation)
     assert len(validations) == 1
     assert validations[0].formula1 == '"Equipe A,Equipe B"'
-    assert "H2:H34" in str(validations[0].sqref)
+    assert "G2:G34" in str(validations[0].sqref)
 
     calculations = workbook["Calculs"]
     assert calculations.sheet_state == "hidden"
@@ -73,16 +77,16 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert calculations.max_row == 13
     assert calculations["A2"].value == "=Paramètres!$A$2"
     assert calculations["B2"].value == (
-        '=SUMPRODUCT((Tournoi!$H$2:$H$34="Equipe A")'
-        '*((Tournoi!$D$2:$D$34=A2)+(Tournoi!$E$2:$E$34=A2)))'
-        '+SUMPRODUCT((Tournoi!$H$2:$H$34="Equipe B")'
-        '*((Tournoi!$F$2:$F$34=A2)+(Tournoi!$G$2:$G$34=A2)))'
+        '=SUMPRODUCT((Tournoi!$G$2:$G$34="Equipe A")'
+        '*((Tournoi!$C$2:$C$34=A2)+(Tournoi!$D$2:$D$34=A2)))'
+        '+SUMPRODUCT((Tournoi!$G$2:$G$34="Equipe B")'
+        '*((Tournoi!$E$2:$E$34=A2)+(Tournoi!$F$2:$F$34=A2)))'
     )
     assert calculations["C2"].value == (
-        '=SUMPRODUCT((Tournoi!$H$2:$H$34="Equipe B")'
-        '*((Tournoi!$D$2:$D$34=A2)+(Tournoi!$E$2:$E$34=A2)))'
-        '+SUMPRODUCT((Tournoi!$H$2:$H$34="Equipe A")'
-        '*((Tournoi!$F$2:$F$34=A2)+(Tournoi!$G$2:$G$34=A2)))'
+        '=SUMPRODUCT((Tournoi!$G$2:$G$34="Equipe B")'
+        '*((Tournoi!$C$2:$C$34=A2)+(Tournoi!$D$2:$D$34=A2)))'
+        '+SUMPRODUCT((Tournoi!$G$2:$G$34="Equipe A")'
+        '*((Tournoi!$E$2:$E$34=A2)+(Tournoi!$F$2:$F$34=A2)))'
     )
     assert "Résultats!" not in calculations["B2"].value
     assert "Résultats!" not in calculations["C2"].value
@@ -102,6 +106,12 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert ranking.max_row == 13
     assert ranking["A2"].value == 1
     assert ranking["A13"].value == 12
+    assert ranking.column_dimensions["A"].width == 8
+    assert ranking.column_dimensions["B"].width == 18
+    assert ranking.column_dimensions["C"].width == 10
+    assert ranking.column_dimensions["D"].width == 10
+    assert ranking.column_dimensions["E"].width == 10
+    assert ranking.column_dimensions["F"].width == 20
     assert ranking["B2"].value == (
         "=INDEX(SORTBY(Calculs!$A$2:$E$13,"
         "Calculs!$D$2:$D$13,-1,"
@@ -140,16 +150,16 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Jeux différents joués",
     ]
     assert statistics["A2"].value == "=Calculs!A2"
-    assert statistics["B2"].value == "=COUNTIF(Tournoi!$D$2:$G$34,A2)"
+    assert statistics["B2"].value == "=COUNTIF(Tournoi!$C$2:$F$34,A2)"
     assert statistics["C2"].value == "=Calculs!B2"
     assert statistics["D2"].value == "=Calculs!C2"
     assert statistics["E2"].value == "=IF(B2=0,0,C2/B2)"
     assert statistics["F2"].value == (
-        "=COUNTA(UNIQUE(FILTER(Tournoi!$C$2:$C$34,"
-        "(Tournoi!$D$2:$D$34=A2)"
+        "=COUNTA(UNIQUE(FILTER(Tournoi!$B$2:$B$34,"
+        "(Tournoi!$C$2:$C$34=A2)"
+        "+(Tournoi!$D$2:$D$34=A2)"
         "+(Tournoi!$E$2:$E$34=A2)"
-        "+(Tournoi!$F$2:$F$34=A2)"
-        "+(Tournoi!$G$2:$G$34=A2))))"
+        "+(Tournoi!$F$2:$F$34=A2))))"
     )
     assert [cell.value for cell in statistics[18][:4]] == [
         "Jeu",
@@ -158,10 +168,10 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Victoires Equipe B",
     ]
     assert statistics["A19"].value == "=Paramètres!$C$2"
-    assert statistics["B19"].value == "=COUNTIF(Tournoi!$C$2:$C$34,A19)"
+    assert statistics["B19"].value == "=COUNTIF(Tournoi!$B$2:$B$34,A19)"
     assert statistics["C19"].value == (
-        '=COUNTIFS(Tournoi!$C$2:$C$34,A19,Tournoi!$H$2:$H$34,"Equipe A")'
+        '=COUNTIFS(Tournoi!$B$2:$B$34,A19,Tournoi!$G$2:$G$34,"Equipe A")'
     )
     assert statistics["D19"].value == (
-        '=COUNTIFS(Tournoi!$C$2:$C$34,A19,Tournoi!$H$2:$H$34,"Equipe B")'
+        '=COUNTIFS(Tournoi!$B$2:$B$34,A19,Tournoi!$G$2:$G$34,"Equipe B")'
     )

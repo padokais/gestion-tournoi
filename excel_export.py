@@ -119,7 +119,6 @@ class ExcelExporter:
     ) -> None:
         headers = [
             "Manche",
-            "Terrain",
             "Jeu",
             "Equipe A - Joueur 1",
             "Equipe A - Joueur 2",
@@ -133,9 +132,10 @@ class ExcelExporter:
         sheet.freeze_panes = "A2"
 
         for row in rows:
-            sheet.append(row + [""])
+            sheet.append([row[0], *row[2:], ""])
 
         self._apply_round_fill(sheet, include_winner=True)
+        self._merge_tournament_round_cells(sheet, len(rows))
 
         validation = DataValidation(
             type="list",
@@ -145,13 +145,20 @@ class ExcelExporter:
         sheet.add_data_validation(validation)
 
         if rows:
-            validation.add(f"H2:H{len(rows) + 1}")
+            validation.add(f"G2:G{len(rows) + 1}")
 
             for row_index in range(2, len(rows) + 2):
-                sheet.cell(row=row_index, column=8).fill = self.WINNER_FILL
+                sheet.cell(row=row_index, column=7).fill = self.WINNER_FILL
 
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)
+
+    def _merge_tournament_round_cells(self, sheet, row_count: int) -> None:
+        for start_row in range(2, row_count + 2, 3):
+            end_row = min(start_row + 2, row_count + 1)
+            sheet.merge_cells(start_row=start_row, start_column=1, end_row=end_row, end_column=1)
+            cell = sheet.cell(row=start_row, column=1)
+            cell.alignment = Alignment(horizontal="center", vertical="center")
 
     def _fill_ranking(self, sheet, tournament: Tournament) -> None:
         sheet.append([
@@ -180,7 +187,7 @@ class ExcelExporter:
         self._apply_ranking_highlights(sheet)
         sheet.freeze_panes = "A2"
         self._apply_body_border(sheet)
-        self._auto_adjust_columns(sheet)
+        self._set_ranking_column_widths(sheet)
 
     def _apply_ranking_highlights(self, sheet) -> None:
         row_fills = {
@@ -193,6 +200,19 @@ class ExcelExporter:
         for row_index, fill in row_fills.items():
             for cell in sheet[row_index]:
                 cell.fill = fill
+
+    def _set_ranking_column_widths(self, sheet) -> None:
+        widths = {
+            "A": 8,
+            "B": 18,
+            "C": 10,
+            "D": 10,
+            "E": 10,
+            "F": 20,
+        }
+
+        for column, width in widths.items():
+            sheet.column_dimensions[column].width = width
 
     def _ranking_formula(
         self,
@@ -278,22 +298,22 @@ class ExcelExporter:
             sheet.cell(
                 row=row_index,
                 column=2,
-                value=f"=COUNTIF(Tournoi!$C${first_tournament_row}:$C${last_tournament_row},A{row_index})",
+                value=f"=COUNTIF(Tournoi!$B${first_tournament_row}:$B${last_tournament_row},A{row_index})",
             )
             sheet.cell(
                 row=row_index,
                 column=3,
                 value=(
-                    f'=COUNTIFS(Tournoi!$C${first_tournament_row}:$C${last_tournament_row},A{row_index},'
-                    f'Tournoi!$H${first_tournament_row}:$H${last_tournament_row},"Equipe A")'
+                    f'=COUNTIFS(Tournoi!$B${first_tournament_row}:$B${last_tournament_row},A{row_index},'
+                    f'Tournoi!$G${first_tournament_row}:$G${last_tournament_row},"Equipe A")'
                 ),
             )
             sheet.cell(
                 row=row_index,
                 column=4,
                 value=(
-                    f'=COUNTIFS(Tournoi!$C${first_tournament_row}:$C${last_tournament_row},A{row_index},'
-                    f'Tournoi!$H${first_tournament_row}:$H${last_tournament_row},"Equipe B")'
+                    f'=COUNTIFS(Tournoi!$B${first_tournament_row}:$B${last_tournament_row},A{row_index},'
+                    f'Tournoi!$G${first_tournament_row}:$G${last_tournament_row},"Equipe B")'
                 ),
             )
 
@@ -309,7 +329,7 @@ class ExcelExporter:
         last_tournament_row: int,
     ) -> str:
         return (
-            f"=COUNTIF(Tournoi!$D${first_tournament_row}:$G${last_tournament_row},"
+            f"=COUNTIF(Tournoi!$C${first_tournament_row}:$F${last_tournament_row},"
             f"A{row_index})"
         )
 
@@ -320,13 +340,13 @@ class ExcelExporter:
         last_tournament_row: int,
     ) -> str:
         player_condition = (
-            f"(Tournoi!$D${first_tournament_row}:$D${last_tournament_row}=A{row_index})"
+            f"(Tournoi!$C${first_tournament_row}:$C${last_tournament_row}=A{row_index})"
+            f"+(Tournoi!$D${first_tournament_row}:$D${last_tournament_row}=A{row_index})"
             f"+(Tournoi!$E${first_tournament_row}:$E${last_tournament_row}=A{row_index})"
             f"+(Tournoi!$F${first_tournament_row}:$F${last_tournament_row}=A{row_index})"
-            f"+(Tournoi!$G${first_tournament_row}:$G${last_tournament_row}=A{row_index})"
         )
         return (
-            f"=COUNTA(UNIQUE(FILTER(Tournoi!$C${first_tournament_row}:$C${last_tournament_row},"
+            f"=COUNTA(UNIQUE(FILTER(Tournoi!$B${first_tournament_row}:$B${last_tournament_row},"
             f"{player_condition})))"
         )
 
@@ -337,12 +357,12 @@ class ExcelExporter:
         last_result_row: int,
     ) -> str:
         return (
-            f'=SUMPRODUCT((Tournoi!$H${first_result_row}:$H${last_result_row}="Equipe A")'
-            f'*((Tournoi!$D${first_result_row}:$D${last_result_row}={player_cell})'
-            f'+(Tournoi!$E${first_result_row}:$E${last_result_row}={player_cell})))'
-            f'+SUMPRODUCT((Tournoi!$H${first_result_row}:$H${last_result_row}="Equipe B")'
-            f'*((Tournoi!$F${first_result_row}:$F${last_result_row}={player_cell})'
-            f'+(Tournoi!$G${first_result_row}:$G${last_result_row}={player_cell})))'
+            f'=SUMPRODUCT((Tournoi!$G${first_result_row}:$G${last_result_row}="Equipe A")'
+            f'*((Tournoi!$C${first_result_row}:$C${last_result_row}={player_cell})'
+            f'+(Tournoi!$D${first_result_row}:$D${last_result_row}={player_cell})))'
+            f'+SUMPRODUCT((Tournoi!$G${first_result_row}:$G${last_result_row}="Equipe B")'
+            f'*((Tournoi!$E${first_result_row}:$E${last_result_row}={player_cell})'
+            f'+(Tournoi!$F${first_result_row}:$F${last_result_row}={player_cell})))'
         )
 
     def _defeats_formula(
@@ -352,12 +372,12 @@ class ExcelExporter:
         last_result_row: int,
     ) -> str:
         return (
-            f'=SUMPRODUCT((Tournoi!$H${first_result_row}:$H${last_result_row}="Equipe B")'
-            f'*((Tournoi!$D${first_result_row}:$D${last_result_row}={player_cell})'
-            f'+(Tournoi!$E${first_result_row}:$E${last_result_row}={player_cell})))'
-            f'+SUMPRODUCT((Tournoi!$H${first_result_row}:$H${last_result_row}="Equipe A")'
-            f'*((Tournoi!$F${first_result_row}:$F${last_result_row}={player_cell})'
-            f'+(Tournoi!$G${first_result_row}:$G${last_result_row}={player_cell})))'
+            f'=SUMPRODUCT((Tournoi!$G${first_result_row}:$G${last_result_row}="Equipe B")'
+            f'*((Tournoi!$C${first_result_row}:$C${last_result_row}={player_cell})'
+            f'+(Tournoi!$D${first_result_row}:$D${last_result_row}={player_cell})))'
+            f'+SUMPRODUCT((Tournoi!$G${first_result_row}:$G${last_result_row}="Equipe A")'
+            f'*((Tournoi!$E${first_result_row}:$E${last_result_row}={player_cell})'
+            f'+(Tournoi!$F${first_result_row}:$F${last_result_row}={player_cell})))'
         )
 
     def _planning_rows(self, tournament: Tournament) -> list[list[str | int]]:
@@ -416,7 +436,7 @@ class ExcelExporter:
             fill = self.ROUND_FILLS[int(round_number) % 2]
 
             for cell in row:
-                if include_winner and cell.column == 8:
+                if include_winner and cell.column == max_column:
                     cell.fill = self.WINNER_FILL
                 else:
                     cell.fill = fill
