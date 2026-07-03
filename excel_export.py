@@ -156,20 +156,47 @@ class ExcelExporter:
         self._auto_adjust_columns(sheet)
 
     def _fill_ranking(self, sheet, tournament: Tournament) -> None:
-        sheet.append(["Joueur", "Victoires", "Défaites", "Points", "Indice de performance"])
+        sheet.append([
+            "Rang",
+            "Joueur",
+            "Victoires",
+            "Défaites",
+            "Points",
+            "Indice de performance",
+        ])
 
-        for index, _player in enumerate(tournament.players, start=2):
+        first_calculation_row = 2
+        last_calculation_row = len(tournament.players) + 1
+
+        for rank, _player in enumerate(tournament.players, start=1):
             sheet.append([
-                f"=Calculs!A{index}",
-                f"=Calculs!B{index}",
-                f"=Calculs!C{index}",
-                f"=Calculs!D{index}",
-                f"=Calculs!E{index}",
+                rank,
+                self._ranking_formula(first_calculation_row, last_calculation_row, rank, 1),
+                self._ranking_formula(first_calculation_row, last_calculation_row, rank, 2),
+                self._ranking_formula(first_calculation_row, last_calculation_row, rank, 3),
+                self._ranking_formula(first_calculation_row, last_calculation_row, rank, 4),
+                self._ranking_formula(first_calculation_row, last_calculation_row, rank, 5),
             ])
 
         self._apply_title_style(sheet[1])
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)
+
+    def _ranking_formula(
+        self,
+        first_calculation_row: int,
+        last_calculation_row: int,
+        rank: int,
+        column_index: int,
+    ) -> str:
+        return (
+            f"=INDEX(SORTBY(Calculs!$A${first_calculation_row}:$E${last_calculation_row},"
+            f"Calculs!$D${first_calculation_row}:$D${last_calculation_row},-1,"
+            f"Calculs!$E${first_calculation_row}:$E${last_calculation_row},-1,"
+            f"Calculs!$B${first_calculation_row}:$B${last_calculation_row},-1,"
+            f"Calculs!$A${first_calculation_row}:$A${last_calculation_row},1),"
+            f"{rank},{column_index})"
+        )
 
     def _fill_calculations(
         self,

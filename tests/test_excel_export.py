@@ -102,6 +102,7 @@ def test_excel_workbook_layout(tournament, tmp_path):
 
     ranking = workbook["Classement"]
     assert [cell.value for cell in ranking[1]] == [
+        "Rang",
         "Joueur",
         "Victoires",
         "Défaites",
@@ -109,8 +110,24 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Indice de performance",
     ]
     assert ranking.max_row == 13
-    assert ranking["A2"].value == "=Calculs!A2"
-    assert ranking["B2"].value == "=Calculs!B2"
-    assert ranking["C2"].value == "=Calculs!C2"
-    assert ranking["D2"].value == "=Calculs!D2"
-    assert ranking["E2"].value == "=Calculs!E2"
+    assert ranking["A2"].value == 1
+    assert ranking["A13"].value == 12
+    assert ranking["B2"].value == (
+        "=INDEX(SORTBY(Calculs!$A$2:$E$13,"
+        "Calculs!$D$2:$D$13,-1,"
+        "Calculs!$E$2:$E$13,-1,"
+        "Calculs!$B$2:$B$13,-1,"
+        "Calculs!$A$2:$A$13,1),1,1)"
+    )
+    assert ranking["C2"].value == (
+        "=INDEX(SORTBY(Calculs!$A$2:$E$13,"
+        "Calculs!$D$2:$D$13,-1,"
+        "Calculs!$E$2:$E$13,-1,"
+        "Calculs!$B$2:$B$13,-1,"
+        "Calculs!$A$2:$A$13,1),1,2)"
+    )
+    assert ranking["D2"].value.endswith(",1,3)")
+    assert ranking["E2"].value.endswith(",1,4)")
+    assert ranking["F2"].value.endswith(",1,5)")
+    assert "Calculs!" in ranking["B2"].value
+    assert "SORTBY" in ranking["B2"].value
