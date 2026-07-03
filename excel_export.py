@@ -71,11 +71,8 @@ class ExcelExporter:
         parameters_sheet.title = "Paramètres"
         self._fill_parameters(parameters_sheet, tournament)
 
-        planning_sheet = workbook.create_sheet("Planning")
-        self._fill_planning(planning_sheet, planning_rows)
-
-        results_sheet = workbook.create_sheet("Résultats")
-        self._fill_results(results_sheet, planning_rows)
+        tournament_sheet = workbook.create_sheet("Tournoi")
+        self._fill_tournament(tournament_sheet, planning_rows)
 
         calculations_sheet = workbook.create_sheet("Calculs")
         self._fill_calculations(calculations_sheet, tournament, len(planning_rows))
@@ -107,11 +104,10 @@ class ExcelExporter:
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)
 
-    def _fill_planning(
+    def _fill_tournament(
         self,
         sheet,
         rows: list[list[str | int]],
-        include_winner: bool = False,
     ) -> None:
         headers = [
             "Manche",
@@ -121,24 +117,17 @@ class ExcelExporter:
             "Equipe A - Joueur 2",
             "Equipe B - Joueur 1",
             "Equipe B - Joueur 2",
+            "Équipe gagnante",
         ]
-
-        if include_winner:
-            headers.append("Vainqueur")
 
         sheet.append(headers)
         self._apply_planning_header_style(sheet[1])
         sheet.freeze_panes = "A2"
 
         for row in rows:
-            sheet.append(row + ([""] if include_winner else []))
+            sheet.append(row + [""])
 
-        self._apply_round_fill(sheet, include_winner)
-        self._apply_body_border(sheet)
-        self._auto_adjust_columns(sheet)
-
-    def _fill_results(self, sheet, rows: list[list[str | int]]) -> None:
-        self._fill_planning(sheet, rows, include_winner=True)
+        self._apply_round_fill(sheet, include_winner=True)
 
         validation = DataValidation(
             type="list",
@@ -153,6 +142,7 @@ class ExcelExporter:
             for row_index in range(2, len(rows) + 2):
                 sheet.cell(row=row_index, column=8).fill = self.WINNER_FILL
 
+        self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)
 
     def _fill_ranking(self, sheet, tournament: Tournament) -> None:
@@ -229,12 +219,12 @@ class ExcelExporter:
         last_result_row: int,
     ) -> str:
         return (
-            f'=SUMPRODUCT((Résultats!$H${first_result_row}:$H${last_result_row}="Equipe A")'
-            f'*((Résultats!$D${first_result_row}:$D${last_result_row}={player_cell})'
-            f'+(Résultats!$E${first_result_row}:$E${last_result_row}={player_cell})))'
-            f'+SUMPRODUCT((Résultats!$H${first_result_row}:$H${last_result_row}="Equipe B")'
-            f'*((Résultats!$F${first_result_row}:$F${last_result_row}={player_cell})'
-            f'+(Résultats!$G${first_result_row}:$G${last_result_row}={player_cell})))'
+            f'=SUMPRODUCT((Tournoi!$H${first_result_row}:$H${last_result_row}="Equipe A")'
+            f'*((Tournoi!$D${first_result_row}:$D${last_result_row}={player_cell})'
+            f'+(Tournoi!$E${first_result_row}:$E${last_result_row}={player_cell})))'
+            f'+SUMPRODUCT((Tournoi!$H${first_result_row}:$H${last_result_row}="Equipe B")'
+            f'*((Tournoi!$F${first_result_row}:$F${last_result_row}={player_cell})'
+            f'+(Tournoi!$G${first_result_row}:$G${last_result_row}={player_cell})))'
         )
 
     def _defeats_formula(
@@ -244,12 +234,12 @@ class ExcelExporter:
         last_result_row: int,
     ) -> str:
         return (
-            f'=SUMPRODUCT((Résultats!$H${first_result_row}:$H${last_result_row}="Equipe B")'
-            f'*((Résultats!$D${first_result_row}:$D${last_result_row}={player_cell})'
-            f'+(Résultats!$E${first_result_row}:$E${last_result_row}={player_cell})))'
-            f'+SUMPRODUCT((Résultats!$H${first_result_row}:$H${last_result_row}="Equipe A")'
-            f'*((Résultats!$F${first_result_row}:$F${last_result_row}={player_cell})'
-            f'+(Résultats!$G${first_result_row}:$G${last_result_row}={player_cell})))'
+            f'=SUMPRODUCT((Tournoi!$H${first_result_row}:$H${last_result_row}="Equipe B")'
+            f'*((Tournoi!$D${first_result_row}:$D${last_result_row}={player_cell})'
+            f'+(Tournoi!$E${first_result_row}:$E${last_result_row}={player_cell})))'
+            f'+SUMPRODUCT((Tournoi!$H${first_result_row}:$H${last_result_row}="Equipe A")'
+            f'*((Tournoi!$F${first_result_row}:$F${last_result_row}={player_cell})'
+            f'+(Tournoi!$G${first_result_row}:$G${last_result_row}={player_cell})))'
         )
 
     def _planning_rows(self, tournament: Tournament) -> list[list[str | int]]:
