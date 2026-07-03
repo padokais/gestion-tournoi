@@ -19,12 +19,18 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Paramètres",
         "Planning",
         "Résultats",
+        "Calculs",
         "Classement",
     ]
 
     parameters = workbook["Paramètres"]
     assert parameters["A1"].value == "Joueurs"
     assert parameters["C1"].value == "Jeux"
+    assert parameters["E1"].value == "Paramètres"
+    assert parameters["E2"].value == "Points victoire"
+    assert parameters["F2"].value == 1
+    assert parameters["E3"].value == "Points défaite"
+    assert parameters["F3"].value == 0
     assert parameters["A1"].font.bold
     assert parameters["C1"].font.bold
 
@@ -69,12 +75,42 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert validations[0].formula1 == '"Equipe A,Equipe B"'
     assert "H2:H34" in str(validations[0].sqref)
 
+    calculations = workbook["Calculs"]
+    assert [cell.value for cell in calculations[1]] == [
+        "Joueur",
+        "Victoires",
+        "Défaites",
+        "Points",
+        "Indice de performance",
+    ]
+    assert calculations.max_row == 13
+    assert calculations["A2"].value == "=Paramètres!$A$2"
+    assert calculations["B2"].value == (
+        '=SUMPRODUCT((Résultats!$H$2:$H$34="Equipe A")'
+        '*((Résultats!$D$2:$D$34=A2)+(Résultats!$E$2:$E$34=A2)))'
+        '+SUMPRODUCT((Résultats!$H$2:$H$34="Equipe B")'
+        '*((Résultats!$F$2:$F$34=A2)+(Résultats!$G$2:$G$34=A2)))'
+    )
+    assert calculations["C2"].value == (
+        '=SUMPRODUCT((Résultats!$H$2:$H$34="Equipe B")'
+        '*((Résultats!$D$2:$D$34=A2)+(Résultats!$E$2:$E$34=A2)))'
+        '+SUMPRODUCT((Résultats!$H$2:$H$34="Equipe A")'
+        '*((Résultats!$F$2:$F$34=A2)+(Résultats!$G$2:$G$34=A2)))'
+    )
+    assert calculations["D2"].value == "=B2*Paramètres!$F$2+C2*Paramètres!$F$3"
+    assert calculations["E2"].value == 0
+
     ranking = workbook["Classement"]
     assert [cell.value for cell in ranking[1]] == [
         "Joueur",
         "Victoires",
         "Défaites",
         "Points",
+        "Indice de performance",
     ]
     assert ranking.max_row == 13
-    assert ranking["A2"].value == "=Paramètres!$A$2"
+    assert ranking["A2"].value == "=Calculs!A2"
+    assert ranking["B2"].value == "=Calculs!B2"
+    assert ranking["C2"].value == "=Calculs!C2"
+    assert ranking["D2"].value == "=Calculs!D2"
+    assert ranking["E2"].value == "=Calculs!E2"

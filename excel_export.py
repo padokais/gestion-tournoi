@@ -77,6 +77,9 @@ class ExcelExporter:
         results_sheet = workbook.create_sheet("Résultats")
         self._fill_results(results_sheet, planning_rows)
 
+        calculations_sheet = workbook.create_sheet("Calculs")
+        self._fill_calculations(calculations_sheet, tournament, len(planning_rows))
+
         ranking_sheet = workbook.create_sheet("Classement")
         self._fill_ranking(ranking_sheet, tournament)
 
@@ -88,6 +91,11 @@ class ExcelExporter:
     def _fill_parameters(self, sheet, tournament: Tournament) -> None:
         sheet["A1"] = "Joueurs"
         sheet["C1"] = "Jeux"
+        sheet["E1"] = "Paramètres"
+        sheet["E2"] = "Points victoire"
+        sheet["F2"] = 1
+        sheet["E3"] = "Points défaite"
+        sheet["F3"] = 0
         self._apply_title_style(sheet[1])
 
         for index, player in enumerate(tournament.players, start=2):
@@ -148,14 +156,74 @@ class ExcelExporter:
         self._auto_adjust_columns(sheet)
 
     def _fill_ranking(self, sheet, tournament: Tournament) -> None:
-        sheet.append(["Joueur", "Victoires", "Défaites", "Points"])
+        sheet.append(["Joueur", "Victoires", "Défaites", "Points", "Indice de performance"])
 
         for index, _player in enumerate(tournament.players, start=2):
-            sheet.append([self._player_formula(index), "", "", ""])
+            sheet.append([
+                f"=Calculs!A{index}",
+                f"=Calculs!B{index}",
+                f"=Calculs!C{index}",
+                f"=Calculs!D{index}",
+                f"=Calculs!E{index}",
+            ])
 
         self._apply_title_style(sheet[1])
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)
+
+    def _fill_calculations(
+        self,
+        sheet,
+        tournament: Tournament,
+        planning_row_count: int,
+    ) -> None:
+        sheet.append(["Joueur", "Victoires", "Défaites", "Points", "Indice de performance"])
+
+        first_result_row = 2
+        last_result_row = planning_row_count + 1
+
+        for row_index, _player in enumerate(tournament.players, start=2):
+            player_cell = f"A{row_index}"
+            sheet.append([
+                self._player_formula(row_index),
+                self._victories_formula(player_cell, first_result_row, last_result_row),
+                self._defeats_formula(player_cell, first_result_row, last_result_row),
+                f"=B{row_index}*Paramètres!$F$2+C{row_index}*Paramètres!$F$3",
+                0,
+            ])
+
+        self._apply_body_border(sheet)
+        self._auto_adjust_columns(sheet)
+
+    def _victories_formula(
+        self,
+        player_cell: str,
+        first_result_row: int,
+        last_result_row: int,
+    ) -> str:
+        return (
+            f'=SUMPRODUCT((Résultats!$H${first_result_row}:$H${last_result_row}="Equipe A")'
+            f'*((Résultats!$D${first_result_row}:$D${last_result_row}={player_cell})'
+            f'+(Résultats!$E${first_result_row}:$E${last_result_row}={player_cell})))'
+            f'+SUMPRODUCT((Résultats!$H${first_result_row}:$H${last_result_row}="Equipe B")'
+            f'*((Résultats!$F${first_result_row}:$F${last_result_row}={player_cell})'
+            f'+(Résultats!$G${first_result_row}:$G${last_result_row}={player_cell})))'
+        )
+
+    def _defeats_formula(
+        self,
+        player_cell: str,
+        first_result_row: int,
+        last_result_row: int,
+    ) -> str:
+        return (
+            f'=SUMPRODUCT((Résultats!$H${first_result_row}:$H${last_result_row}="Equipe B")'
+            f'*((Résultats!$D${first_result_row}:$D${last_result_row}={player_cell})'
+            f'+(Résultats!$E${first_result_row}:$E${last_result_row}={player_cell})))'
+            f'+SUMPRODUCT((Résultats!$H${first_result_row}:$H${last_result_row}="Equipe A")'
+            f'*((Résultats!$F${first_result_row}:$F${last_result_row}={player_cell})'
+            f'+(Résultats!$G${first_result_row}:$G${last_result_row}={player_cell})))'
+        )
 
     def _planning_rows(self, tournament: Tournament) -> list[list[str | int]]:
         rows = []
