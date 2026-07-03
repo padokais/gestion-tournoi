@@ -103,7 +103,19 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert "XLOOKUP" in calculations["E2"].value
     assert "Tournoi!" in calculations["E2"].value
     assert "Calculs!$D$2:$D$13" in calculations["E2"].value
-    assert calculations["F2"].value == 0
+    assert calculations["F2"].value == (
+        "=SUMPRODUCT((Tournoi!$C$2:$C$34=A2)"
+        "*XLOOKUP(Tournoi!$D$2:$D$34,Calculs!$A$2:$A$13,Calculs!$D$2:$D$13))"
+        "+SUMPRODUCT((Tournoi!$D$2:$D$34=A2)"
+        "*XLOOKUP(Tournoi!$C$2:$C$34,Calculs!$A$2:$A$13,Calculs!$D$2:$D$13))"
+        "+SUMPRODUCT((Tournoi!$E$2:$E$34=A2)"
+        "*XLOOKUP(Tournoi!$F$2:$F$34,Calculs!$A$2:$A$13,Calculs!$D$2:$D$13))"
+        "+SUMPRODUCT((Tournoi!$F$2:$F$34=A2)"
+        "*XLOOKUP(Tournoi!$E$2:$E$34,Calculs!$A$2:$A$13,Calculs!$D$2:$D$13))"
+    )
+    assert "XLOOKUP" in calculations["F2"].value
+    assert "Tournoi!" in calculations["F2"].value
+    assert "Calculs!$D$2:$D$13" in calculations["F2"].value
     assert calculations.column_dimensions["A"].width == 18
     assert calculations.column_dimensions["B"].width == 10
     assert calculations.column_dimensions["C"].width == 10
