@@ -72,7 +72,8 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Victoires",
         "Défaites",
         "Points",
-        "Indice de performance",
+        "Buchholz",
+        "Coefficient partenaires",
     ]
     assert calculations.max_row == 13
     assert calculations["A2"].value == "=Paramètres!$A$2"
@@ -92,11 +93,13 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert "Résultats!" not in calculations["C2"].value
     assert calculations["D2"].value == "=B2*Paramètres!$F$2+C2*Paramètres!$F$3"
     assert calculations["E2"].value == 0
+    assert calculations["F2"].value == 0
     assert calculations.column_dimensions["A"].width == 18
     assert calculations.column_dimensions["B"].width == 10
     assert calculations.column_dimensions["C"].width == 10
     assert calculations.column_dimensions["D"].width == 10
-    assert calculations.column_dimensions["E"].width == 20
+    assert calculations.column_dimensions["E"].width == 12
+    assert calculations.column_dimensions["F"].width == 24
 
     ranking = workbook["Classement"]
     assert ranking.freeze_panes == "A2"
@@ -106,7 +109,8 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Victoires",
         "Défaites",
         "Points",
-        "Indice de performance",
+        "Buchholz",
+        "Coefficient partenaires",
     ]
     assert ranking.max_row == 13
     assert ranking["A2"].value == 1
@@ -116,34 +120,38 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert ranking.column_dimensions["C"].width == 10
     assert ranking.column_dimensions["D"].width == 10
     assert ranking.column_dimensions["E"].width == 10
-    assert ranking.column_dimensions["F"].width == 20
+    assert ranking.column_dimensions["F"].width == 12
+    assert ranking.column_dimensions["G"].width == 24
     assert ranking["B2"].value == (
-        "=INDEX(SORTBY(Calculs!$A$2:$E$13,"
+        "=INDEX(SORTBY(Calculs!$A$2:$F$13,"
         "Calculs!$D$2:$D$13,-1,"
         "Calculs!$E$2:$E$13,-1,"
+        "Calculs!$F$2:$F$13,1,"
         "Calculs!$B$2:$B$13,-1,"
         "Calculs!$A$2:$A$13,1),1,1)"
     )
     assert ranking["C2"].value == (
-        "=INDEX(SORTBY(Calculs!$A$2:$E$13,"
+        "=INDEX(SORTBY(Calculs!$A$2:$F$13,"
         "Calculs!$D$2:$D$13,-1,"
         "Calculs!$E$2:$E$13,-1,"
+        "Calculs!$F$2:$F$13,1,"
         "Calculs!$B$2:$B$13,-1,"
         "Calculs!$A$2:$A$13,1),1,2)"
     )
     assert ranking["D2"].value.endswith(",1,3)")
     assert ranking["E2"].value.endswith(",1,4)")
     assert ranking["F2"].value.endswith(",1,5)")
+    assert ranking["G2"].value.endswith(",1,6)")
     assert "Calculs!" in ranking["B2"].value
     assert "SORTBY" in ranking["B2"].value
     assert ranking["A2"].fill.fgColor.rgb == "00FFD966"
-    assert ranking["F2"].fill.fgColor.rgb == "00FFD966"
+    assert ranking["G2"].fill.fgColor.rgb == "00FFD966"
     assert ranking["A3"].fill.fgColor.rgb == "00D9E1F2"
-    assert ranking["F3"].fill.fgColor.rgb == "00D9E1F2"
+    assert ranking["G3"].fill.fgColor.rgb == "00D9E1F2"
     assert ranking["A4"].fill.fgColor.rgb == "00F4B183"
-    assert ranking["F4"].fill.fgColor.rgb == "00F4B183"
+    assert ranking["G4"].fill.fgColor.rgb == "00F4B183"
     assert ranking["A13"].fill.fgColor.rgb == "00F4CCCC"
-    assert ranking["F13"].fill.fgColor.rgb == "00F4CCCC"
+    assert ranking["G13"].fill.fgColor.rgb == "00F4CCCC"
 
     statistics = workbook["Statistiques"]
     assert [cell.value for cell in statistics[1][:6]] == [

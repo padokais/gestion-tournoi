@@ -167,7 +167,8 @@ class ExcelExporter:
             "Victoires",
             "Défaites",
             "Points",
-            "Indice de performance",
+            "Buchholz",
+            "Coefficient partenaires",
         ])
 
         first_calculation_row = 2
@@ -181,6 +182,7 @@ class ExcelExporter:
                 self._ranking_formula(first_calculation_row, last_calculation_row, rank, 3),
                 self._ranking_formula(first_calculation_row, last_calculation_row, rank, 4),
                 self._ranking_formula(first_calculation_row, last_calculation_row, rank, 5),
+                self._ranking_formula(first_calculation_row, last_calculation_row, rank, 6),
             ])
 
         self._apply_title_style(sheet[1])
@@ -208,7 +210,8 @@ class ExcelExporter:
             "C": 10,
             "D": 10,
             "E": 10,
-            "F": 20,
+            "F": 12,
+            "G": 24,
         }
 
         for column, width in widths.items():
@@ -222,9 +225,10 @@ class ExcelExporter:
         column_index: int,
     ) -> str:
         return (
-            f"=INDEX(SORTBY(Calculs!$A${first_calculation_row}:$E${last_calculation_row},"
+            f"=INDEX(SORTBY(Calculs!$A${first_calculation_row}:$F${last_calculation_row},"
             f"Calculs!$D${first_calculation_row}:$D${last_calculation_row},-1,"
             f"Calculs!$E${first_calculation_row}:$E${last_calculation_row},-1,"
+            f"Calculs!$F${first_calculation_row}:$F${last_calculation_row},1,"
             f"Calculs!$B${first_calculation_row}:$B${last_calculation_row},-1,"
             f"Calculs!$A${first_calculation_row}:$A${last_calculation_row},1),"
             f"{rank},{column_index})"
@@ -236,7 +240,14 @@ class ExcelExporter:
         tournament: Tournament,
         planning_row_count: int,
     ) -> None:
-        sheet.append(["Joueur", "Victoires", "Défaites", "Points", "Indice de performance"])
+        sheet.append([
+            "Joueur",
+            "Victoires",
+            "Défaites",
+            "Points",
+            "Buchholz",
+            "Coefficient partenaires",
+        ])
 
         first_result_row = 2
         last_result_row = planning_row_count + 1
@@ -248,6 +259,7 @@ class ExcelExporter:
                 self._victories_formula(player_cell, first_result_row, last_result_row),
                 self._defeats_formula(player_cell, first_result_row, last_result_row),
                 f"=B{row_index}*Paramètres!$F$2+C{row_index}*Paramètres!$F$3",
+                0,
                 0,
             ])
 
@@ -328,7 +340,8 @@ class ExcelExporter:
             "B": 10,
             "C": 10,
             "D": 10,
-            "E": 20,
+            "E": 12,
+            "F": 24,
         }
 
         for column, width in widths.items():
