@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys
 
-from config import GAMES, OUTPUT
+from config import GAMES, GAME_MATCH_COUNTS, OUTPUT
 from models import Tournament
 
 
@@ -96,6 +96,7 @@ class ExcelExporter:
     def _fill_parameters(self, sheet, tournament: Tournament) -> None:
         sheet["A1"] = "Joueurs"
         sheet["C1"] = "Jeux"
+        sheet["D1"] = "Matchs souhaités"
         sheet["E1"] = "Paramètres"
         sheet["E2"] = "Points victoire"
         sheet["F2"] = 1
@@ -108,6 +109,7 @@ class ExcelExporter:
 
         for index, game in enumerate(GAMES, start=2):
             sheet.cell(row=index, column=3, value=game)
+            sheet.cell(row=index, column=4, value=GAME_MATCH_COUNTS[game])
 
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)

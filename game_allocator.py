@@ -1,13 +1,23 @@
 from collections import Counter, defaultdict
 from itertools import permutations
 
-from config import GAMES
+from config import GAMES, GAME_MATCH_COUNTS
 from models import Tournament
 
 
 class GameAllocator:
-    def __init__(self, games: list[str] | None = None, beam_width: int = 1000):
+    def __init__(
+        self,
+        games: list[str] | None = None,
+        game_match_counts: dict[str, int] | None = None,
+        beam_width: int = 1000,
+    ):
         self.games = games or GAMES
+        self.game_match_counts = (
+            game_match_counts
+            if game_match_counts is not None
+            else GAME_MATCH_COUNTS
+        )
         self.beam_width = beam_width
 
     def assign_games(self, tournament: Tournament) -> Tournament:
@@ -55,13 +65,32 @@ class GameAllocator:
 
     def _target_game_counts(self, tournament: Tournament) -> dict[str, int]:
         total_matches = sum(len(rnd.matches) for rnd in tournament.rounds)
-        base = total_matches // len(self.games)
-        extra = total_matches % len(self.games)
+        missing_games = set(self.games) - set(self.game_match_counts)
+        unknown_games = set(self.game_match_counts) - set(self.games)
 
-        return {
-            game: base + (1 if i < extra else 0)
-            for i, game in enumerate(self.games)
+        if missing_games:
+            raise ValueError(
+                "Aucun quota n'est défini pour les jeux : "
+                + ", ".join(sorted(missing_games))
+            )
+
+        if unknown_games:
+            raise ValueError(
+                "Des quotas sont définis pour des jeux absents de la liste : "
+                + ", ".join(sorted(unknown_games))
+            )
+
+        target_counts = {
+            game: self.game_match_counts[game]
+            for game in self.games
         }
+
+        if sum(target_counts.values()) != total_matches:
+            raise ValueError(
+                "La somme des quotas de jeux doit correspondre au nombre total de matchs."
+            )
+
+        return target_counts
 
     def _can_use_games(
         self,
@@ -128,7 +157,7 @@ class GameAllocator:
                     score += 500
 
             missing_games = len(self.games) - len(counter)
-            score += missing_games * 20
+            score += missing_games * 500
 
         return score
 

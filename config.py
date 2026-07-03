@@ -19,6 +19,16 @@ GAMES = [
     "Bibock"
 ]
 
+GAME_MATCH_COUNTS = {
+    "Cornhole": 5,
+    "Jeu de la grenouille": 5,
+    "Kubb": 4,
+    "Mölkky": 5,
+    "Palet Breton": 5,
+    "Fléchettes Danoises": 4,
+    "Bibock": 5,
+}
+
 # ----------------------------
 # Répertoires
 # ----------------------------

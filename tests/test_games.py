@@ -1,6 +1,6 @@
 from collections import Counter, defaultdict
 
-from config import GAMES
+from config import GAMES, GAME_MATCH_COUNTS
 
 
 def test_games_are_assigned(tournament):
@@ -22,8 +22,7 @@ def test_game_global_distribution(tournament):
         for match in rnd.matches:
             counter[match.game] += 1
 
-    assert len(counter) == len(GAMES)
-    assert sorted(counter.values()) == [4, 4, 5, 5, 5, 5, 5]
+    assert counter == GAME_MATCH_COUNTS
 
 
 def test_each_player_plays_all_games(tournament):
