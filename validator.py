@@ -1,5 +1,6 @@
 from collections import Counter, defaultdict
 
+from config import joueurs_actifs_par_manche, joueurs_au_repos_par_manche, manches_par_tournoi, matchs_par_manche
 from models import Tournament
 
 
@@ -28,7 +29,7 @@ class Validator:
         return ok
 
     def _validate_number_of_rounds(self, tournament: Tournament) -> bool:
-        expected = len(tournament.players) - 1
+        expected = manches_par_tournoi(len(tournament.players))
         actual = len(tournament.rounds)
 
         print(f"Manches : {actual}/{expected}")
@@ -36,7 +37,7 @@ class Validator:
         return actual == expected
 
     def _validate_teams_per_round(self, tournament: Tournament) -> bool:
-        expected = len(tournament.players) // 2
+        expected = matchs_par_manche(len(tournament.players)) * 2
         ok = True
 
         for rnd in tournament.rounds:
@@ -55,6 +56,8 @@ class Validator:
     def _validate_players_once_per_round(self, tournament: Tournament) -> bool:
         ok = True
         expected_players = {p.id for p in tournament.players}
+        expected_active_count = joueurs_actifs_par_manche(len(tournament.players))
+        expected_resting_count = joueurs_au_repos_par_manche(len(tournament.players))
 
         for rnd in tournament.rounds:
             seen = []
@@ -63,14 +66,27 @@ class Validator:
                 seen.extend(team.ids())
 
             counter = Counter(seen)
+            resting_ids = [player.id for player in rnd.resting_players]
+            all_round_ids = set(seen) | set(resting_ids)
 
-            if set(seen) != expected_players or any(v != 1 for v in counter.values()):
-                print(f"❌ Manche {rnd.number} : joueur absent ou en double")
+            if len(seen) != expected_active_count or any(v != 1 for v in counter.values()):
+                print(f"❌ Manche {rnd.number} : joueur actif absent ou en double")
                 print(counter)
                 ok = False
 
+            if len(resting_ids) != expected_resting_count or len(resting_ids) != len(set(resting_ids)):
+                print(f"❌ Manche {rnd.number} : joueurs au repos invalides")
+                print(resting_ids)
+                ok = False
+
+            if all_round_ids != expected_players or set(seen) & set(resting_ids):
+                print(f"❌ Manche {rnd.number} : répartition actifs/repos invalide")
+                print(f"Actifs : {seen}")
+                print(f"Repos : {resting_ids}")
+                ok = False
+
         if ok:
-            print("Chaque joueur joue une fois par manche ✅")
+            print("Joueurs actifs et au repos cohérents par manche ✅")
 
         return ok
 
@@ -82,7 +98,7 @@ class Validator:
                 counter[team.ids()] += 1
 
         duplicates = [pair for pair, count in counter.items() if count > 1]
-        expected = len(tournament.players) * (len(tournament.players) - 1) // 2
+        expected = sum(len(rnd.teams) for rnd in tournament.rounds)
 
         print(f"Binômes uniques : {len(counter)}/{expected}")
 
@@ -97,7 +113,7 @@ class Validator:
 
     def _validate_matches_per_round(self, tournament: Tournament) -> bool:
         ok = True
-        expected = len(tournament.players) // 4
+        expected = matchs_par_manche(len(tournament.players))
 
         for rnd in tournament.rounds:
             if len(rnd.matches) != expected:

@@ -35,6 +35,12 @@ def joueurs_actifs_par_manche(nb_joueurs: int) -> int:
 def joueurs_au_repos_par_manche(nb_joueurs: int) -> int:
     return nb_joueurs - joueurs_actifs_par_manche(nb_joueurs)
 
+
+def manches_par_tournoi(nb_joueurs: int) -> int:
+    if nb_joueurs % 2:
+        return nb_joueurs
+    return nb_joueurs - 1
+
 # ----------------------------
 # Configuration par défaut
 # ----------------------------
@@ -139,7 +145,7 @@ GAMES = _TOURNAMENT_CONFIG["games"]
 GAME_MATCH_COUNTS = _TOURNAMENT_CONFIG["game_match_counts"]
 
 NB_PLAYERS = len(PLAYERS)
-NB_ROUNDS = NB_PLAYERS - 1
+NB_ROUNDS = manches_par_tournoi(NB_PLAYERS)
 NB_MATCHES_PER_ROUND = matchs_par_manche(NB_PLAYERS)
 NB_GAMES = len(GAMES)
 

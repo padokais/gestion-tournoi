@@ -7,6 +7,7 @@ from config import (
     joueurs_actifs_par_manche,
     joueurs_au_repos_par_manche,
     load_tournament_config,
+    manches_par_tournoi,
     matchs_par_manche,
 )
 
@@ -86,3 +87,9 @@ def test_2v2_round_format_helpers():
         assert matchs_par_manche(player_count) == expected_matches
         assert joueurs_actifs_par_manche(player_count) == expected_active_players
         assert joueurs_au_repos_par_manche(player_count) == expected_resting_players
+
+
+def test_round_count_handles_even_and_odd_player_counts():
+    assert manches_par_tournoi(10) == 9
+    assert manches_par_tournoi(11) == 11
+    assert manches_par_tournoi(12) == 11

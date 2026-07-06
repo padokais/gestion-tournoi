@@ -95,6 +95,7 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Equipe B - Joueur 1",
         "Equipe B - Joueur 2",
         "Équipe gagnante",
+        "Repos",
     ]
     assert "Terrain" not in [cell.value for cell in tournament_sheet[1]]
     assert tournament_sheet.freeze_panes == "A2"
@@ -103,6 +104,7 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert tournament_sheet["D2"].value.startswith("=Paramètres!$A$")
     assert tournament_sheet["E2"].value.startswith("=Paramètres!$A$")
     assert tournament_sheet["F2"].value.startswith("=Paramètres!$A$")
+    assert tournament_sheet["H2"].value in (None, "")
     assert " / " not in tournament_sheet["C2"].value
     assert tournament_sheet["A2"].fill.fgColor.rgb != tournament_sheet["A5"].fill.fgColor.rgb
     assert tournament_sheet["G2"].fill.fgColor.rgb == "00FFF2CC"

@@ -1,11 +1,11 @@
 from collections import Counter
 
-from config import NB_PLAYERS
+from config import NB_PLAYERS, matchs_par_manche
 
 
 def test_matches_per_round(tournament):
     for rnd in tournament.rounds:
-        assert len(rnd.matches) == NB_PLAYERS // 4
+        assert len(rnd.matches) == matchs_par_manche(NB_PLAYERS)
 
 
 def test_no_player_duplicate_inside_match(tournament):

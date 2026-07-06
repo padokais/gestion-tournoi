@@ -179,6 +179,7 @@ class ExcelExporter:
             "Equipe B - Joueur 1",
             "Equipe B - Joueur 2",
             "Équipe gagnante",
+            "Repos",
         ]
 
         sheet.append(headers)
@@ -186,9 +187,9 @@ class ExcelExporter:
         sheet.freeze_panes = "A2"
 
         for row in rows:
-            sheet.append([row[0], *row[2:], ""])
+            sheet.append([row[0], row[2], row[3], row[4], row[5], row[6], "", row[7]])
 
-        self._apply_round_fill(sheet, include_winner=True)
+        self._apply_round_fill(sheet, winner_column=7)
         self._merge_tournament_round_cells(sheet, len(rows))
 
         validation = DataValidation(
@@ -208,11 +209,20 @@ class ExcelExporter:
         self._auto_adjust_columns(sheet)
 
     def _merge_tournament_round_cells(self, sheet, row_count: int) -> None:
-        for start_row in range(2, row_count + 2, 3):
-            end_row = min(start_row + 2, row_count + 1)
+        start_row = 2
+        while start_row <= row_count + 1:
+            round_number = sheet.cell(row=start_row, column=1).value
+            end_row = start_row
+            while (
+                end_row + 1 <= row_count + 1
+                and sheet.cell(row=end_row + 1, column=1).value == round_number
+            ):
+                end_row += 1
+
             sheet.merge_cells(start_row=start_row, start_column=1, end_row=end_row, end_column=1)
             cell = sheet.cell(row=start_row, column=1)
             cell.alignment = Alignment(horizontal="center", vertical="center")
+            start_row = end_row + 1
 
     def _fill_ranking(self, sheet, tournament: Tournament) -> None:
         sheet.append([
@@ -559,6 +569,7 @@ class ExcelExporter:
         }
 
         for rnd in tournament.rounds:
+            resting_players = ", ".join(player.name for player in rnd.resting_players)
             for match_index, match in enumerate(rnd.matches, start=1):
                 rows.append(
                     [
@@ -569,6 +580,7 @@ class ExcelExporter:
                         self._player_formula(player_rows[match.team1.player2.id]),
                         self._player_formula(player_rows[match.team2.player1.id]),
                         self._player_formula(player_rows[match.team2.player2.id]),
+                        resting_players,
                     ]
                 )
 
@@ -595,7 +607,7 @@ class ExcelExporter:
             cell.font = Font(bold=True)
             cell.alignment = Alignment(horizontal="center")
 
-    def _apply_round_fill(self, sheet, include_winner: bool) -> None:
+    def _apply_round_fill(self, sheet, winner_column: int | None = None) -> None:
         max_column = sheet.max_column
 
         for row in sheet.iter_rows(min_row=2, max_col=max_column):
@@ -603,7 +615,7 @@ class ExcelExporter:
             fill = self.ROUND_FILLS[int(round_number) % 2]
 
             for cell in row:
-                if include_winner and cell.column == max_column:
+                if winner_column is not None and cell.column == winner_column:
                     cell.fill = self.WINNER_FILL
                 else:
                     cell.fill = fill

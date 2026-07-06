@@ -1,12 +1,12 @@
 import pytest
 
-from config import matchs_par_manche
+from config import manches_par_tournoi, matchs_par_manche
 from validation_config import ConfigurationError, validate_configuration
 
 
 def valid_config(player_count=12):
     players = [f"Joueur {index}" for index in range(1, player_count + 1)]
-    total_matches = (player_count - 1) * matchs_par_manche(player_count)
+    total_matches = manches_par_tournoi(player_count) * matchs_par_manche(player_count)
     games = ["Cornhole", "Kubb", "Bibock"]
     game_match_counts = {
         "Cornhole": total_matches,

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from config import MAX_PLAYERS, MIN_PLAYERS, matchs_par_manche
+from config import MAX_PLAYERS, MIN_PLAYERS, manches_par_tournoi, matchs_par_manche
 
 
 class ConfigurationError(ValueError):
@@ -98,7 +98,7 @@ def _validate_games(
             errors.append(f'le quota du jeu "{game}" doit être un entier strictement positif.')
 
     if players and MIN_PLAYERS <= len(players) <= MAX_PLAYERS:
-        required_matches = (len(players) - 1) * matchs_par_manche(len(players))
+        required_matches = manches_par_tournoi(len(players)) * matchs_par_manche(len(players))
         requested_matches = sum(
             quota
             for quota in game_match_counts.values()

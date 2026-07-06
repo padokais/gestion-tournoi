@@ -56,6 +56,7 @@ class Round:
     number: int
     teams: list[Team] = field(default_factory=list)
     matches: list[Match] = field(default_factory=list)
+    resting_players: list[Player] = field(default_factory=list)
 
 
 @dataclass
