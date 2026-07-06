@@ -4,3 +4,5 @@ openpyxl
 numpy
 networkx
 rich
+pytest
+pyYAML

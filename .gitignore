@@ -3,5 +3,7 @@ __pycache__/
 .venv/
 venv/
 output/
+~$*.xlsx
+*.tmp
 .idea/
 .vscode/

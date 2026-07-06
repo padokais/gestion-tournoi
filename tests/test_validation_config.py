@@ -1,0 +1,106 @@
+import pytest
+
+from config import manches_par_tournoi, matchs_par_manche
+from validation_config import ConfigurationError, validate_configuration
+
+
+def valid_config(player_count=12):
+    players = [f"Joueur {index}" for index in range(1, player_count + 1)]
+    total_matches = manches_par_tournoi(player_count) * matchs_par_manche(player_count)
+    games = ["Cornhole", "Kubb", "Bibock"]
+    game_match_counts = {
+        "Cornhole": total_matches,
+        "Kubb": 1,
+        "Bibock": 1,
+    }
+    game_match_counts["Cornhole"] -= 2
+    return {
+        "players": players,
+        "games": games,
+        "game_match_counts": game_match_counts,
+        "tournament_name": "Tournoi jeux insolites",
+        "tournament_date": "2026-07-04",
+        "tournament_rounds": None,
+    }
+
+
+def assert_invalid(config, expected_message):
+    with pytest.raises(ConfigurationError) as error:
+        validate_configuration(**config)
+
+    assert "Configuration invalide" in str(error.value)
+    assert expected_message in str(error.value)
+
+
+def test_duplicate_player_is_rejected():
+    config = valid_config()
+    config["players"][1] = "Joueur 1"
+
+    assert_invalid(config, 'le joueur "Joueur 1" est présent plusieurs fois.')
+
+
+def test_duplicate_game_is_rejected():
+    config = valid_config()
+    config["games"][1] = "Cornhole"
+
+    assert_invalid(config, 'le jeu "Cornhole" est présent plusieurs fois.')
+
+
+def test_incoherent_quota_is_rejected():
+    config = valid_config()
+    config["game_match_counts"]["Cornhole"] = 9
+
+    assert_invalid(config, "11 matchs demandés mais 33 nécessaires.")
+
+
+def test_missing_game_quotas_are_generated_automatically():
+    config = valid_config()
+    config["game_match_counts"] = {}
+
+    validate_configuration(**config)
+
+
+def test_limited_round_count_is_valid():
+    config = valid_config()
+    config["tournament_rounds"] = 5
+    config["game_match_counts"] = {}
+
+    validate_configuration(**config)
+
+
+def test_invalid_round_count_is_rejected():
+    config = valid_config()
+    config["tournament_rounds"] = 0
+
+    assert_invalid(config, "le nombre de manches doit être au moins 1.")
+
+
+def test_non_integer_round_count_is_rejected():
+    config = valid_config()
+    config["tournament_rounds"] = "cinq"
+
+    assert_invalid(config, 'le nombre de manches doit être "auto" ou un entier positif.')
+
+
+def test_too_few_players_are_rejected():
+    config = valid_config(player_count=7)
+
+    assert_invalid(config, "le tournoi doit contenir au moins 8 joueurs.")
+
+
+def test_too_many_players_are_rejected():
+    config = valid_config(player_count=29)
+
+    assert_invalid(config, "le tournoi doit contenir au maximum 28 joueurs.")
+
+
+@pytest.mark.parametrize("player_count", [8, 10, 11, 12, 14, 16, 28])
+def test_supported_player_counts_are_valid(player_count):
+    validate_configuration(**valid_config(player_count=player_count))
+
+
+def test_invalid_date_is_rejected():
+    config = valid_config()
+    config["tournament_date"] = "04/07/2026"
+
+    assert_invalid(config, "TOURNAMENT_DATE doit respecter le format YYYY-MM-DD.")
