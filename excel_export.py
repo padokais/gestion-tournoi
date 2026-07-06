@@ -106,6 +106,9 @@ class ExcelExporter:
         self._fill_statistics(statistics_sheet, tournament, len(planning_rows), games)
         statistics_sheet.sheet_state = "hidden"
 
+        rules_sheet = workbook.create_sheet("Règles")
+        self._fill_rules(rules_sheet)
+
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             workbook.save(self.output_path)
@@ -283,8 +286,8 @@ class ExcelExporter:
             ])
 
         self._apply_title_style(sheet[1])
+        self._format_ranking_header(sheet)
         self._apply_ranking_highlights(sheet)
-        self._fill_ranking_explanation(sheet, len(tournament.players) + 3)
         sheet.freeze_panes = "A2"
         self._apply_body_border(sheet)
         self._set_ranking_column_widths(sheet)
@@ -301,27 +304,15 @@ class ExcelExporter:
             for cell in sheet[row_index]:
                 cell.fill = fill
 
-    def _fill_ranking_explanation(self, sheet, start_row: int) -> None:
-        sheet.cell(row=start_row, column=1, value="Critères de départage")
-        sheet.cell(
-            row=start_row + 1,
-            column=1,
-            value="Difficulté du parcours : somme des points obtenus par les adversaires rencontrés.",
-        )
-        sheet.cell(
-            row=start_row + 2,
-            column=1,
-            value=(
-                "Force des partenaires : somme des points obtenus par les partenaires rencontrés. "
-                "En cas d'égalité, une valeur plus basse est meilleure."
-            ),
-        )
+    def _format_ranking_header(self, sheet) -> None:
+        sheet.row_dimensions[1].height = 34
 
-        self._apply_title_style([sheet.cell(row=start_row, column=1)])
-
-        for row_index in range(start_row + 1, start_row + 3):
-            cell = sheet.cell(row=row_index, column=1)
-            cell.alignment = Alignment(wrap_text=True, vertical="top")
+        for cell in sheet[1]:
+            cell.alignment = Alignment(
+                horizontal="center",
+                vertical="center",
+                wrap_text=True,
+            )
 
     def _set_ranking_column_widths(self, sheet) -> None:
         widths = {
@@ -330,8 +321,8 @@ class ExcelExporter:
             "C": 10,
             "D": 10,
             "E": 10,
-            "F": 24,
-            "G": 24,
+            "F": 16,
+            "G": 16,
         }
 
         for column, width in widths.items():
@@ -464,6 +455,86 @@ class ExcelExporter:
         self._apply_planning_header_style(sheet[games_header_row])
         self._apply_body_border(sheet)
         self._set_statistics_column_widths(sheet)
+
+    def _fill_rules(self, sheet) -> None:
+        sheet.title = "Règles"
+        sheet.freeze_panes = "A2"
+
+        sections = [
+            (
+                "Fonctionnement général",
+                [
+                    "Le tournoi se joue en 2 contre 2. À chaque manche, le planning indique le jeu, les deux équipes et les éventuels joueurs au repos.",
+                    "Après chaque match, renseigner uniquement la colonne Équipe gagnante dans la feuille Tournoi avec Equipe A ou Equipe B.",
+                ],
+            ),
+            (
+                "Points",
+                [
+                    "Une victoire rapporte 1 point. Une défaite rapporte 0 point.",
+                    "Le classement est calculé automatiquement à partir des résultats saisis dans la feuille Tournoi.",
+                ],
+            ),
+            (
+                "Critères de départage",
+                [
+                    "1. Nombre de victoires.",
+                    "2. Difficulté du parcours : somme des points obtenus par les adversaires rencontrés.",
+                    "3. Force des partenaires : somme des points obtenus par les partenaires rencontrés. En cas d'égalité, une valeur plus basse est meilleure.",
+                    "4. Tirage au sort.",
+                ],
+            ),
+            (
+                "Règles des jeux",
+                [
+                    "Fléchettes danoises : 10 volées de 3 fléchettes par joueur. Une fléchette compte seulement si elle est plantée. Losange 5 pts, triangles 3 pts, bonus si 3 fléchettes dans la même zone. Distance environ 15 m.",
+                    "Cornhole : première équipe à 21 pts. Trou 3 pts, planche 1 pt, sol 0 pt. Comptage par différence. Cerceau à 8 m.",
+                    "Mölkky : atteindre exactement 50 pts. Dépassement = retour à 25. Les quilles sont relevées à l'endroit où leur base s'arrête. Distance 4 m.",
+                    "Kubb : lancer par-dessous. Détruire les kubbs adverses puis le Roi. Un kubb de terrain détruit est retiré définitivement. Terrain 5 x 8 m.",
+                    "Grenouille : 5 séries de 10 palets par joueur. Utiliser le barème de la table. Distance 2,5 m.",
+                    "Bibock : 2 manches gagnantes de 16 pts. Distance 3,5 m.",
+                    "Palet breton : 2 manches gagnantes de 13 pts. Distance 5 m.",
+                ],
+            ),
+        ]
+
+        sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=5)
+        title_cell = sheet.cell(row=1, column=1, value="Règles du tournoi")
+        title_cell.fill = self.TITLE_FILL
+        title_cell.font = Font(color="FFFFFF", bold=True, size=14)
+        title_cell.alignment = Alignment(horizontal="center", vertical="center")
+        sheet.row_dimensions[1].height = 28
+
+        row_index = 3
+        for title, paragraphs in sections:
+            sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=5)
+            title_cell = sheet.cell(row=row_index, column=1, value=title)
+            title_cell.fill = self.HEADER_FILL
+            title_cell.font = Font(bold=True, size=12)
+            title_cell.alignment = Alignment(vertical="center")
+            sheet.row_dimensions[row_index].height = 24
+            row_index += 1
+
+            for paragraph in paragraphs:
+                sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=5)
+                cell = sheet.cell(row=row_index, column=1, value=paragraph)
+                cell.alignment = Alignment(wrap_text=True, vertical="top")
+                sheet.row_dimensions[row_index].height = self._rules_row_height(paragraph)
+                row_index += 1
+
+            row_index += 1
+
+        for column in ("A", "B", "C", "D", "E"):
+            sheet.column_dimensions[column].width = 24
+
+        self._apply_body_border(sheet)
+
+    def _rules_row_height(self, text: str) -> int:
+        if len(text) > 180:
+            return 62
+        if len(text) > 120:
+            return 48
+        return 34
 
     def _set_calculations_column_widths(self, sheet) -> None:
         widths = {

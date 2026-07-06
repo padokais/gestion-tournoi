@@ -94,7 +94,6 @@ def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
     last_tournament_row = tournament_row_count + 1
     last_calculation_row = player_count + 1
     games_header_row = player_count + 4
-    ranking_explanation_row = player_count + 3
     metadata_start_row = max(player_count, len(games)) + 4
 
     assert workbook.sheetnames == [
@@ -103,6 +102,7 @@ def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
         "Calculs",
         "Classement",
         "Statistiques",
+        "Règles",
     ]
     assert "Planning" not in workbook.sheetnames
     assert "Résultats" not in workbook.sheetnames
@@ -197,7 +197,7 @@ def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
 
     ranking = workbook["Classement"]
     assert ranking.freeze_panes == "A2"
-    assert ranking.max_row == player_count + 5
+    assert ranking.max_row == player_count + 1
     assert ranking["A2"].value == 1
     assert ranking.cell(row=last_calculation_row, column=1).value == player_count
     assert ranking["B2"].value.startswith(
@@ -212,13 +212,17 @@ def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
     assert ranking["A3"].fill.fgColor.rgb == "00D9E1F2"
     assert ranking["A4"].fill.fgColor.rgb == "00F4B183"
     assert ranking.cell(row=last_calculation_row, column=1).fill.fgColor.rgb == "00F4CCCC"
-    assert ranking.cell(row=ranking_explanation_row, column=1).value == "Critères de départage"
-    assert ranking.cell(row=ranking_explanation_row + 1, column=1).value.startswith(
-        "Difficulté du parcours"
-    )
-    assert ranking.cell(row=ranking_explanation_row + 2, column=1).value.startswith(
-        "Force des partenaires"
-    )
+    assert ranking["F1"].alignment.wrap_text
+    assert ranking["G1"].alignment.wrap_text
+    assert ranking["F1"].alignment.vertical == "center"
+    assert ranking["G1"].alignment.vertical == "center"
+    assert ranking.column_dimensions["F"].width == 16
+    assert ranking.column_dimensions["G"].width == 16
+    assert "Critères de départage" not in [
+        cell.value
+        for row in ranking.iter_rows()
+        for cell in row
+    ]
 
     statistics = workbook["Statistiques"]
     assert statistics.sheet_state == "hidden"
@@ -243,6 +247,28 @@ def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
         f'=COUNTIFS(Tournoi!$B$2:$B${last_tournament_row},A{first_game_row},'
         f'Tournoi!$G$2:$G${last_tournament_row},"Equipe A")'
     )
+
+    rules = workbook["Règles"]
+    values = [
+        cell.value
+        for row in rules.iter_rows()
+        for cell in row
+        if cell.value
+    ]
+    assert "Règles du tournoi" in values
+    assert "Fonctionnement général" in values
+    assert "Points" in values
+    assert "Critères de départage" in values
+    assert "Règles des jeux" in values
+    assert any("Fléchettes danoises" in value for value in values)
+    assert any("Cornhole" in value for value in values)
+    assert any("Mölkky" in value for value in values)
+    assert any("Kubb" in value for value in values)
+    assert any("Grenouille" in value for value in values)
+    assert any("Bibock" in value for value in values)
+    assert any("Palet breton" in value for value in values)
+    assert rules["A4"].alignment.wrap_text
+    assert "A1:E1" in [str(merged_range) for merged_range in rules.merged_cells.ranges]
 
 
 def generate_tournament(player_count):
