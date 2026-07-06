@@ -122,8 +122,8 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Victoires",
         "Défaites",
         "Points",
-        "Buchholz",
-        "Coefficient partenaires",
+        "Difficulté du parcours",
+        "Force des partenaires",
     ]
     assert calculations.max_row == 13
     assert calculations["A2"].value == "=Paramètres!$A$2"
@@ -184,7 +184,7 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert calculations.column_dimensions["B"].width == 10
     assert calculations.column_dimensions["C"].width == 10
     assert calculations.column_dimensions["D"].width == 10
-    assert calculations.column_dimensions["E"].width == 12
+    assert calculations.column_dimensions["E"].width == 24
     assert calculations.column_dimensions["F"].width == 24
 
     ranking = workbook["Classement"]
@@ -195,10 +195,10 @@ def test_excel_workbook_layout(tournament, tmp_path):
         "Victoires",
         "Défaites",
         "Points",
-        "Buchholz",
-        "Coefficient partenaires",
+        "Difficulté du parcours",
+        "Force des partenaires",
     ]
-    assert ranking.max_row == 13
+    assert ranking.max_row == 17
     assert ranking["A2"].value == 1
     assert ranking["A13"].value == 12
     assert ranking.column_dimensions["A"].width == 8
@@ -206,7 +206,7 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert ranking.column_dimensions["C"].width == 10
     assert ranking.column_dimensions["D"].width == 10
     assert ranking.column_dimensions["E"].width == 10
-    assert ranking.column_dimensions["F"].width == 12
+    assert ranking.column_dimensions["F"].width == 24
     assert ranking.column_dimensions["G"].width == 24
     assert ranking["B2"].value == (
         "=INDEX(SORTBY(Calculs!$A$2:$F$13,"
@@ -240,8 +240,18 @@ def test_excel_workbook_layout(tournament, tmp_path):
     assert ranking["G4"].fill.fgColor.rgb == "00F4B183"
     assert ranking["A13"].fill.fgColor.rgb == "00F4CCCC"
     assert ranking["G13"].fill.fgColor.rgb == "00F4CCCC"
+    assert ranking["A15"].value == "Critères de départage"
+    assert ranking["A16"].value == (
+        "Difficulté du parcours : somme des points obtenus par les adversaires rencontrés."
+    )
+    assert ranking["A17"].value == (
+        "Force des partenaires : somme des points obtenus par les partenaires rencontrés. "
+        "En cas d'égalité, une valeur plus basse est meilleure."
+    )
+    assert ranking["A15"].font.bold
 
     statistics = workbook["Statistiques"]
+    assert statistics.sheet_state == "hidden"
     assert [cell.value for cell in statistics[1][:6]] == [
         "Joueur",
         "Matchs joués",

@@ -92,6 +92,7 @@ class ExcelExporter:
 
         statistics_sheet = workbook.create_sheet("Statistiques")
         self._fill_statistics(statistics_sheet, tournament, len(planning_rows))
+        statistics_sheet.sheet_state = "hidden"
 
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -220,8 +221,8 @@ class ExcelExporter:
             "Victoires",
             "Défaites",
             "Points",
-            "Buchholz",
-            "Coefficient partenaires",
+            "Difficulté du parcours",
+            "Force des partenaires",
         ])
 
         first_calculation_row = 2
@@ -240,6 +241,7 @@ class ExcelExporter:
 
         self._apply_title_style(sheet[1])
         self._apply_ranking_highlights(sheet)
+        self._fill_ranking_explanation(sheet, len(tournament.players) + 3)
         sheet.freeze_panes = "A2"
         self._apply_body_border(sheet)
         self._set_ranking_column_widths(sheet)
@@ -256,6 +258,28 @@ class ExcelExporter:
             for cell in sheet[row_index]:
                 cell.fill = fill
 
+    def _fill_ranking_explanation(self, sheet, start_row: int) -> None:
+        sheet.cell(row=start_row, column=1, value="Critères de départage")
+        sheet.cell(
+            row=start_row + 1,
+            column=1,
+            value="Difficulté du parcours : somme des points obtenus par les adversaires rencontrés.",
+        )
+        sheet.cell(
+            row=start_row + 2,
+            column=1,
+            value=(
+                "Force des partenaires : somme des points obtenus par les partenaires rencontrés. "
+                "En cas d'égalité, une valeur plus basse est meilleure."
+            ),
+        )
+
+        self._apply_title_style([sheet.cell(row=start_row, column=1)])
+
+        for row_index in range(start_row + 1, start_row + 3):
+            cell = sheet.cell(row=row_index, column=1)
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+
     def _set_ranking_column_widths(self, sheet) -> None:
         widths = {
             "A": 8,
@@ -263,7 +287,7 @@ class ExcelExporter:
             "C": 10,
             "D": 10,
             "E": 10,
-            "F": 12,
+            "F": 24,
             "G": 24,
         }
 
@@ -298,8 +322,8 @@ class ExcelExporter:
             "Victoires",
             "Défaites",
             "Points",
-            "Buchholz",
-            "Coefficient partenaires",
+            "Difficulté du parcours",
+            "Force des partenaires",
         ])
 
         first_result_row = 2
@@ -403,7 +427,7 @@ class ExcelExporter:
             "B": 10,
             "C": 10,
             "D": 10,
-            "E": 12,
+            "E": 24,
             "F": 24,
         }
 
