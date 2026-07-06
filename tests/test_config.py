@@ -4,7 +4,10 @@ from config import (
     DEFAULT_PLAYERS,
     DEFAULT_TOURNAMENT_DATE,
     DEFAULT_TOURNAMENT_NAME,
+    joueurs_actifs_par_manche,
+    joueurs_au_repos_par_manche,
     load_tournament_config,
+    matchs_par_manche,
 )
 
 
@@ -64,3 +67,22 @@ def test_load_tournament_config_falls_back_to_defaults(tmp_path):
     assert loaded_config["players"] == DEFAULT_PLAYERS
     assert loaded_config["games"] == DEFAULT_GAMES
     assert loaded_config["game_match_counts"] == DEFAULT_GAME_MATCH_COUNTS
+
+
+def test_2v2_round_format_helpers():
+    expected_formats = {
+        8: (2, 8, 0),
+        10: (2, 8, 2),
+        11: (2, 8, 3),
+        12: (3, 12, 0),
+        14: (3, 12, 2),
+        16: (4, 16, 0),
+        28: (7, 28, 0),
+    }
+
+    for player_count, expected in expected_formats.items():
+        expected_matches, expected_active_players, expected_resting_players = expected
+
+        assert matchs_par_manche(player_count) == expected_matches
+        assert joueurs_actifs_par_manche(player_count) == expected_active_players
+        assert joueurs_au_repos_par_manche(player_count) == expected_resting_players

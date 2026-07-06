@@ -1,16 +1,19 @@
 import pytest
 
+from config import matchs_par_manche
 from validation_config import ConfigurationError, validate_configuration
 
 
-def valid_config():
-    players = [f"Joueur {index}" for index in range(1, 13)]
+def valid_config(player_count=12):
+    players = [f"Joueur {index}" for index in range(1, player_count + 1)]
+    total_matches = (player_count - 1) * matchs_par_manche(player_count)
     games = ["Cornhole", "Kubb", "Bibock"]
     game_match_counts = {
-        "Cornhole": 11,
-        "Kubb": 11,
-        "Bibock": 11,
+        "Cornhole": total_matches,
+        "Kubb": 1,
+        "Bibock": 1,
     }
+    game_match_counts["Cornhole"] -= 2
     return {
         "players": players,
         "games": games,
@@ -46,14 +49,24 @@ def test_incoherent_quota_is_rejected():
     config = valid_config()
     config["game_match_counts"]["Cornhole"] = 9
 
-    assert_invalid(config, "31 matchs demandés mais 33 nécessaires.")
+    assert_invalid(config, "11 matchs demandés mais 33 nécessaires.")
 
 
-def test_invalid_player_count_is_rejected():
-    config = valid_config()
-    config["players"].pop()
+def test_too_few_players_are_rejected():
+    config = valid_config(player_count=7)
 
-    assert_invalid(config, "le nombre de joueurs doit être un multiple de 4.")
+    assert_invalid(config, "le tournoi doit contenir au moins 8 joueurs.")
+
+
+def test_too_many_players_are_rejected():
+    config = valid_config(player_count=29)
+
+    assert_invalid(config, "le tournoi doit contenir au maximum 28 joueurs.")
+
+
+@pytest.mark.parametrize("player_count", [8, 10, 11, 12, 14, 16, 28])
+def test_supported_player_counts_are_valid(player_count):
+    validate_configuration(**valid_config(player_count=player_count))
 
 
 def test_invalid_date_is_rejected():

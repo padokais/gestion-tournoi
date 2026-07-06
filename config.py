@@ -15,6 +15,27 @@ OUTPUT = ROOT / "output"
 CONFIG_FILE = ROOT / "config_tournoi.yaml"
 
 # ----------------------------
+# Format du tournoi
+# ----------------------------
+
+TEAM_SIZE = 2
+PLAYERS_PER_MATCH = 4
+MIN_PLAYERS = 8
+MAX_PLAYERS = 28
+
+
+def matchs_par_manche(nb_joueurs: int) -> int:
+    return nb_joueurs // PLAYERS_PER_MATCH
+
+
+def joueurs_actifs_par_manche(nb_joueurs: int) -> int:
+    return matchs_par_manche(nb_joueurs) * PLAYERS_PER_MATCH
+
+
+def joueurs_au_repos_par_manche(nb_joueurs: int) -> int:
+    return nb_joueurs - joueurs_actifs_par_manche(nb_joueurs)
+
+# ----------------------------
 # Configuration par défaut
 # ----------------------------
 
@@ -119,7 +140,7 @@ GAME_MATCH_COUNTS = _TOURNAMENT_CONFIG["game_match_counts"]
 
 NB_PLAYERS = len(PLAYERS)
 NB_ROUNDS = NB_PLAYERS - 1
-NB_MATCHES_PER_ROUND = NB_PLAYERS // 4
+NB_MATCHES_PER_ROUND = matchs_par_manche(NB_PLAYERS)
 NB_GAMES = len(GAMES)
 
 

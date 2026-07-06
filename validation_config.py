@@ -1,5 +1,7 @@
 from datetime import datetime
 
+from config import MAX_PLAYERS, MIN_PLAYERS, matchs_par_manche
+
 
 class ConfigurationError(ValueError):
     pass
@@ -49,11 +51,11 @@ def _validate_players(players: list[str], errors: list[str]) -> None:
     for player in duplicates:
         errors.append(f'le joueur "{player}" est présent plusieurs fois.')
 
-    if len(players) < 8:
-        errors.append("le tournoi doit contenir au moins 8 joueurs.")
+    if len(players) < MIN_PLAYERS:
+        errors.append(f"le tournoi doit contenir au moins {MIN_PLAYERS} joueurs.")
 
-    if len(players) % 4 != 0:
-        errors.append("le nombre de joueurs doit être un multiple de 4.")
+    if len(players) > MAX_PLAYERS:
+        errors.append(f"le tournoi doit contenir au maximum {MAX_PLAYERS} joueurs.")
 
 
 def _validate_games(
@@ -95,8 +97,8 @@ def _validate_games(
         if not isinstance(quota, int) or quota <= 0:
             errors.append(f'le quota du jeu "{game}" doit être un entier strictement positif.')
 
-    if players and len(players) % 4 == 0:
-        required_matches = (len(players) - 1) * (len(players) // 4)
+    if players and MIN_PLAYERS <= len(players) <= MAX_PLAYERS:
+        required_matches = (len(players) - 1) * matchs_par_manche(len(players))
         requested_matches = sum(
             quota
             for quota in game_match_counts.values()
