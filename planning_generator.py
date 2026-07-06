@@ -13,21 +13,26 @@ class PlanningGenerator:
         players: list[Player],
         match_optimizer: MatchOptimizer | None = None,
         game_allocator: GameAllocator | None = None,
+        round_count: int | None = None,
     ):
         if len(players) < 4:
             raise ValueError("Le tournoi doit contenir au moins 4 joueurs.")
+        if round_count is not None and round_count < 1:
+            raise ValueError("Le nombre de manches doit être au moins 1.")
         self.players = players
         self.match_optimizer = match_optimizer or MatchOptimizer()
         self.game_allocator = game_allocator or GameAllocator()
+        self.round_count = round_count
 
     def generate_rounds(self) -> Tournament:
         players = self.players[:]
         nb_players = len(self.players)
+        round_count = self.round_count or manches_par_tournoi(nb_players)
         rotation = self._rotation_players(players)
         round_teams: list[list[Team]] = []
         base_resting_players: list[list[Player]] = []
 
-        for round_index in range(manches_par_tournoi(nb_players)):
+        for round_index in range(round_count):
             teams: list[Team] = []
             resting_players: list[Player] = []
 

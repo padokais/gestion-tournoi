@@ -20,6 +20,7 @@ def valid_config(player_count=12):
         "game_match_counts": game_match_counts,
         "tournament_name": "Tournoi jeux insolites",
         "tournament_date": "2026-07-04",
+        "tournament_rounds": None,
     }
 
 
@@ -57,6 +58,28 @@ def test_missing_game_quotas_are_generated_automatically():
     config["game_match_counts"] = {}
 
     validate_configuration(**config)
+
+
+def test_limited_round_count_is_valid():
+    config = valid_config()
+    config["tournament_rounds"] = 5
+    config["game_match_counts"] = {}
+
+    validate_configuration(**config)
+
+
+def test_invalid_round_count_is_rejected():
+    config = valid_config()
+    config["tournament_rounds"] = 0
+
+    assert_invalid(config, "le nombre de manches doit être au moins 1.")
+
+
+def test_non_integer_round_count_is_rejected():
+    config = valid_config()
+    config["tournament_rounds"] = "cinq"
+
+    assert_invalid(config, 'le nombre de manches doit être "auto" ou un entier positif.')
 
 
 def test_too_few_players_are_rejected():

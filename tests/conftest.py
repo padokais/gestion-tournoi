@@ -6,7 +6,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 import pytest
 
-from config import PLAYERS
+from config import PLAYERS, TOURNAMENT_ROUNDS
 from models import Player
 from planning_generator import PlanningGenerator
 
@@ -17,4 +17,4 @@ def tournament():
         Player(id=i, name=name.strip())
         for i, name in enumerate(PLAYERS)
     ]
-    return PlanningGenerator(players).generate_tournament()
+    return PlanningGenerator(players, round_count=TOURNAMENT_ROUNDS).generate_tournament()

@@ -62,6 +62,7 @@ DEFAULT_PLAYERS = [
 
 DEFAULT_TOURNAMENT_NAME = "Tournoi jeux insolites"
 DEFAULT_TOURNAMENT_DATE = "2026-07-04"
+DEFAULT_TOURNAMENT_ROUNDS = None
 
 DEFAULT_GAMES = [
     "Cornhole",
@@ -103,11 +104,13 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
     return {
         "tournament_name": _as_string(tournament.get("nom", "")),
         "tournament_date": _as_string(tournament.get("date", "")),
+        "tournament_rounds": _parse_tournament_rounds(tournament.get("manches", "auto")),
         "players": parsed_players,
         "games": parsed_game_names,
         "game_match_counts": game_match_counts_for(
             len(parsed_players),
             parsed_game_names,
+            _parse_tournament_rounds(tournament.get("manches", "auto")),
             explicit_game_match_counts,
         ),
     }
@@ -117,9 +120,14 @@ def _default_config() -> dict:
     return {
         "tournament_name": DEFAULT_TOURNAMENT_NAME,
         "tournament_date": DEFAULT_TOURNAMENT_DATE,
+        "tournament_rounds": DEFAULT_TOURNAMENT_ROUNDS,
         "players": DEFAULT_PLAYERS,
         "games": DEFAULT_GAMES,
-        "game_match_counts": game_match_counts_for(len(DEFAULT_PLAYERS), DEFAULT_GAMES),
+        "game_match_counts": game_match_counts_for(
+            len(DEFAULT_PLAYERS),
+            DEFAULT_GAMES,
+            DEFAULT_TOURNAMENT_ROUNDS,
+        ),
     }
 
 
@@ -138,12 +146,14 @@ def _parse_games(games: list) -> list[dict]:
 def game_match_counts_for(
     player_count: int,
     games: list[str],
+    tournament_rounds: int | None = None,
     explicit_counts: dict[str, int] | None = None,
 ) -> dict[str, int]:
     if not games:
         return {}
 
-    total_matches = manches_par_tournoi(player_count) * matchs_par_manche(player_count)
+    round_count = tournament_rounds or manches_par_tournoi(player_count)
+    total_matches = round_count * matchs_par_manche(player_count)
     base_count = total_matches // len(games)
     extra_matches = total_matches % len(games)
     generated_counts = {
@@ -157,7 +167,26 @@ def game_match_counts_for(
     return generated_counts
 
 
-DEFAULT_GAME_MATCH_COUNTS = game_match_counts_for(len(DEFAULT_PLAYERS), DEFAULT_GAMES)
+DEFAULT_GAME_MATCH_COUNTS = game_match_counts_for(
+    len(DEFAULT_PLAYERS),
+    DEFAULT_GAMES,
+    DEFAULT_TOURNAMENT_ROUNDS,
+)
+
+
+def _parse_tournament_rounds(value) -> int | None:
+    if value is None:
+        return None
+
+    if isinstance(value, str):
+        stripped_value = value.strip()
+        if not stripped_value or stripped_value.lower() == "auto":
+            return None
+        if stripped_value.isdigit():
+            return int(stripped_value)
+        return stripped_value
+
+    return value
 
 
 def _as_string(value) -> str:
@@ -173,11 +202,12 @@ _TOURNAMENT_CONFIG = load_tournament_config()
 PLAYERS = _TOURNAMENT_CONFIG["players"]
 TOURNAMENT_NAME = _TOURNAMENT_CONFIG["tournament_name"]
 TOURNAMENT_DATE = _TOURNAMENT_CONFIG["tournament_date"]
+TOURNAMENT_ROUNDS = _TOURNAMENT_CONFIG["tournament_rounds"]
 GAMES = _TOURNAMENT_CONFIG["games"]
 GAME_MATCH_COUNTS = _TOURNAMENT_CONFIG["game_match_counts"]
 
 NB_PLAYERS = len(PLAYERS)
-NB_ROUNDS = manches_par_tournoi(NB_PLAYERS)
+NB_ROUNDS = TOURNAMENT_ROUNDS or manches_par_tournoi(NB_PLAYERS)
 NB_MATCHES_PER_ROUND = matchs_par_manche(NB_PLAYERS)
 NB_GAMES = len(GAMES)
 

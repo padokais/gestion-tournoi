@@ -31,9 +31,12 @@ def test_each_player_once_per_round(tournament):
         for team in rnd.teams:
             seen.extend(team.ids())
 
-        assert set(seen) == expected
+        resting_ids = [player.id for player in rnd.resting_players]
+
+        assert set(seen) | set(resting_ids) == expected
+        assert set(seen).isdisjoint(resting_ids)
         assert len(seen) == len(set(seen))
-        assert rnd.resting_players == []
+        assert len(resting_ids) == len(set(resting_ids))
 
 
 @pytest.mark.parametrize("player_count", [8, 10, 11, 12, 14, 16])
@@ -71,3 +74,47 @@ def test_2v2_rounds_with_resting_players(player_count):
     rest_counts = [rest_counter[player_id] for player_id in expected_player_ids]
     assert max(rest_counts) - min(rest_counts) <= 1
     assert all(count == 1 for count in pair_counter.values())
+
+
+def test_limited_round_count_generates_exact_number_of_rounds():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(12)
+    ]
+
+    tournament = PlanningGenerator(players, round_count=5).generate_rounds()
+
+    assert len(tournament.rounds) == 5
+
+
+def test_limited_odd_player_rounds_keep_resting_players_balanced():
+    player_count = 11
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(player_count)
+    ]
+    tournament = PlanningGenerator(players, round_count=5).generate_rounds()
+    rest_counter = Counter(
+        player.id
+        for rnd in tournament.rounds
+        for player in rnd.resting_players
+    )
+
+    assert len(tournament.rounds) == 5
+    assert all(len(rnd.matches) == 0 for rnd in tournament.rounds)
+
+    for rnd in tournament.rounds:
+        active_ids = [
+            player_id
+            for team in rnd.teams
+            for player_id in team.ids()
+        ]
+        resting_ids = [player.id for player in rnd.resting_players]
+
+        assert len(active_ids) == joueurs_actifs_par_manche(player_count)
+        assert len(resting_ids) == joueurs_au_repos_par_manche(player_count)
+        assert set(active_ids).isdisjoint(resting_ids)
+        assert set(active_ids) | set(resting_ids) == set(range(player_count))
+
+    rest_counts = [rest_counter[player_id] for player_id in range(player_count)]
+    assert max(rest_counts) - min(rest_counts) <= 1
