@@ -1,111 +1,8 @@
 # Tournoi de jeux insolites
 
-Generateur de tournoi pour des jeux en binomes.
+Generateur de tournoi 2 contre 2 pour 8 a 28 joueurs.
 
-Le projet produit un planning complet, controle sa coherence, puis genere un classeur Excel utilisable le jour du tournoi pour saisir les resultats, calculer le classement et consulter des statistiques.
-
-## Etat actuel
-
-La branche `develop` correspond au moteur stable actuel :
-
-- configuration externe via `config_tournoi.yaml` ;
-- joueurs et jeux configurables sans modifier le code Python ;
-- quotas de matchs par jeu configurables ;
-- matchs en equipes de deux contre deux ;
-- nombre de joueurs attendu actuellement : multiple de 4, avec au moins 8 joueurs ;
-- pas encore de gestion generique des absences ;
-- sortie Excel nommee avec le nom et la date du tournoi.
-
-La branche `urgence-11-joueurs` a servi a gerer le tournoi reel avec 11 joueurs. Elle contient des idees utiles pour les absences, mais elle n'est pas la base propre du moteur generique.
-
-## Architecture
-
-Le pipeline principal est le suivant :
-
-1. `config.py` charge la configuration depuis `config_tournoi.yaml` si le fichier existe, sinon depuis les valeurs par defaut.
-2. `validation_config.py` verifie que la configuration est coherente.
-3. `main.py` cree les joueurs a partir de la configuration.
-4. `PlanningGenerator` genere les manches et les binomes.
-5. `MatchOptimizer` transforme les equipes de chaque manche en matchs.
-6. `GameAllocator` affecte les jeux selon les quotas.
-7. `Validator` controle le tournoi genere.
-8. `ExcelExporter` genere le classeur Excel.
-
-## Configuration
-
-La configuration principale se fait dans `config_tournoi.yaml` :
-
-```yaml
-tournoi:
-  nom: Tournoi jeux insolites
-  date: 2026-07-04
-
-joueurs:
-  - Joueur 1
-  - Joueur 2
-
-jeux:
-  - nom: Cornhole
-    matchs: 5
-  - nom: Kubb
-    matchs: 4
-```
-
-Si `config_tournoi.yaml` est absent, le projet utilise les valeurs par defaut declarees dans `config.py`.
-
-Les controles de configuration verifient notamment :
-
-- la presence des joueurs ;
-- l'unicite des noms de joueurs ;
-- l'absence de noms vides ;
-- un nombre de joueurs multiple de 4 ;
-- au moins 8 joueurs ;
-- la presence des jeux ;
-- l'unicite des jeux ;
-- la coherence entre les jeux et les quotas ;
-- des quotas entiers strictement positifs ;
-- une somme de quotas egale au nombre total de matchs ;
-- un nom de tournoi non vide ;
-- une date au format `YYYY-MM-DD`.
-
-## Fichier Excel
-
-Le classeur genere contient les feuilles suivantes :
-
-- `Parametres` : nom du tournoi, date, joueurs, jeux, quotas, points de victoire/defaite et controle des quotas.
-- `Tournoi` : feuille de pilotage du tournoi, avec les matchs et la saisie de l'equipe gagnante.
-- `Calculs` : feuille masquee contenant les formules intermediaires du classement.
-- `Classement` : vue triee du classement.
-- `Statistiques` : statistiques joueurs et jeux.
-
-La feuille `Tournoi` contient une liste deroulante pour saisir le vainqueur :
-
-- `Equipe A`
-- `Equipe B`
-
-Le classement est base sur la feuille `Calculs` et trie les joueurs par :
-
-1. points decroissants ;
-2. Buchholz decroissant ;
-3. coefficient partenaires croissant ;
-4. victoires decroissantes ;
-5. nom de joueur croissant.
-
-## Fichiers de sortie
-
-Le fichier principal est genere dans `output/` avec un nom derive du tournoi et de sa date, par exemple :
-
-```text
-output/Tournoi_jeux_insolites_2026-07-04.xlsx
-```
-
-Le projet conserve aussi la compatibilite avec :
-
-```text
-output/tournoi.xlsx
-```
-
-Le dossier `output/` contient des fichiers generes et n'est pas versionne.
+Le projet genere automatiquement un planning de tournoi, repartit les jeux selon leur ordre de priorite, equilibre les joueurs au repos lorsque l'effectif ne permet pas de faire jouer tout le monde, puis produit un classeur Excel pret a utiliser pour saisir les resultats et calculer le classement.
 
 ## Installation
 
@@ -124,25 +21,149 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Dependances
+## Configuration
 
-Les dependances sont declarees dans `requirements.txt`.
+La configuration principale se fait dans `config_tournoi.yaml`.
 
-Dependances utilisees directement par le code actuel :
+Format recommande :
 
-- `openpyxl` pour l'export Excel ;
-- `pyYAML` pour charger `config_tournoi.yaml` ;
-- `pytest` pour les tests.
+```yaml
+tournoi:
+  nom: Tournoi jeux insolites
+  date: 2026-07-04
 
-Des dependances historiques restent presentes dans `requirements.txt` et pourront etre revalidees lors d'un nettoyage dedie :
+joueurs:
+  - Alice
+  - Bob
+  - Claire
+  - David
+  - Emma
+  - Farid
+  - Gina
+  - Hugo
 
-- `ortools`
-- `pandas`
-- `numpy`
-- `networkx`
-- `rich`
+jeux:
+  - Cornhole
+  - Mölkky
+  - Palet Breton
+  - Bibock
+  - Jeu de la grenouille
+  - Fléchettes danoises
+  - Kubb
+```
 
-## Lancer les tests
+Les jeux sont listes du plus prioritaire au moins prioritaire.
+
+Les quotas de matchs par jeu sont calcules automatiquement :
+
+- si le nombre total de matchs est divisible par le nombre de jeux, tous les jeux sont joues autant de fois ;
+- sinon, les matchs restants sont attribues aux premiers jeux de la liste.
+
+Exemples :
+
+- 33 matchs, 7 jeux : les 5 premiers jeux ont 5 matchs, les 2 derniers ont 4 matchs ;
+- 22 matchs, 7 jeux : le premier jeu a 4 matchs, les 6 autres ont 3 matchs.
+
+L'ancien format reste compatible, mais il n'est plus recommande :
+
+```yaml
+jeux:
+  - nom: Cornhole
+    matchs: 5
+  - nom: Kubb
+    matchs: 4
+```
+
+Si `config_tournoi.yaml` est absent, le projet utilise les valeurs par defaut de `config.py`.
+
+## Generation
+
+Pour generer le tournoi et le fichier Excel :
+
+```bash
+.venv/bin/python main.py
+```
+
+Le programme :
+
+1. charge la configuration ;
+2. valide les joueurs, les jeux, le nom et la date ;
+3. genere les manches, les binomes, les matchs et les jeux ;
+4. valide le tournoi ;
+5. affiche le planning dans le terminal ;
+6. genere le classeur Excel dans `output/`.
+
+Le nom du fichier Excel contient :
+
+- le nom du tournoi ;
+- le nombre de joueurs ;
+- la date.
+
+Exemple :
+
+```text
+output/Tournoi_jeux_insolites_12_joueurs_2026-07-04.xlsx
+```
+
+## Fonctionnement du tournoi
+
+Le tournoi est toujours en 2 contre 2.
+
+Le nombre de joueurs doit etre compris entre 8 et 28.
+
+A chaque manche :
+
+- le generateur cree le maximum de matchs 2v2 possible ;
+- les joueurs restants sont au repos ;
+- les repos sont repartis aussi equitablement que possible.
+
+Exemples :
+
+```text
+8 joueurs  -> 2 matchs, 0 repos
+10 joueurs -> 2 matchs, 2 repos
+11 joueurs -> 2 matchs, 3 repos
+12 joueurs -> 3 matchs, 0 repos
+16 joueurs -> 4 matchs, 0 repos
+28 joueurs -> 7 matchs, 0 repos
+```
+
+Pour un nombre pair sans repos, le tournoi comporte generalement `N - 1` manches.
+
+Lorsqu'il y a des repos, par exemple avec un effectif impair ou non multiple de 4, le nombre de manches est ajuste automatiquement afin d'equilibrer les repos.
+
+## Classement
+
+Le classement est calcule automatiquement dans Excel a partir des resultats saisis dans la feuille `Tournoi`.
+
+Les criteres de classement sont :
+
+1. Victoires ;
+2. Difficulté du parcours ;
+3. Force des partenaires ;
+4. Tirage au sort.
+
+La difficulte du parcours correspond a la somme des points obtenus par les adversaires rencontres.
+
+La force des partenaires correspond a la somme des points obtenus par les partenaires rencontres. En cas d'egalite, une valeur plus basse est meilleure.
+
+## Feuilles Excel
+
+Le classeur genere contient les feuilles suivantes :
+
+- `Paramètres` : nom du tournoi, date, joueurs, jeux, quotas calcules, points de victoire/defaite et controle des quotas.
+- `Tournoi` : feuille principale du jour J, avec les matchs, les joueurs au repos et la saisie de l'equipe gagnante.
+- `Calculs` : feuille masquee contenant les formules intermediaires du classement.
+- `Classement` : classement trie automatiquement avec podium et dernier joueur mis en evidence.
+- `Statistiques` : feuille masquee avec statistiques joueurs et jeux.
+- `Règles` : rappel du fonctionnement du tournoi, des criteres de classement et des regles courtes des jeux.
+
+La feuille `Tournoi` contient une liste deroulante pour saisir le vainqueur :
+
+- `Equipe A`
+- `Equipe B`
+
+## Tests
 
 Depuis la racine du depot :
 
@@ -153,36 +174,32 @@ Depuis la racine du depot :
 Les tests couvrent notamment :
 
 - le chargement de la configuration YAML ;
+- la generation automatique des quotas de jeux ;
 - la validation de configuration ;
-- la generation des manches ;
+- la generation des manches avec repos ;
 - l'unicite des binomes ;
 - la validite des matchs ;
 - l'affectation des jeux ;
-- les quotas de jeux ;
-- la structure du fichier Excel ;
-- les formules de classement et de statistiques.
+- les performances du moteur jusqu'a 28 joueurs ;
+- la structure dynamique du fichier Excel.
 
-## Generer le tournoi
+## Principaux modules
 
-Pour generer le tournoi complet :
-
-```bash
-.venv/bin/python main.py
-```
-
-Le programme :
-
-1. charge la configuration ;
-2. valide la configuration ;
-3. genere le tournoi ;
-4. valide le tournoi ;
-5. affiche le planning dans le terminal ;
-6. genere le fichier Excel dans `output/`.
+- `config.py` : charge la configuration et calcule les constantes du tournoi.
+- `validation_config.py` : valide la configuration.
+- `models.py` : definit les objets metier.
+- `planning_generator.py` : genere les manches, les binomes et les repos.
+- `match_optimizer.py` : limite les repetitions d'adversaires.
+- `game_allocator.py` : affecte les jeux selon les quotas calcules.
+- `validator.py` : controle le tournoi genere.
+- `excel_export.py` : genere le classeur Excel.
+- `benchmark.py` : mesure les performances du moteur sur plusieurs tailles de tournoi.
 
 ## Organisation des fichiers
 
 ```text
 .
+├── benchmark.py
 ├── config.py
 ├── config_tournoi.yaml
 ├── excel_export.py
@@ -195,44 +212,7 @@ Le programme :
 ├── validation_config.py
 ├── validator.py
 ├── tests/
-│   ├── conftest.py
-│   ├── test_config.py
-│   ├── test_excel_export.py
-│   ├── test_games.py
-│   ├── test_matches.py
-│   ├── test_pairs.py
-│   ├── test_rounds.py
-│   └── test_validation_config.py
 └── output/
-    └── fichiers Excel generes
 ```
 
-## Limites actuelles
-
-Le moteur actuel est fiable pour le format stable de `develop`, mais il n'est pas encore totalement generique.
-
-Limites connues :
-
-- le nombre de joueurs doit etre un multiple de 4 ;
-- les matchs sont toujours en deux contre deux ;
-- chaque joueur joue une fois par manche ;
-- il n'existe pas encore de modele propre pour les absences ;
-- plusieurs modules supposent implicitement 4 joueurs par match ;
-- certaines mises en forme Excel supposent le format courant du tournoi ;
-- les statistiques Excel sont dynamiques sur les valeurs, mais leur disposition reste pensee pour le format actuel.
-
-## Roadmap technique
-
-Objectif des prochaines releases : rendre le moteur generique pour gerer proprement plusieurs nombres de joueurs, jeux et absences.
-
-Etapes proposees :
-
-1. Recuperer les idees utiles de `urgence-11-joueurs` sans fusionner la branche telle quelle.
-2. Introduire une configuration explicite du format de tournoi : taille des equipes, equipes par match, joueurs actifs par manche.
-3. Modeliser les absences dans le coeur du domaine.
-4. Adapter la generation des manches pour les nombres de joueurs non multiples de 4.
-5. Adapter l'optimisation des matchs et la validation aux formats variables.
-6. Rendre l'allocation des jeux independante des hypotheses 12 joueurs / 33 matchs.
-7. Rendre l'export Excel entierement dimensionne par les donnees generees.
-8. Renforcer les tests avec plusieurs configurations : 8, 11, 12, 16 joueurs et quotas varies.
-9. Nettoyer les dependances non utilisees.
+Le dossier `output/` contient les fichiers generes et n'est pas versionne.
