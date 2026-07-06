@@ -1,7 +1,17 @@
 from pathlib import Path
 import sys
+from collections import Counter
 
-from config import GAMES, GAME_MATCH_COUNTS, TOURNAMENT_DATE, TOURNAMENT_NAME, TOURNAMENT_OUTPUT
+from config import (
+    GAMES,
+    GAME_MATCH_COUNTS,
+    TOURNAMENT_DATE,
+    TOURNAMENT_NAME,
+    TOURNAMENT_OUTPUT,
+    joueurs_actifs_par_manche,
+    joueurs_au_repos_par_manche,
+    matchs_par_manche,
+)
 from models import Tournament
 
 
@@ -75,10 +85,12 @@ class ExcelExporter:
     def export(self, tournament: Tournament) -> Path:
         workbook = Workbook()
         planning_rows = self._planning_rows(tournament)
+        games = self._games(tournament)
+        game_match_counts = self._game_match_counts(tournament, games)
 
         parameters_sheet = workbook.active
         parameters_sheet.title = "Paramètres"
-        self._fill_parameters(parameters_sheet, tournament)
+        self._fill_parameters(parameters_sheet, tournament, games, game_match_counts)
 
         tournament_sheet = workbook.create_sheet("Tournoi")
         self._fill_tournament(tournament_sheet, planning_rows)
@@ -91,7 +103,7 @@ class ExcelExporter:
         self._fill_ranking(ranking_sheet, tournament)
 
         statistics_sheet = workbook.create_sheet("Statistiques")
-        self._fill_statistics(statistics_sheet, tournament, len(planning_rows))
+        self._fill_statistics(statistics_sheet, tournament, len(planning_rows), games)
         statistics_sheet.sheet_state = "hidden"
 
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -112,7 +124,13 @@ class ExcelExporter:
 
         return self.output_path
 
-    def _fill_parameters(self, sheet, tournament: Tournament) -> None:
+    def _fill_parameters(
+        self,
+        sheet,
+        tournament: Tournament,
+        games: list[str],
+        game_match_counts: dict[str, int],
+    ) -> None:
         sheet["A1"] = "Joueurs"
         sheet["C1"] = "Jeux"
         sheet["D1"] = "Matchs souhaités"
@@ -121,27 +139,23 @@ class ExcelExporter:
         sheet["F2"] = 1
         sheet["E3"] = "Points défaite"
         sheet["F3"] = 0
-        sheet["E10"] = "Tournoi"
-        sheet["F10"] = TOURNAMENT_NAME
-        sheet["E11"] = "Date"
-        sheet["F11"] = TOURNAMENT_DATE
         self._apply_title_style(sheet[1])
 
         for index, player in enumerate(tournament.players, start=2):
             sheet.cell(row=index, column=1, value=player.name)
 
-        for index, game in enumerate(GAMES, start=2):
+        for index, game in enumerate(games, start=2):
             sheet.cell(row=index, column=3, value=game)
-            sheet.cell(row=index, column=4, value=GAME_MATCH_COUNTS[game])
+            sheet.cell(row=index, column=4, value=game_match_counts[game])
 
-        self._fill_match_quota_control(sheet)
-        self._apply_title_style(sheet[10][4:6])
+        self._fill_match_quota_control(sheet, games)
+        self._fill_tournament_metadata(sheet, tournament)
 
         self._apply_body_border(sheet)
         self._auto_adjust_columns(sheet)
 
-    def _fill_match_quota_control(self, sheet) -> None:
-        last_game_row = len(GAMES) + 1
+    def _fill_match_quota_control(self, sheet, games: list[str]) -> None:
+        last_game_row = len(games) + 1
 
         sheet["E5"] = "Contrôle des matchs"
         sheet["E6"] = "Matchs totaux du tournoi"
@@ -165,6 +179,25 @@ class ExcelExporter:
             "F8",
             CellIsRule(operator="notEqual", formula=["0"], fill=self.CONTROL_ERROR_FILL),
         )
+
+    def _fill_tournament_metadata(self, sheet, tournament: Tournament) -> None:
+        metadata = [
+            ("Tournoi", TOURNAMENT_NAME),
+            ("Date", TOURNAMENT_DATE),
+            ("Nombre de joueurs", len(tournament.players)),
+            ("Nombre de manches", len(tournament.rounds)),
+            ("Matchs par manche", matchs_par_manche(len(tournament.players))),
+            ("Joueurs actifs par manche", joueurs_actifs_par_manche(len(tournament.players))),
+            ("Joueurs au repos par manche", joueurs_au_repos_par_manche(len(tournament.players))),
+        ]
+        start_row = max(len(tournament.players), len(self._games(tournament))) + 4
+
+        for row_offset, (label, value) in enumerate(metadata):
+            row_index = start_row + row_offset
+            sheet.cell(row=row_index, column=5, value=label)
+            sheet.cell(row=row_index, column=6, value=value)
+
+        self._apply_title_style(sheet[start_row][4:6])
 
     def _fill_tournament(
         self,
@@ -368,6 +401,7 @@ class ExcelExporter:
         sheet,
         tournament: Tournament,
         planning_row_count: int,
+        games: list[str],
     ) -> None:
         first_tournament_row = 2
         last_tournament_row = planning_row_count + 1
@@ -395,13 +429,13 @@ class ExcelExporter:
                 ),
             ])
 
-        games_header_row = 18
+        games_header_row = len(tournament.players) + 4
         sheet.cell(row=games_header_row, column=1, value="Jeu")
         sheet.cell(row=games_header_row, column=2, value="Nombre de matchs")
         sheet.cell(row=games_header_row, column=3, value="Victoires Equipe A")
         sheet.cell(row=games_header_row, column=4, value="Victoires Equipe B")
 
-        for row_index, _game in enumerate(GAMES, start=games_header_row + 1):
+        for row_index, _game in enumerate(games, start=games_header_row + 1):
             parameter_row = row_index - games_header_row + 1
             sheet.cell(row=row_index, column=1, value=self._game_formula(parameter_row))
             sheet.cell(
@@ -565,7 +599,7 @@ class ExcelExporter:
         }
         game_rows = {
             game: index
-            for index, game in enumerate(GAMES, start=2)
+            for index, game in enumerate(self._games(tournament), start=2)
         }
 
         for rnd in tournament.rounds:
@@ -585,6 +619,49 @@ class ExcelExporter:
                 )
 
         return rows
+
+    def _games(self, tournament: Tournament) -> list[str]:
+        used_games = [
+            match.game
+            for rnd in tournament.rounds
+            for match in rnd.matches
+            if match.game is not None
+        ]
+        used_game_set = set(used_games)
+
+        if used_game_set and used_game_set <= set(GAMES):
+            return [
+                game
+                for game in GAMES
+                if game in used_game_set
+            ]
+
+        games = []
+        for game in used_games:
+            if game not in games:
+                games.append(game)
+
+        return games
+
+    def _game_match_counts(self, tournament: Tournament, games: list[str]) -> dict[str, int]:
+        used_game_set = set(games)
+
+        if used_game_set and used_game_set <= set(GAME_MATCH_COUNTS):
+            return {
+                game: GAME_MATCH_COUNTS[game]
+                for game in games
+            }
+
+        counter = Counter(
+            match.game
+            for rnd in tournament.rounds
+            for match in rnd.matches
+            if match.game is not None
+        )
+        return {
+            game: counter[game]
+            for game in games
+        }
 
     def _player_formula(self, row_index: int) -> str:
         return f"=Paramètres!$A${row_index}"
