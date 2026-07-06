@@ -73,15 +73,7 @@ DEFAULT_GAMES = [
     "Bibock"
 ]
 
-DEFAULT_GAME_MATCH_COUNTS = {
-    "Cornhole": 5,
-    "Jeu de la grenouille": 5,
-    "Kubb": 4,
-    "Mölkky": 5,
-    "Palet Breton": 5,
-    "Fléchettes Danoises": 4,
-    "Bibock": 5,
-}
+DEFAULT_GAME_MATCH_COUNTS = {}
 
 # ----------------------------
 # Tournoi
@@ -99,22 +91,25 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
     players = data.get("joueurs") or []
     games = data.get("jeux") or []
 
-    parsed_games = [
-        game
-        if isinstance(game, dict)
-        else {"nom": "", "matchs": None}
-        for game in games
-    ]
+    parsed_games = _parse_games(games)
+    parsed_players = [_as_string(player) for player in players]
+    parsed_game_names = [_as_string(game.get("nom", "")) for game in parsed_games]
+    explicit_game_match_counts = {
+        _as_string(game.get("nom", "")): game.get("matchs")
+        for game in parsed_games
+        if game.get("matchs") is not None
+    }
 
     return {
         "tournament_name": _as_string(tournament.get("nom", "")),
         "tournament_date": _as_string(tournament.get("date", "")),
-        "players": [_as_string(player) for player in players],
-        "games": [_as_string(game.get("nom", "")) for game in parsed_games],
-        "game_match_counts": {
-            _as_string(game.get("nom", "")): game.get("matchs")
-            for game in parsed_games
-        },
+        "players": parsed_players,
+        "games": parsed_game_names,
+        "game_match_counts": game_match_counts_for(
+            len(parsed_players),
+            parsed_game_names,
+            explicit_game_match_counts,
+        ),
     }
 
 
@@ -124,8 +119,45 @@ def _default_config() -> dict:
         "tournament_date": DEFAULT_TOURNAMENT_DATE,
         "players": DEFAULT_PLAYERS,
         "games": DEFAULT_GAMES,
-        "game_match_counts": DEFAULT_GAME_MATCH_COUNTS,
+        "game_match_counts": game_match_counts_for(len(DEFAULT_PLAYERS), DEFAULT_GAMES),
     }
+
+
+def _parse_games(games: list) -> list[dict]:
+    parsed_games = []
+
+    for game in games:
+        if isinstance(game, dict):
+            parsed_games.append(game)
+        else:
+            parsed_games.append({"nom": game})
+
+    return parsed_games
+
+
+def game_match_counts_for(
+    player_count: int,
+    games: list[str],
+    explicit_counts: dict[str, int] | None = None,
+) -> dict[str, int]:
+    if not games:
+        return {}
+
+    total_matches = manches_par_tournoi(player_count) * matchs_par_manche(player_count)
+    base_count = total_matches // len(games)
+    extra_matches = total_matches % len(games)
+    generated_counts = {
+        game: base_count + (1 if index < extra_matches else 0)
+        for index, game in enumerate(games)
+    }
+
+    if explicit_counts:
+        generated_counts.update(explicit_counts)
+
+    return generated_counts
+
+
+DEFAULT_GAME_MATCH_COUNTS = game_match_counts_for(len(DEFAULT_PLAYERS), DEFAULT_GAMES)
 
 
 def _as_string(value) -> str:
@@ -154,7 +186,7 @@ def tournament_output_filename() -> str:
     normalized_name = unicodedata.normalize("NFKD", TOURNAMENT_NAME)
     ascii_name = normalized_name.encode("ascii", "ignore").decode("ascii")
     slug = re.sub(r"[^A-Za-z0-9]+", "_", ascii_name).strip("_")
-    return f"{slug}_{TOURNAMENT_DATE}.xlsx"
+    return f"{slug}_{NB_PLAYERS}_joueurs_{TOURNAMENT_DATE}.xlsx"
 
 
 TOURNAMENT_OUTPUT = OUTPUT / tournament_output_filename()

@@ -52,6 +52,13 @@ def test_incoherent_quota_is_rejected():
     assert_invalid(config, "11 matchs demandés mais 33 nécessaires.")
 
 
+def test_missing_game_quotas_are_generated_automatically():
+    config = valid_config()
+    config["game_match_counts"] = {}
+
+    validate_configuration(**config)
+
+
 def test_too_few_players_are_rejected():
     config = valid_config(player_count=7)
 

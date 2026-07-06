@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from config import MAX_PLAYERS, MIN_PLAYERS, manches_par_tournoi, matchs_par_manche
+from config import MAX_PLAYERS, MIN_PLAYERS, game_match_counts_for, manches_par_tournoi, matchs_par_manche
 
 
 class ConfigurationError(ValueError):
@@ -84,11 +84,7 @@ def _validate_games(
     for game in duplicates:
         errors.append(f'le jeu "{game}" est présent plusieurs fois.')
 
-    missing_games = set(games) - set(game_match_counts)
     unknown_games = set(game_match_counts) - set(games)
-
-    for game in sorted(missing_games):
-        errors.append(f'le jeu "{game}" n\'a pas de quota.')
 
     for game in sorted(unknown_games):
         errors.append(f'le quota "{game}" ne correspond à aucun jeu.')
@@ -99,9 +95,18 @@ def _validate_games(
 
     if players and MIN_PLAYERS <= len(players) <= MAX_PLAYERS:
         required_matches = manches_par_tournoi(len(players)) * matchs_par_manche(len(players))
+        effective_game_match_counts = game_match_counts_for(
+            len(players),
+            games,
+            {
+                game: quota
+                for game, quota in game_match_counts.items()
+                if isinstance(quota, int)
+            },
+        )
         requested_matches = sum(
             quota
-            for quota in game_match_counts.values()
+            for quota in effective_game_match_counts.values()
             if isinstance(quota, int)
         )
         if requested_matches != required_matches:
