@@ -1,4 +1,4 @@
-from config import GAME_MATCH_COUNTS, GAMES, PLAYERS, TOURNAMENT_DATE, TOURNAMENT_NAME, TOURNAMENT_ROUNDS
+from config import ABSENCES, GAME_MATCH_COUNTS, GAMES, PLAYERS, TOURNAMENT_DATE, TOURNAMENT_NAME, TOURNAMENT_ROUNDS
 from excel_export import ExcelExporter
 from models import Player
 from planning_generator import PlanningGenerator
@@ -32,6 +32,7 @@ def main() -> None:
             tournament_name=TOURNAMENT_NAME,
             tournament_date=TOURNAMENT_DATE,
             tournament_rounds=TOURNAMENT_ROUNDS,
+            absences=ABSENCES,
         )
     except ConfigurationError as error:
         print(error)
@@ -39,7 +40,15 @@ def main() -> None:
 
     players = create_players()
 
-    tournament = PlanningGenerator(players, round_count=TOURNAMENT_ROUNDS).generate_tournament()
+    try:
+        tournament = PlanningGenerator(
+            players,
+            round_count=TOURNAMENT_ROUNDS,
+            absences=ABSENCES,
+        ).generate_tournament()
+    except ValueError as error:
+        print(f"Configuration invalide :\n- {error}")
+        return
 
     validator = Validator()
     valid = validator.validate_tournament(tournament)

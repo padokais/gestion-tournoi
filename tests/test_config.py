@@ -134,6 +134,49 @@ jeux:
     }
 
 
+def test_load_tournament_config_reads_absence_constraints(tmp_path):
+    config_path = tmp_path / "config_tournoi.yaml"
+    config_path.write_text(
+        """
+tournoi:
+  nom: Tournoi test
+  date: 2026-08-15
+
+joueurs:
+  - Alice
+  - Bob
+  - Chloé
+  - David
+  - Emma
+  - Farid
+  - Gina
+  - Hugo
+  - Iris
+  - Jules
+  - Karim
+
+jeux:
+  - Kubb
+  - Cornhole
+
+contraintes:
+  absences:
+    - joueur: Alice
+      manches: [1, 2, 3]
+    - joueur: Hugo
+      manches: [5]
+""",
+        encoding="utf-8",
+    )
+
+    loaded_config = load_tournament_config(config_path)
+
+    assert loaded_config["absences"] == [
+        {"joueur": "Alice", "manches": [1, 2, 3]},
+        {"joueur": "Hugo", "manches": [5]},
+    ]
+
+
 def test_load_tournament_config_keeps_old_game_quota_format(tmp_path):
     config_path = tmp_path / "config_tournoi.yaml"
     config_path.write_text(
@@ -176,6 +219,7 @@ def test_load_tournament_config_falls_back_to_defaults(tmp_path):
     assert loaded_config["tournament_name"] == DEFAULT_TOURNAMENT_NAME
     assert loaded_config["tournament_date"] == DEFAULT_TOURNAMENT_DATE
     assert loaded_config["tournament_rounds"] == DEFAULT_TOURNAMENT_ROUNDS
+    assert loaded_config["absences"] == []
     assert loaded_config["players"] == DEFAULT_PLAYERS
     assert loaded_config["games"] == DEFAULT_GAMES
     assert loaded_config["game_match_counts"] == DEFAULT_GAME_MATCH_COUNTS

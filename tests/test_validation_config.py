@@ -21,6 +21,7 @@ def valid_config(player_count=12):
         "tournament_name": "Tournoi jeux insolites",
         "tournament_date": "2026-07-04",
         "tournament_rounds": None,
+        "absences": [],
     }
 
 
@@ -80,6 +81,34 @@ def test_non_integer_round_count_is_rejected():
     config["tournament_rounds"] = "cinq"
 
     assert_invalid(config, 'le nombre de manches doit être "auto" ou un entier positif.')
+
+
+def test_unknown_absent_player_is_rejected():
+    config = valid_config(player_count=11)
+    config["absences"] = [{"joueur": "Inconnu", "manches": [1]}]
+
+    assert_invalid(config, 'le joueur absent "Inconnu" est inconnu.')
+
+
+def test_invalid_absence_round_is_rejected():
+    config = valid_config(player_count=11)
+    config["absences"] = [{"joueur": "Joueur 1", "manches": [12]}]
+
+    assert_invalid(config, "la manche 12 indiquée pour Joueur 1 n'existe pas.")
+
+
+def test_too_many_forced_absences_are_rejected():
+    config = valid_config(player_count=10)
+    config["absences"] = [
+        {"joueur": "Joueur 1", "manches": [1]},
+        {"joueur": "Joueur 2", "manches": [1]},
+        {"joueur": "Joueur 3", "manches": [1]},
+    ]
+
+    assert_invalid(
+        config,
+        "la manche 1 contient 3 absence(s) forcée(s), mais seulement 2 joueur(s) peuvent être au repos.",
+    )
 
 
 def test_too_few_players_are_rejected():

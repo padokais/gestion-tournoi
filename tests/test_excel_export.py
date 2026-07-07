@@ -88,6 +88,24 @@ def test_excel_export_is_dynamic_for_supported_player_counts(player_count, tmp_p
     assert_dynamic_workbook(workbook, tournament, games, game_match_counts)
 
 
+def test_excel_export_displays_forced_absences_in_rest_column(tmp_path):
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(11)
+    ]
+    game_match_counts = balanced_game_match_counts(11, TEST_GAMES)
+    tournament = PlanningGenerator(
+        players,
+        game_allocator=GameAllocator(TEST_GAMES, game_match_counts),
+        absences=[{"joueur": "Joueur 1", "manches": [1]}],
+    ).generate_tournament()
+    output_path = ExcelExporter(tmp_path / "tournoi-absences.xlsx").export(tournament)
+    workbook = load_workbook(output_path)
+    tournament_sheet = workbook["Tournoi"]
+
+    assert "Joueur 1" in tournament_sheet["H2"].value
+
+
 def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
     player_count = len(tournament.players)
     tournament_row_count = sum(len(rnd.matches) for rnd in tournament.rounds)

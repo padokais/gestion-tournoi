@@ -63,6 +63,7 @@ DEFAULT_PLAYERS = [
 DEFAULT_TOURNAMENT_NAME = "Tournoi jeux insolites"
 DEFAULT_TOURNAMENT_DATE = "2026-07-04"
 DEFAULT_TOURNAMENT_ROUNDS = None
+DEFAULT_ABSENCES = []
 
 DEFAULT_GAMES = [
     "Cornhole",
@@ -89,6 +90,7 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
         data = yaml.safe_load(file) or {}
 
     tournament = data.get("tournoi") or {}
+    constraints = data.get("contraintes") or {}
     players = data.get("joueurs") or []
     games = data.get("jeux") or []
 
@@ -105,6 +107,7 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
         "tournament_name": _as_string(tournament.get("nom", "")),
         "tournament_date": _as_string(tournament.get("date", "")),
         "tournament_rounds": _parse_tournament_rounds(tournament.get("manches", "auto")),
+        "absences": _parse_absences(constraints.get("absences") or []),
         "players": parsed_players,
         "games": parsed_game_names,
         "game_match_counts": game_match_counts_for(
@@ -121,6 +124,7 @@ def _default_config() -> dict:
         "tournament_name": DEFAULT_TOURNAMENT_NAME,
         "tournament_date": DEFAULT_TOURNAMENT_DATE,
         "tournament_rounds": DEFAULT_TOURNAMENT_ROUNDS,
+        "absences": DEFAULT_ABSENCES,
         "players": DEFAULT_PLAYERS,
         "games": DEFAULT_GAMES,
         "game_match_counts": game_match_counts_for(
@@ -141,6 +145,24 @@ def _parse_games(games: list) -> list[dict]:
             parsed_games.append({"nom": game})
 
     return parsed_games
+
+
+def _parse_absences(absences: list) -> list[dict]:
+    parsed_absences = []
+
+    for absence in absences:
+        if not isinstance(absence, dict):
+            parsed_absences.append({"joueur": "", "manches": []})
+            continue
+
+        parsed_absences.append(
+            {
+                "joueur": _as_string(absence.get("joueur", "")),
+                "manches": absence.get("manches") or [],
+            }
+        )
+
+    return parsed_absences
 
 
 def game_match_counts_for(
@@ -203,6 +225,7 @@ PLAYERS = _TOURNAMENT_CONFIG["players"]
 TOURNAMENT_NAME = _TOURNAMENT_CONFIG["tournament_name"]
 TOURNAMENT_DATE = _TOURNAMENT_CONFIG["tournament_date"]
 TOURNAMENT_ROUNDS = _TOURNAMENT_CONFIG["tournament_rounds"]
+ABSENCES = _TOURNAMENT_CONFIG["absences"]
 GAMES = _TOURNAMENT_CONFIG["games"]
 GAME_MATCH_COUNTS = _TOURNAMENT_CONFIG["game_match_counts"]
 

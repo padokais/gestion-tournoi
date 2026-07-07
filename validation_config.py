@@ -1,6 +1,15 @@
 from datetime import datetime
 
-from config import MAX_PLAYERS, MIN_PLAYERS, game_match_counts_for, manches_par_tournoi, matchs_par_manche
+from collections import defaultdict
+
+from config import (
+    MAX_PLAYERS,
+    MIN_PLAYERS,
+    game_match_counts_for,
+    joueurs_au_repos_par_manche,
+    manches_par_tournoi,
+    matchs_par_manche,
+)
 
 
 class ConfigurationError(ValueError):
@@ -15,6 +24,7 @@ def validate_configuration(
     tournament_name: str,
     tournament_date: str,
     tournament_rounds: int | None = None,
+    absences: list[dict] | None = None,
 ) -> None:
     errors = []
     cleaned_players = [player.strip() for player in players]
@@ -23,6 +33,7 @@ def validate_configuration(
     _validate_players(cleaned_players, errors)
     _validate_tournament_rounds(tournament_rounds, errors)
     _validate_games(cleaned_players, cleaned_games, game_match_counts, tournament_rounds, errors)
+    _validate_absences(cleaned_players, tournament_rounds, absences or [], errors)
     _validate_tournament_metadata(tournament_name, tournament_date, errors)
 
     if errors:
@@ -137,6 +148,53 @@ def _validate_tournament_rounds(
 
     if tournament_rounds < 1:
         errors.append("le nombre de manches doit être au moins 1.")
+
+
+def _validate_absences(
+    players: list[str],
+    tournament_rounds: int | None,
+    absences: list[dict],
+    errors: list[str],
+) -> None:
+    if not absences:
+        return
+
+    player_names = set(players)
+    round_count = (
+        tournament_rounds
+        if isinstance(tournament_rounds, int) and tournament_rounds > 0
+        else manches_par_tournoi(len(players))
+    )
+    resting_slots = joueurs_au_repos_par_manche(len(players))
+    absent_players_by_round = defaultdict(set)
+
+    for absence in absences:
+        player_name = str(absence.get("joueur", "")).strip()
+        rounds = absence.get("manches") or []
+
+        if player_name not in player_names:
+            errors.append(f'le joueur absent "{player_name}" est inconnu.')
+            continue
+
+        for round_number in rounds:
+            if not isinstance(round_number, int):
+                errors.append(f'la manche "{round_number}" de {player_name} doit être un entier.')
+                continue
+
+            if round_number < 1 or round_number > round_count:
+                errors.append(
+                    f"la manche {round_number} indiquée pour {player_name} n'existe pas."
+                )
+                continue
+
+            absent_players_by_round[round_number].add(player_name)
+
+    for round_number, absent_players in sorted(absent_players_by_round.items()):
+        if len(absent_players) > resting_slots:
+            errors.append(
+                f"la manche {round_number} contient {len(absent_players)} absence(s) forcée(s), "
+                f"mais seulement {resting_slots} joueur(s) peuvent être au repos."
+            )
 
 
 def _validate_tournament_metadata(
