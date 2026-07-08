@@ -22,6 +22,16 @@ class TournamentState:
     rest_counts: Counter[int] = field(default_factory=Counter)
     player_game_counts: dict[int, Counter[str]] = field(default_factory=dict)
 
+    @classmethod
+    def from_tournament(cls, tournament: Tournament) -> "TournamentState":
+        return state_from_tournament(tournament)
+
+    @classmethod
+    def from_excel(cls, path) -> "TournamentState":
+        from excel_import import state_from_excel
+
+        return state_from_excel(path)
+
 
 def state_from_tournament(tournament: Tournament) -> TournamentState:
     return TournamentState(

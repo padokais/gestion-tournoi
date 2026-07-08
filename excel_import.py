@@ -1,0 +1,172 @@
+import re
+from pathlib import Path
+
+from openpyxl import load_workbook
+
+from dynamic_tournament import TournamentState, state_from_tournament
+from models import Match, Player, Round, Team, Tournament
+
+
+CELL_REFERENCE_RE = re.compile(r"^=([^!]+)!\$?([A-Z]+)\$?([0-9]+)$")
+WINNERS = {
+    "Equipe A": 1,
+    "Equipe B": 2,
+}
+
+
+def state_from_excel(path: str | Path) -> TournamentState:
+    workbook = load_workbook(path, data_only=False)
+    if "Tournoi" not in workbook.sheetnames:
+        raise ValueError('Le classeur ne contient pas de feuille "Tournoi".')
+
+    players = _read_players(workbook)
+    player_by_name = {player.name: player for player in players}
+    rounds = _read_played_rounds(workbook, player_by_name)
+
+    return state_from_tournament(Tournament(players=players, rounds=rounds))
+
+
+def _read_players(workbook) -> list[Player]:
+    if "Paramètres" not in workbook.sheetnames:
+        raise ValueError('Le classeur ne contient pas de feuille "Paramètres".')
+
+    sheet = workbook["Paramètres"]
+    players = []
+    row_index = 2
+
+    while True:
+        value = sheet.cell(row=row_index, column=1).value
+        if value in (None, ""):
+            break
+        players.append(Player(id=len(players), name=str(value).strip()))
+        row_index += 1
+
+    return players
+
+
+def _read_played_rounds(workbook, player_by_name: dict[str, Player]) -> list[Round]:
+    sheet = workbook["Tournoi"]
+    rows_by_round = _rows_by_round(sheet)
+    rounds = []
+
+    for round_number in sorted(rows_by_round):
+        rows = rows_by_round[round_number]
+        if not rows or not _round_is_complete(rows):
+            continue
+
+        teams = []
+        matches = []
+
+        for row in rows:
+            team_a = Team(
+                _player_from_cell(workbook, row[2], player_by_name),
+                _player_from_cell(workbook, row[3], player_by_name),
+            )
+            team_b = Team(
+                _player_from_cell(workbook, row[4], player_by_name),
+                _player_from_cell(workbook, row[5], player_by_name),
+            )
+            teams.extend([team_a, team_b])
+            matches.append(
+                Match(
+                    team_a,
+                    team_b,
+                    game=_value_from_cell(workbook, row[1]),
+                    winner=WINNERS[_value_from_cell(workbook, row[6])],
+                )
+            )
+
+        rounds.append(
+            Round(
+                number=round_number,
+                teams=teams,
+                matches=matches,
+                resting_players=_resting_players_from_rows(workbook, rows, player_by_name),
+            )
+        )
+
+    return rounds
+
+
+def _rows_by_round(sheet) -> dict[int, list[tuple]]:
+    rows_by_round: dict[int, list[tuple]] = {}
+    current_round = None
+
+    for row in sheet.iter_rows(min_row=2, values_only=False):
+        if all(cell.value in (None, "") for cell in row[:8]):
+            continue
+
+        if row[0].value not in (None, ""):
+            current_round = int(row[0].value)
+
+        if current_round is None:
+            continue
+
+        rows_by_round.setdefault(current_round, []).append(row[:8])
+
+    return rows_by_round
+
+
+def _round_is_complete(rows: list[tuple]) -> bool:
+    return all(_raw_cell_value(row[6]) in WINNERS for row in rows)
+
+
+def _player_from_cell(workbook, cell, player_by_name: dict[str, Player]) -> Player:
+    player_name = _value_from_cell(workbook, cell)
+    try:
+        return player_by_name[player_name]
+    except KeyError as exc:
+        raise ValueError(f'Joueur inconnu dans la feuille Tournoi : "{player_name}".') from exc
+
+
+def _resting_players_from_rows(
+    workbook,
+    rows: list[tuple],
+    player_by_name: dict[str, Player],
+) -> list[Player]:
+    resting_names = []
+
+    for row in rows:
+        value = _value_from_cell(workbook, row[7])
+        if not value:
+            continue
+
+        for name in str(value).split(","):
+            stripped_name = name.strip()
+            if stripped_name and stripped_name not in resting_names:
+                resting_names.append(stripped_name)
+
+    resting_players = []
+    for name in resting_names:
+        try:
+            resting_players.append(player_by_name[name])
+        except KeyError as exc:
+            raise ValueError(f'Joueur inconnu dans la colonne Repos : "{name}".') from exc
+
+    return resting_players
+
+
+def _value_from_cell(workbook, cell):
+    value = _raw_cell_value(cell)
+    if isinstance(value, str) and value.startswith("="):
+        match = CELL_REFERENCE_RE.match(value)
+        if not match:
+            return value
+
+        sheet_name, column, row = match.groups()
+        sheet_name = sheet_name.strip("'")
+        return workbook[sheet_name][f"{column}{row}"].value
+
+    return value
+
+
+def _raw_cell_value(cell):
+    if cell.value is None:
+        for merged_range in cell.parent.merged_cells.ranges:
+            if cell.coordinate in merged_range:
+                return cell.parent.cell(
+                    row=merged_range.min_row,
+                    column=merged_range.min_col,
+                ).value
+
+    return cell.value
