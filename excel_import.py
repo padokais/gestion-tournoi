@@ -19,13 +19,21 @@ def state_from_excel(path: str | Path) -> TournamentState:
 
 
 def tournament_from_excel(path: str | Path) -> Tournament:
+    return _tournament_from_excel(path, played_rounds_only=True)
+
+
+def full_tournament_from_excel(path: str | Path) -> Tournament:
+    return _tournament_from_excel(path, played_rounds_only=False)
+
+
+def _tournament_from_excel(path: str | Path, played_rounds_only: bool) -> Tournament:
     workbook = load_workbook(path, data_only=False)
     if "Tournoi" not in workbook.sheetnames:
         raise ValueError('Le classeur ne contient pas de feuille "Tournoi".')
 
     players = _read_players(workbook)
     player_by_name = {player.name: player for player in players}
-    rounds = _read_played_rounds(workbook, player_by_name)
+    rounds = _read_rounds(workbook, player_by_name, played_rounds_only=played_rounds_only)
 
     return Tournament(players=players, rounds=rounds)
 
@@ -56,14 +64,18 @@ def _read_players(workbook) -> list[Player]:
     return players
 
 
-def _read_played_rounds(workbook, player_by_name: dict[str, Player]) -> list[Round]:
+def _read_rounds(
+    workbook,
+    player_by_name: dict[str, Player],
+    played_rounds_only: bool,
+) -> list[Round]:
     sheet = workbook["Tournoi"]
     rows_by_round = _rows_by_round(sheet)
     rounds = []
 
     for round_number in sorted(rows_by_round):
         rows = rows_by_round[round_number]
-        if not rows or not _round_is_complete(rows):
+        if not rows or (played_rounds_only and not _round_is_complete(rows)):
             continue
 
         teams = []
@@ -84,7 +96,7 @@ def _read_played_rounds(workbook, player_by_name: dict[str, Player]) -> list[Rou
                     team_a,
                     team_b,
                     game=_value_from_cell(workbook, row[1]),
-                    winner=WINNERS[_value_from_cell(workbook, row[6])],
+                    winner=WINNERS.get(_value_from_cell(workbook, row[6])),
                 )
             )
 

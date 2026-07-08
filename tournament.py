@@ -5,14 +5,17 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from benchmark import print_report, run_benchmark
-from dynamic_tournament import TournamentState
+from dynamic_tournament import TournamentState, generate_remaining_rounds
+from excel_export import ExcelExporter
 from excel_import import (
     WINNERS,
     _raw_cell_value,
+    full_tournament_from_excel,
     total_round_count_from_excel,
     tournament_from_excel,
 )
 from main import main as generate_tournament
+from models import Tournament
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -47,6 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validate_parser.add_argument("file", type=Path)
     validate_parser.set_defaults(func=command_validate)
+
+    continue_parser = subparsers.add_parser(
+        "continue",
+        help="Régénérer les manches restantes depuis un fichier Excel commencé.",
+    )
+    continue_parser.add_argument("file", type=Path)
+    continue_parser.set_defaults(func=command_continue)
 
     benchmark_parser = subparsers.add_parser(
         "benchmark",
@@ -102,6 +112,30 @@ def command_validate(args) -> int:
 
 def command_benchmark(_args) -> int:
     print_report(run_benchmark())
+    return 0
+
+
+def command_continue(args) -> int:
+    try:
+        original_tournament = full_tournament_from_excel(args.file)
+        played_tournament = tournament_from_excel(args.file)
+        state = TournamentState.from_tournament(played_tournament)
+        remaining_rounds = generate_remaining_rounds(original_tournament, state)
+        continued_tournament = Tournament(
+            players=original_tournament.players,
+            rounds=list(played_tournament.rounds) + remaining_rounds,
+        )
+        output_path = _continued_output_path(args.file)
+        ExcelExporter(output_path).export(continued_tournament)
+        _copy_played_winners(args.file, output_path, state)
+    except Exception as error:
+        print(f"Impossible de continuer le tournoi : {error}")
+        return 1
+
+    print("===== CONTINUER LE TOURNOI =====")
+    print(f"Manches jouées conservées : {len(state.played_rounds)}")
+    print(f"Manches recalculées : {len(remaining_rounds)}")
+    print(f"Fichier généré : {output_path}")
     return 0
 
 
@@ -185,6 +219,29 @@ def _invalid_winners(workbook) -> list[tuple[int, int, str]]:
             invalid_winners.append((current_round or 0, row[6].row, str(winner)))
 
     return invalid_winners
+
+
+def _continued_output_path(path: Path) -> Path:
+    return path.with_name(f"{path.stem}_continue{path.suffix}")
+
+
+def _copy_played_winners(source_path: Path, target_path: Path, state: TournamentState) -> None:
+    if not state.played_rounds:
+        return
+
+    source_workbook = load_workbook(source_path, data_only=False)
+    target_workbook = load_workbook(target_path, data_only=False)
+    source_sheet = source_workbook["Tournoi"]
+    target_sheet = target_workbook["Tournoi"]
+    played_match_count = sum(len(rnd.matches) for rnd in state.played_rounds)
+
+    for row_index in range(2, played_match_count + 2):
+        target_sheet.cell(row=row_index, column=7).value = source_sheet.cell(
+            row=row_index,
+            column=7,
+        ).value
+
+    target_workbook.save(target_path)
 
 
 if __name__ == "__main__":
