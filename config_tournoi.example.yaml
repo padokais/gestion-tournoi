@@ -1,0 +1,34 @@
+tournoi:
+  nom: Tournoi jeux insolites
+  date: 2026-07-04
+  manches: auto
+
+joueurs:
+  - Joueur 1
+  - Joueur 2
+  - Joueur 3
+  - Joueur 4
+  - Joueur 5
+  - Joueur 6
+  - Joueur 7
+  - Joueur 8
+  - Joueur 9
+  - Joueur 10
+  - Joueur 11
+  - Joueur 12
+
+jeux:
+  - Cornhole
+  - Mölkky
+  - Palet Breton
+  - Bibock
+  - Jeu de la grenouille
+  - Fléchettes danoises
+  - Kubb
+
+contraintes:
+  absences:
+    - joueur: Joueur 1
+      manches: [2, 3]
+    - joueur: Joueur 8
+      manches: [5]

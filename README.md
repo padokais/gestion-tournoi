@@ -103,6 +103,14 @@ python tournament.py benchmark
 
 Le fichier Excel est généré dans `output/`. Son nom contient le nom du tournoi, le nombre de joueurs et la date.
 
+## Captures d'écran
+
+Les captures seront ajoutées ici :
+
+- `docs/images/parametres.png`
+- `docs/images/tournoi.png`
+- `docs/images/classement.png`
+
 ## Déroulement Type
 
 1. Modifier `config_tournoi.yaml`.
@@ -134,3 +142,7 @@ pytest
 ```
 
 Le projet possède actuellement plus de 99 tests automatisés.
+
+## Licence
+
+MIT. Voir `LICENSE`.
