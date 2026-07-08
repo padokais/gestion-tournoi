@@ -15,6 +15,10 @@ WINNERS = {
 
 
 def state_from_excel(path: str | Path) -> TournamentState:
+    return state_from_tournament(tournament_from_excel(path))
+
+
+def tournament_from_excel(path: str | Path) -> Tournament:
     workbook = load_workbook(path, data_only=False)
     if "Tournoi" not in workbook.sheetnames:
         raise ValueError('Le classeur ne contient pas de feuille "Tournoi".')
@@ -23,7 +27,15 @@ def state_from_excel(path: str | Path) -> TournamentState:
     player_by_name = {player.name: player for player in players}
     rounds = _read_played_rounds(workbook, player_by_name)
 
-    return state_from_tournament(Tournament(players=players, rounds=rounds))
+    return Tournament(players=players, rounds=rounds)
+
+
+def total_round_count_from_excel(path: str | Path) -> int:
+    workbook = load_workbook(path, data_only=False)
+    if "Tournoi" not in workbook.sheetnames:
+        raise ValueError('Le classeur ne contient pas de feuille "Tournoi".')
+
+    return len(_rows_by_round(workbook["Tournoi"]))
 
 
 def _read_players(workbook) -> list[Player]:
