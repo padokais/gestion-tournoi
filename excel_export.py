@@ -243,7 +243,7 @@ class ExcelExporter:
                 row[4],
                 row[5],
                 row[6],
-                "",
+                row[8],
                 row[7],
             ])
 
@@ -713,6 +713,10 @@ class ExcelExporter:
                         self._player_formula(player_rows[match.team2.player1.id]),
                         self._player_formula(player_rows[match.team2.player2.id]),
                         resting_players,
+                        {
+                            1: "Equipe A",
+                            2: "Equipe B",
+                        }.get(match.winner, ""),
                     ]
                 )
 

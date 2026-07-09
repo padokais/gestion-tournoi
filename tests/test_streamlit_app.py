@@ -7,6 +7,18 @@ def test_streamlit_module_exposes_main_functions():
     assert callable(streamlit_app.continue_tournament_file)
 
 
+def test_badminton_session_contains_interactive_state():
+    session_state = {}
+
+    streamlit_app._initialize_badminton_session(session_state)
+
+    assert session_state["tournament"] is None
+    assert session_state["played_rounds"] == []
+    assert session_state["results"] == {}
+    assert session_state["ranking"] == []
+    assert not session_state["tournament_state"].played_rounds
+
+
 def test_generate_tournament_file_returns_generated_path(monkeypatch, tmp_path):
     output_path = tmp_path / "tournoi.xlsx"
     output_path.write_bytes(b"excel")
