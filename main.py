@@ -1,7 +1,16 @@
-from config import ABSENCES, GAME_MATCH_COUNTS, GAMES, PLAYERS, TOURNAMENT_DATE, TOURNAMENT_NAME, TOURNAMENT_ROUNDS
+from config import (
+    ABSENCES,
+    GAME_MATCH_COUNTS,
+    GAMES,
+    PLAYERS,
+    TOURNAMENT_DATE,
+    TOURNAMENT_MODE,
+    TOURNAMENT_NAME,
+    TOURNAMENT_ROUNDS,
+)
 from excel_export import ExcelExporter
 from models import Player
-from planning_generator import PlanningGenerator
+from strategies import get_strategy
 from validation_config import ConfigurationError, validate_configuration
 from validator import Validator
 
@@ -31,6 +40,7 @@ def main() -> None:
             game_match_counts=GAME_MATCH_COUNTS,
             tournament_name=TOURNAMENT_NAME,
             tournament_date=TOURNAMENT_DATE,
+            tournament_mode=TOURNAMENT_MODE,
             tournament_rounds=TOURNAMENT_ROUNDS,
             absences=ABSENCES,
         )
@@ -41,12 +51,13 @@ def main() -> None:
     players = create_players()
 
     try:
-        tournament = PlanningGenerator(
+        strategy = get_strategy(TOURNAMENT_MODE)
+        tournament = strategy.generate_tournament(
             players,
             round_count=TOURNAMENT_ROUNDS,
             absences=ABSENCES,
-        ).generate_tournament()
-    except ValueError as error:
+        )
+    except (ValueError, NotImplementedError) as error:
         print(f"Configuration invalide :\n- {error}")
         return
 

@@ -3,6 +3,7 @@ from config import (
     DEFAULT_GAMES,
     DEFAULT_PLAYERS,
     DEFAULT_TOURNAMENT_DATE,
+    DEFAULT_TOURNAMENT_MODE,
     DEFAULT_TOURNAMENT_NAME,
     DEFAULT_TOURNAMENT_ROUNDS,
     game_match_counts_for,
@@ -42,6 +43,7 @@ jeux:
 
     loaded_config = load_tournament_config(config_path)
 
+    assert loaded_config["tournament_mode"] == DEFAULT_TOURNAMENT_MODE
     assert loaded_config["tournament_name"] == "Tournoi test"
     assert loaded_config["tournament_date"] == "2026-08-15"
     assert loaded_config["tournament_rounds"] is None
@@ -60,6 +62,36 @@ jeux:
         "Kubb": 7,
         "Cornhole": 7,
     }
+
+
+def test_load_tournament_config_reads_explicit_mode(tmp_path):
+    config_path = tmp_path / "config_tournoi.yaml"
+    config_path.write_text(
+        """
+tournoi:
+  mode: badminton
+  nom: Tournoi test
+  date: 2026-08-15
+
+joueurs:
+  - Alice
+  - Bob
+  - Chloé
+  - David
+  - Emma
+  - Farid
+  - Gina
+  - Hugo
+
+jeux:
+  - Badminton
+""",
+        encoding="utf-8",
+    )
+
+    loaded_config = load_tournament_config(config_path)
+
+    assert loaded_config["tournament_mode"] == "badminton"
 
 
 def test_load_tournament_config_accepts_auto_rounds(tmp_path):

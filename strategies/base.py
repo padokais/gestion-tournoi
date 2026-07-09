@@ -1,0 +1,15 @@
+from abc import ABC, abstractmethod
+
+from models import Player, Tournament
+
+
+class TournamentStrategy(ABC):
+    @abstractmethod
+    def generate_tournament(
+        self,
+        players: list[Player],
+        *,
+        round_count: int | None = None,
+        absences: list[dict] | None = None,
+    ) -> Tournament:
+        pass

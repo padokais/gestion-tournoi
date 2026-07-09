@@ -3,6 +3,7 @@ from datetime import datetime
 from collections import defaultdict
 
 from config import (
+    DEFAULT_TOURNAMENT_MODE,
     MAX_PLAYERS,
     MIN_PLAYERS,
     game_match_counts_for,
@@ -23,6 +24,7 @@ def validate_configuration(
     game_match_counts: dict[str, int],
     tournament_name: str,
     tournament_date: str,
+    tournament_mode: str = DEFAULT_TOURNAMENT_MODE,
     tournament_rounds: int | None = None,
     absences: list[dict] | None = None,
 ) -> None:
@@ -31,6 +33,7 @@ def validate_configuration(
     cleaned_games = [game.strip() for game in games]
 
     _validate_players(cleaned_players, errors)
+    _validate_tournament_mode(tournament_mode, errors)
     _validate_tournament_rounds(tournament_rounds, errors)
     _validate_games(cleaned_players, cleaned_games, game_match_counts, tournament_rounds, errors)
     _validate_absences(cleaned_players, tournament_rounds, absences or [], errors)
@@ -40,6 +43,15 @@ def validate_configuration(
         raise ConfigurationError(
             "Configuration invalide :\n"
             + "\n".join(f"- {error}" for error in errors)
+        )
+
+
+def _validate_tournament_mode(tournament_mode: str, errors: list[str]) -> None:
+    known_modes = {"jeux_insolites", "badminton"}
+    if tournament_mode not in known_modes:
+        errors.append(
+            f'le mode de tournoi "{tournament_mode}" est inconnu. '
+            f"Modes disponibles : {', '.join(sorted(known_modes))}."
         )
 
 

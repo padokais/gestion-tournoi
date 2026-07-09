@@ -1,0 +1,33 @@
+# Changelog
+
+## v4.0.0
+
+- Ajout du mode dynamique de tournoi.
+- Reconstruction de l'état depuis un fichier Excel.
+- Régénération des manches restantes.
+- CLI unifiée avec `generate`, `resume`, `validate`, `continue` et `benchmark`.
+- Documentation finale, licence MIT et fichiers d'exemple.
+
+## v3.0.0
+
+- Configuration externe via `config_tournoi.yaml`.
+- Support des tournois 2 contre 2 de 8 à 28 joueurs.
+- Gestion des repos pour les effectifs non multiples de 4.
+- Nombre de manches configurable.
+- Quotas de jeux calculés automatiquement selon l'ordre de priorité.
+
+## v2.0.0
+
+- Moteur de classement Excel plus complet.
+- Ajout des critères de départage.
+- Calcul de la difficulté du parcours.
+- Calcul de la force des partenaires.
+- Feuilles de statistiques et de règles.
+
+## v1.0.0
+
+- Génération initiale d'un tournoi 2 contre 2.
+- Création du planning.
+- Affectation des jeux.
+- Export Excel de base.
+- Premiers tests automatisés.

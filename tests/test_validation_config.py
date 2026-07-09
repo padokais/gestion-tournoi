@@ -33,6 +33,13 @@ def assert_invalid(config, expected_message):
     assert expected_message in str(error.value)
 
 
+def test_unknown_tournament_mode_is_rejected():
+    config = valid_config()
+    config["tournament_mode"] = "inconnu"
+
+    assert_invalid(config, 'le mode de tournoi "inconnu" est inconnu')
+
+
 def test_duplicate_player_is_rejected():
     config = valid_config()
     config["players"][1] = "Joueur 1"

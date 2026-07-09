@@ -63,6 +63,7 @@ DEFAULT_PLAYERS = [
 DEFAULT_TOURNAMENT_NAME = "Tournoi jeux insolites"
 DEFAULT_TOURNAMENT_DATE = "2026-07-04"
 DEFAULT_TOURNAMENT_ROUNDS = None
+DEFAULT_TOURNAMENT_MODE = "jeux_insolites"
 DEFAULT_ABSENCES = []
 
 DEFAULT_GAMES = [
@@ -104,6 +105,9 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
     }
 
     return {
+        "tournament_mode": _as_string(
+            tournament.get("mode", DEFAULT_TOURNAMENT_MODE)
+        ).strip(),
         "tournament_name": _as_string(tournament.get("nom", "")),
         "tournament_date": _as_string(tournament.get("date", "")),
         "tournament_rounds": _parse_tournament_rounds(tournament.get("manches", "auto")),
@@ -121,6 +125,7 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
 
 def _default_config() -> dict:
     return {
+        "tournament_mode": DEFAULT_TOURNAMENT_MODE,
         "tournament_name": DEFAULT_TOURNAMENT_NAME,
         "tournament_date": DEFAULT_TOURNAMENT_DATE,
         "tournament_rounds": DEFAULT_TOURNAMENT_ROUNDS,
@@ -222,6 +227,7 @@ def _as_string(value) -> str:
 _TOURNAMENT_CONFIG = load_tournament_config()
 
 PLAYERS = _TOURNAMENT_CONFIG["players"]
+TOURNAMENT_MODE = _TOURNAMENT_CONFIG["tournament_mode"]
 TOURNAMENT_NAME = _TOURNAMENT_CONFIG["tournament_name"]
 TOURNAMENT_DATE = _TOURNAMENT_CONFIG["tournament_date"]
 TOURNAMENT_ROUNDS = _TOURNAMENT_CONFIG["tournament_rounds"]

@@ -103,6 +103,12 @@ python tournament.py benchmark
 
 Le fichier Excel est généré dans `output/`. Son nom contient le nom du tournoi, le nombre de joueurs et la date.
 
+## Documentation
+
+- [Guide utilisateur](docs/Guide_utilisateur.md)
+- [Guide développeur](docs/Guide_developpeur.md)
+- [Changelog](CHANGELOG.md)
+
 ## Captures d'écran
 
 Les captures seront ajoutées ici :
