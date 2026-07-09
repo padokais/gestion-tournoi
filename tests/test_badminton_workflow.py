@@ -60,7 +60,23 @@ def test_interactive_export_contains_only_played_rounds_and_results(tmp_path):
         output_path=tmp_path / "badminton.xlsx",
     )
     sheet = load_workbook(output_path, data_only=False)["Tournoi"]
+    workbook = load_workbook(output_path, data_only=False)
 
     assert sheet.max_row == 3
     assert sheet["G2"].value == "Equipe A"
     assert sheet["G3"].value == "Equipe B"
+    assert [cell.value for cell in workbook["Classement"][1]] == [
+        "Rang",
+        "Joueur",
+        "Victoires",
+        "Défaites",
+        "Points",
+        "Repos",
+    ]
+    assert [cell.value for cell in workbook["Calculs"][1]] == [
+        "Joueur",
+        "Victoires",
+        "Défaites",
+        "Points",
+        "Repos",
+    ]

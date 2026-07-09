@@ -104,7 +104,7 @@ class ExcelExporter:
         statistics_sheet.sheet_state = "hidden"
 
         rules_sheet = workbook.create_sheet("Règles")
-        self._fill_rules(rules_sheet)
+        self._fill_rules(rules_sheet, tournament.mode)
 
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -283,6 +283,10 @@ class ExcelExporter:
             start_row = end_row + 1
 
     def _fill_ranking(self, sheet, tournament: Tournament) -> None:
+        if tournament.mode == "badminton":
+            self._fill_badminton_ranking(sheet, tournament)
+            return
+
         sheet.append([
             "Rang",
             "Joueur",
@@ -313,6 +317,45 @@ class ExcelExporter:
         sheet.freeze_panes = "A2"
         self._apply_body_border(sheet)
         self._set_ranking_column_widths(sheet)
+
+    def _fill_badminton_ranking(self, sheet, tournament: Tournament) -> None:
+        sheet.append([
+            "Rang",
+            "Joueur",
+            "Victoires",
+            "Défaites",
+            "Points",
+            "Repos",
+        ])
+
+        stats = self._badminton_player_stats(tournament)
+        ranked_players = sorted(
+            tournament.players,
+            key=lambda player: (
+                -stats[player.id]["points"],
+                -stats[player.id]["victories"],
+                stats[player.id]["defeats"],
+                stats[player.id]["rests"],
+                player.name.casefold(),
+            ),
+        )
+        for rank, player in enumerate(ranked_players, start=1):
+            player_stats = stats[player.id]
+            sheet.append([
+                rank,
+                player.name,
+                player_stats["victories"],
+                player_stats["defeats"],
+                player_stats["points"],
+                player_stats["rests"],
+            ])
+
+        self._apply_title_style(sheet[1])
+        self._format_ranking_header(sheet)
+        self._apply_ranking_highlights(sheet)
+        sheet.freeze_panes = "A2"
+        self._apply_body_border(sheet)
+        self._set_badminton_ranking_column_widths(sheet)
 
     def _apply_ranking_highlights(self, sheet) -> None:
         row_fills = {
@@ -350,6 +393,19 @@ class ExcelExporter:
         for column, width in widths.items():
             sheet.column_dimensions[column].width = width
 
+    def _set_badminton_ranking_column_widths(self, sheet) -> None:
+        widths = {
+            "A": 8,
+            "B": 18,
+            "C": 10,
+            "D": 10,
+            "E": 10,
+            "F": 10,
+        }
+
+        for column, width in widths.items():
+            sheet.column_dimensions[column].width = width
+
     def _ranking_formula(
         self,
         first_calculation_row: int,
@@ -373,6 +429,10 @@ class ExcelExporter:
         tournament: Tournament,
         planning_row_count: int,
     ) -> None:
+        if tournament.mode == "badminton":
+            self._fill_badminton_calculations(sheet, tournament)
+            return
+
         sheet.append([
             "Joueur",
             "Victoires",
@@ -408,6 +468,29 @@ class ExcelExporter:
 
         self._apply_body_border(sheet)
         self._set_calculations_column_widths(sheet)
+
+    def _fill_badminton_calculations(self, sheet, tournament: Tournament) -> None:
+        sheet.append([
+            "Joueur",
+            "Victoires",
+            "Défaites",
+            "Points",
+            "Repos",
+        ])
+
+        stats = self._badminton_player_stats(tournament)
+        for player in tournament.players:
+            player_stats = stats[player.id]
+            sheet.append([
+                player.name,
+                player_stats["victories"],
+                player_stats["defeats"],
+                player_stats["points"],
+                player_stats["rests"],
+            ])
+
+        self._apply_body_border(sheet)
+        self._set_badminton_calculations_column_widths(sheet)
 
     def _fill_statistics(
         self,
@@ -478,11 +561,49 @@ class ExcelExporter:
         self._apply_body_border(sheet)
         self._set_statistics_column_widths(sheet)
 
-    def _fill_rules(self, sheet) -> None:
+    def _fill_rules(self, sheet, tournament_mode: str) -> None:
         sheet.title = "Règles"
         sheet.freeze_panes = "A2"
 
-        sections = [
+        sections = (
+            self._badminton_rules_sections()
+            if tournament_mode == "badminton"
+            else self._unusual_games_rules_sections()
+        )
+
+        sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=5)
+        title_cell = sheet.cell(row=1, column=1, value="Règles du tournoi")
+        title_cell.fill = self.TITLE_FILL
+        title_cell.font = Font(color="FFFFFF", bold=True, size=14)
+        title_cell.alignment = Alignment(horizontal="center", vertical="center")
+        sheet.row_dimensions[1].height = 28
+
+        row_index = 3
+        for title, paragraphs in sections:
+            sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=5)
+            title_cell = sheet.cell(row=row_index, column=1, value=title)
+            title_cell.fill = self.HEADER_FILL
+            title_cell.font = Font(bold=True, size=12)
+            title_cell.alignment = Alignment(vertical="center")
+            sheet.row_dimensions[row_index].height = 24
+            row_index += 1
+
+            for paragraph in paragraphs:
+                sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=5)
+                cell = sheet.cell(row=row_index, column=1, value=paragraph)
+                cell.alignment = Alignment(wrap_text=True, vertical="top")
+                sheet.row_dimensions[row_index].height = self._rules_row_height(paragraph)
+                row_index += 1
+
+            row_index += 1
+
+        for column in ("A", "B", "C", "D", "E"):
+            sheet.column_dimensions[column].width = 24
+
+        self._apply_body_border(sheet)
+
+    def _unusual_games_rules_sections(self):
+        return [
             (
                 "Fonctionnement général",
                 [
@@ -520,36 +641,31 @@ class ExcelExporter:
             ),
         ]
 
-        sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=5)
-        title_cell = sheet.cell(row=1, column=1, value="Règles du tournoi")
-        title_cell.fill = self.TITLE_FILL
-        title_cell.font = Font(color="FFFFFF", bold=True, size=14)
-        title_cell.alignment = Alignment(horizontal="center", vertical="center")
-        sheet.row_dimensions[1].height = 28
-
-        row_index = 3
-        for title, paragraphs in sections:
-            sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=5)
-            title_cell = sheet.cell(row=row_index, column=1, value=title)
-            title_cell.fill = self.HEADER_FILL
-            title_cell.font = Font(bold=True, size=12)
-            title_cell.alignment = Alignment(vertical="center")
-            sheet.row_dimensions[row_index].height = 24
-            row_index += 1
-
-            for paragraph in paragraphs:
-                sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=5)
-                cell = sheet.cell(row=row_index, column=1, value=paragraph)
-                cell.alignment = Alignment(wrap_text=True, vertical="top")
-                sheet.row_dimensions[row_index].height = self._rules_row_height(paragraph)
-                row_index += 1
-
-            row_index += 1
-
-        for column in ("A", "B", "C", "D", "E"):
-            sheet.column_dimensions[column].width = 24
-
-        self._apply_body_border(sheet)
+    def _badminton_rules_sections(self):
+        return [
+            (
+                "Fonctionnement général",
+                [
+                    "Le tournoi se joue en double, avec des équipes de deux joueurs.",
+                    "Une manche contient plusieurs terrains. Sur chaque terrain, un match oppose Équipe A et Équipe B.",
+                    "Le gagnant est saisi dans l’application Streamlit ou dans la colonne Équipe gagnante du fichier Excel.",
+                ],
+            ),
+            (
+                "Points et classement",
+                [
+                    "Une victoire rapporte 1 point. Une défaite rapporte 0 point.",
+                    "Le classement utilise les points, les victoires, les défaites, les repos puis l’ordre alphabétique.",
+                ],
+            ),
+            (
+                "Repos et manches suivantes",
+                [
+                    "Selon le nombre de joueurs et de terrains, certains joueurs peuvent être au repos pendant une manche.",
+                    "Les manches suivantes peuvent être générées dynamiquement selon les résultats, les repos et les rencontres précédentes.",
+                ],
+            ),
+        ]
 
     def _rules_row_height(self, text: str) -> int:
         if len(text) > 180:
@@ -571,6 +687,18 @@ class ExcelExporter:
         for column, width in widths.items():
             sheet.column_dimensions[column].width = width
 
+    def _set_badminton_calculations_column_widths(self, sheet) -> None:
+        widths = {
+            "A": 18,
+            "B": 10,
+            "C": 10,
+            "D": 10,
+            "E": 10,
+        }
+
+        for column, width in widths.items():
+            sheet.column_dimensions[column].width = width
+
     def _set_statistics_column_widths(self, sheet) -> None:
         widths = {
             "A": 18,
@@ -583,6 +711,34 @@ class ExcelExporter:
 
         for column, width in widths.items():
             sheet.column_dimensions[column].width = width
+
+    def _badminton_player_stats(self, tournament: Tournament) -> dict[int, dict[str, int]]:
+        stats = {
+            player.id: {
+                "victories": 0,
+                "defeats": 0,
+                "points": 0,
+                "rests": 0,
+            }
+            for player in tournament.players
+        }
+
+        for rnd in tournament.rounds:
+            for player in rnd.resting_players:
+                stats[player.id]["rests"] += 1
+
+            for match in rnd.matches:
+                if match.winner not in (1, 2):
+                    continue
+                winning_team = match.team1 if match.winner == 1 else match.team2
+                losing_team = match.team2 if match.winner == 1 else match.team1
+                for player in winning_team.players():
+                    stats[player.id]["victories"] += 1
+                    stats[player.id]["points"] += 1
+                for player in losing_team.players():
+                    stats[player.id]["defeats"] += 1
+
+        return stats
 
     def _player_match_count_formula(
         self,

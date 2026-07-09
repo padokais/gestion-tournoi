@@ -59,8 +59,31 @@ def generate_remaining_rounds(
         return []
 
     selected_players = players or tournament.players
-    selected_games = games or GAMES
-    selected_game_match_counts = game_match_counts or GAME_MATCH_COUNTS
+    selected_games = list(games) if games is not None else list(GAMES)
+    if not selected_games:
+        selected_games = list(
+            dict.fromkeys(
+                match.game
+                for rnd in tournament.rounds
+                for match in rnd.matches
+                if match.game
+            )
+        )
+
+    selected_game_match_counts = (
+        dict(game_match_counts)
+        if game_match_counts is not None
+        else dict(GAME_MATCH_COUNTS)
+    )
+    if not selected_game_match_counts:
+        selected_game_match_counts = dict(
+            Counter(
+                match.game
+                for rnd in tournament.rounds
+                for match in rnd.matches
+                if match.game
+            )
+        )
 
     rounds = _remaining_round_shells(
         tournament,

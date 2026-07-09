@@ -4,9 +4,7 @@ import pytest
 from openpyxl import load_workbook
 
 from config import (
-    GAME_MATCH_COUNTS,
-    GAMES,
-    PLAYERS,
+    DEFAULT_PLAYERS,
     TOURNAMENT_DATE,
     TOURNAMENT_NAME,
     TOURNAMENT_OUTPUT,
@@ -68,6 +66,74 @@ def test_badminton_export_displays_courts_instead_of_games(tmp_path):
     )
 
 
+def test_badminton_export_uses_specific_ranking_calculations_and_rules(tmp_path):
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(10)
+    ]
+    tournament = get_strategy("badminton").generate_tournament(
+        players,
+        courts=2,
+    )
+    tournament.rounds[0].matches[0].winner = 1
+    tournament.rounds[0].matches[1].winner = 2
+
+    output_path = ExcelExporter(tmp_path / "badminton.xlsx").export(tournament)
+    workbook = load_workbook(output_path, data_only=False)
+    calculations = workbook["Calculs"]
+    ranking = workbook["Classement"]
+    rules = workbook["Règles"]
+
+    assert [cell.value for cell in calculations[1]] == [
+        "Joueur",
+        "Victoires",
+        "Défaites",
+        "Points",
+        "Repos",
+    ]
+    assert calculations["B2"].value == 1
+    assert calculations["D2"].value == calculations["B2"].value
+    assert calculations["E10"].value == 1
+    assert calculations.max_column == 5
+
+    assert [cell.value for cell in ranking[1]] == [
+        "Rang",
+        "Joueur",
+        "Victoires",
+        "Défaites",
+        "Points",
+        "Repos",
+    ]
+    assert ranking["B2"].value == "Joueur 1"
+    assert ranking["C2"].value == 1
+    assert ranking["E2"].value == ranking["C2"].value
+    assert not isinstance(ranking["B2"].value, str) or not ranking["B2"].value.startswith("=")
+    assert ranking.max_column == 6
+
+    workbook_values = [
+        cell.value
+        for sheet in (calculations, ranking)
+        for row in sheet.iter_rows()
+        for cell in row
+        if cell.value is not None
+    ]
+    assert "Difficulté du parcours" not in workbook_values
+    assert "Force des partenaires" not in workbook_values
+
+    rule_values = [
+        cell.value
+        for row in rules.iter_rows()
+        for cell in row
+        if cell.value
+    ]
+    assert any("se joue en double" in value for value in rule_values)
+    assert any("plusieurs terrains" in value for value in rule_values)
+    assert any("victoire rapporte 1 point" in value for value in rule_values)
+    assert any("générées dynamiquement" in value for value in rule_values)
+    assert not any("Cornhole" in value for value in rule_values)
+    assert not any("Règles des jeux" == value for value in rule_values)
+
+
 def test_default_excel_file_uses_tournament_name(tournament, monkeypatch, tmp_path):
     output_path = tmp_path / TOURNAMENT_OUTPUT.name
 
@@ -93,16 +159,31 @@ def test_excel_workbook_layout_for_current_config(tournament, tmp_path):
     output_path = ExcelExporter(tmp_path / "tournoi.xlsx").export(tournament)
     workbook = load_workbook(output_path)
 
-    assert_dynamic_workbook(workbook, tournament, GAMES, GAME_MATCH_COUNTS)
+    exported_games = []
+    for rnd in tournament.rounds:
+        for match in rnd.matches:
+            if match.game not in exported_games:
+                exported_games.append(match.game)
+    exported_game_match_counts = Counter(
+        match.game
+        for rnd in tournament.rounds
+        for match in rnd.matches
+    )
+    assert_dynamic_workbook(
+        workbook,
+        tournament,
+        exported_games,
+        exported_game_match_counts,
+    )
 
     parameters = workbook["Paramètres"]
-    metadata_start_row = max(len(tournament.players), len(GAMES)) + 4
+    metadata_start_row = max(len(tournament.players), len(exported_games)) + 4
     assert parameters.cell(row=metadata_start_row, column=5).value == "Tournoi"
     assert parameters.cell(row=metadata_start_row, column=6).value == TOURNAMENT_NAME
     assert parameters.cell(row=metadata_start_row + 1, column=5).value == "Date"
     assert parameters.cell(row=metadata_start_row + 1, column=6).value == TOURNAMENT_DATE
 
-    for row_index, player_name in enumerate(PLAYERS, start=2):
+    for row_index, player_name in enumerate(DEFAULT_PLAYERS, start=2):
         assert parameters.cell(row=row_index, column=1).value == player_name
 
 

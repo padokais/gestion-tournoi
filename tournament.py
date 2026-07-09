@@ -130,7 +130,13 @@ def command_continue(args) -> int:
                 )
             ]
         else:
-            remaining_rounds = generate_remaining_rounds(original_tournament, state)
+            games, game_match_counts = _games_from_tournament(original_tournament)
+            remaining_rounds = generate_remaining_rounds(
+                original_tournament,
+                state,
+                games=games,
+                game_match_counts=game_match_counts,
+            )
         continued_tournament = Tournament(
             players=original_tournament.players,
             rounds=list(played_tournament.rounds) + remaining_rounds,
@@ -149,6 +155,21 @@ def command_continue(args) -> int:
     print(f"Manches recalculées : {len(remaining_rounds)}")
     print(f"Fichier généré : {output_path}")
     return 0
+
+
+def _games_from_tournament(tournament: Tournament) -> tuple[list[str], dict[str, int]]:
+    games = []
+    game_match_counts = Counter()
+
+    for rnd in tournament.rounds:
+        for match in rnd.matches:
+            if not match.game:
+                continue
+            if match.game not in games:
+                games.append(match.game)
+            game_match_counts[match.game] += 1
+
+    return games, dict(game_match_counts)
 
 
 def validate_excel_file(path: Path) -> tuple[bool, list[str]]:
