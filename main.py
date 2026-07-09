@@ -62,6 +62,8 @@ def main() -> Path | None:
             absences=ABSENCES,
             courts=TOURNAMENT_COURTS,
         )
+        tournament.name = TOURNAMENT_NAME
+        tournament.date = TOURNAMENT_DATE
     except (ValueError, NotImplementedError) as error:
         print(f"Configuration invalide :\n- {error}")
         return

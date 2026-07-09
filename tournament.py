@@ -142,6 +142,8 @@ def command_continue(args) -> int:
             rounds=list(played_tournament.rounds) + remaining_rounds,
             mode=original_tournament.mode,
             courts=original_tournament.courts,
+            name=original_tournament.name,
+            date=original_tournament.date,
         )
         output_path = _continued_output_path(args.file)
         ExcelExporter(output_path).export(continued_tournament)

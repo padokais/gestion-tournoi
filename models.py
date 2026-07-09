@@ -66,3 +66,5 @@ class Tournament:
     rounds: list[Round] = field(default_factory=list)
     mode: str = "jeux_insolites"
     courts: int | None = None
+    name: str | None = None
+    date: str | None = None

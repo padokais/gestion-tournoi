@@ -115,6 +115,8 @@ def played_tournament(
         rounds=list(tournament.rounds[:played_round_count]),
         mode=tournament.mode,
         courts=tournament.courts,
+        name=tournament.name,
+        date=tournament.date,
     )
 
 

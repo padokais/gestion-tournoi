@@ -182,8 +182,8 @@ class ExcelExporter:
 
     def _fill_tournament_metadata(self, sheet, tournament: Tournament) -> None:
         metadata = [
-            ("Tournoi", TOURNAMENT_NAME),
-            ("Date", TOURNAMENT_DATE),
+            ("Tournoi", tournament.name or TOURNAMENT_NAME),
+            ("Date", tournament.date or TOURNAMENT_DATE),
             ("Nombre de joueurs", len(tournament.players)),
             ("Nombre de manches", len(tournament.rounds)),
             (

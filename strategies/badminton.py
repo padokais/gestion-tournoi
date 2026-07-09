@@ -12,6 +12,8 @@ class BadmintonStrategy(TournamentStrategy):
         round_count: int | None = None,
         absences: list[dict] | None = None,
         courts: int | None = None,
+        games: list[str] | None = None,
+        game_match_counts: dict[str, int] | None = None,
     ) -> Tournament:
         if type(courts) is not int or courts <= 0:
             raise ValueError(

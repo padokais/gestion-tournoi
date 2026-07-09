@@ -34,7 +34,8 @@ def _tournament_from_excel(path: str | Path, played_rounds_only: bool) -> Tourna
 
     players = _read_players(workbook)
     player_by_name = {player.name: player for player in players}
-    mode, courts = _read_tournament_format(workbook)
+    metadata = _read_tournament_metadata(workbook)
+    mode, courts = _read_tournament_format(workbook, metadata)
     rounds = _read_rounds(
         workbook,
         player_by_name,
@@ -47,6 +48,8 @@ def _tournament_from_excel(path: str | Path, played_rounds_only: bool) -> Tourna
         rounds=rounds,
         mode=mode,
         courts=courts,
+        name=metadata.get("Tournoi"),
+        date=metadata.get("Date"),
     )
 
 
@@ -76,15 +79,22 @@ def _read_players(workbook) -> list[Player]:
     return players
 
 
-def _read_tournament_format(workbook) -> tuple[str, int | None]:
+def _read_tournament_metadata(workbook) -> dict:
     parameters_sheet = workbook["Paramètres"]
-    metadata = {
+    return {
         parameters_sheet.cell(row=row_index, column=5).value: parameters_sheet.cell(
             row=row_index,
             column=6,
         ).value
         for row_index in range(1, parameters_sheet.max_row + 1)
     }
+
+
+def _read_tournament_format(
+    workbook,
+    metadata: dict | None = None,
+) -> tuple[str, int | None]:
+    metadata = metadata or _read_tournament_metadata(workbook)
     tournament_sheet = workbook["Tournoi"]
     mode = metadata.get("Mode")
     if mode not in {"jeux_insolites", "badminton"}:

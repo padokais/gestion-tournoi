@@ -1,32 +1,34 @@
 from contextlib import redirect_stdout
+from datetime import date
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
 
 from badminton_workflow import (
-    create_badminton_tournament,
     export_played_tournament,
     generate_next_round,
     ranking_rows,
     validate_current_round,
 )
 from config import (
-    ABSENCES,
-    GAME_MATCH_COUNTS,
     GAMES,
     PLAYERS,
     TOURNAMENT_COURTS,
     TOURNAMENT_DATE,
     TOURNAMENT_MODE,
     TOURNAMENT_NAME,
-    TOURNAMENT_OUTPUT,
     TOURNAMENT_ROUNDS,
 )
 from dynamic_tournament import TournamentState
 from main import main as generate_tournament
 from tournament import command_continue
-from validation_config import validate_configuration
+from streamlit_config import (
+    build_streamlit_config,
+    configuration_to_yaml,
+    generate_from_streamlit_config,
+    streamlit_output_filename,
+)
 
 
 def generate_tournament_file() -> Path:
@@ -63,78 +65,144 @@ def save_uploaded_excel(filename: str, content: bytes) -> Path:
 def render_app() -> None:
     import streamlit as st
 
+    _initialize_configuration_session(st.session_state)
+    _initialize_badminton_session(st.session_state)
     st.set_page_config(
-        page_title=TOURNAMENT_NAME,
+        page_title="Gestionnaire de tournois 2v2",
         layout="wide",
     )
-    st.title(TOURNAMENT_NAME)
-    st.write("Gestion locale d’un tournoi 2 contre 2.")
-    st.caption(f"Mode détecté : `{TOURNAMENT_MODE}`")
-    _render_configuration(st)
+    st.title("Gestionnaire de tournois 2v2")
+    st.write("Configurez et pilotez votre tournoi directement dans l’application.")
+    _render_configuration_form(st)
 
-    if TOURNAMENT_MODE == "badminton":
-        _render_badminton_app(st)
+    tournament = st.session_state.tournament
+    configuration = st.session_state.app_configuration
+    if tournament is None or configuration is None:
+        return
+
+    st.divider()
+    if tournament.mode == "badminton":
+        _render_badminton_app(st, tournament, configuration)
     else:
-        _render_file_workflows(st)
+        _render_unusual_games_app(st, tournament)
 
 
-def _render_configuration(st) -> None:
-    rounds_label = TOURNAMENT_ROUNDS if TOURNAMENT_ROUNDS is not None else "auto"
-    configuration = {
-        "Nom": TOURNAMENT_NAME,
-        "Date": TOURNAMENT_DATE,
-        "Mode": TOURNAMENT_MODE,
-        "Joueurs": len(PLAYERS),
-        "Terrains": TOURNAMENT_COURTS or "non applicable",
-        "Manches prévues": rounds_label,
-    }
-    st.subheader("Configuration")
-    st.dataframe(
-        [{"Paramètre": label, "Valeur": value} for label, value in configuration.items()],
-        hide_index=True,
-        use_container_width=True,
+def _render_configuration_form(st) -> None:
+    st.header("Configuration")
+    mode = st.selectbox(
+        "Mode",
+        options=["jeux_insolites", "badminton"],
+        format_func=lambda value: (
+            "Jeux insolites" if value == "jeux_insolites" else "Badminton"
+        ),
+        key="config_mode",
     )
-    with st.expander("Liste des joueurs"):
-        st.write(", ".join(PLAYERS))
+    first_column, second_column = st.columns(2)
+    with first_column:
+        name = st.text_input("Nom du tournoi", key="config_name")
+        tournament_date = st.date_input("Date", key="config_date")
+    with second_column:
+        rounds_mode = st.radio(
+            "Nombre de manches",
+            options=["auto", "personnalise"],
+            format_func=lambda value: (
+                "Automatique" if value == "auto" else "Personnalisé"
+            ),
+            horizontal=True,
+            key="config_rounds_mode",
+        )
+        custom_rounds = st.number_input(
+            "Manches",
+            min_value=1,
+            step=1,
+            disabled=rounds_mode == "auto",
+            key="config_rounds",
+        )
 
+    players_text = st.text_area(
+        "Joueurs, un par ligne",
+        height=220,
+        key="config_players",
+    )
+    if mode == "jeux_insolites":
+        games_text = st.text_area(
+            "Jeux, un par ligne et par ordre de priorité",
+            height=160,
+            key="config_games",
+        )
+        courts = None
+    else:
+        games_text = ""
+        courts = st.number_input(
+            "Nombre de terrains",
+            min_value=1,
+            step=1,
+            key="config_courts",
+        )
 
-def _render_badminton_app(st) -> None:
-    _initialize_badminton_session(st.session_state)
+    rounds = "auto" if rounds_mode == "auto" else int(custom_rounds)
+    configuration_arguments = {
+        "mode": mode,
+        "name": name,
+        "tournament_date": tournament_date.isoformat(),
+        "rounds": rounds,
+        "players_text": players_text,
+        "games_text": games_text,
+        "courts": int(courts) if courts is not None else None,
+    }
 
-    if st.session_state.tournament is None:
-        if st.button(
-            "Générer la première manche",
-            type="primary",
-            use_container_width=True,
-        ):
+    try:
+        yaml_configuration = build_streamlit_config(**configuration_arguments)
+    except Exception:
+        yaml_configuration = None
+
+    action_column, yaml_column = st.columns(2)
+    with action_column:
+        if st.button("Générer", type="primary", use_container_width=True):
             try:
-                validate_configuration(
-                    players=PLAYERS,
-                    games=GAMES,
-                    game_match_counts=GAME_MATCH_COUNTS,
-                    tournament_name=TOURNAMENT_NAME,
-                    tournament_date=TOURNAMENT_DATE,
-                    tournament_mode=TOURNAMENT_MODE,
-                    tournament_courts=TOURNAMENT_COURTS,
-                    tournament_rounds=TOURNAMENT_ROUNDS,
-                    absences=ABSENCES,
-                )
-                tournament = create_badminton_tournament(
-                    PLAYERS,
-                    TOURNAMENT_COURTS,
-                    ABSENCES,
-                )
-                st.session_state.tournament = tournament
-                st.session_state.tournament_state = TournamentState()
-                st.session_state.played_rounds = []
-                st.session_state.results = {}
-                st.session_state.ranking = ranking_rows(tournament, 0)
+                configuration = build_streamlit_config(**configuration_arguments)
+                with st.spinner("Génération du tournoi..."):
+                    tournament = generate_from_streamlit_config(configuration)
+                _store_new_tournament(st, tournament, configuration)
                 st.rerun()
             except Exception as error:
                 st.error(str(error))
-        return
+    with yaml_column:
+        if yaml_configuration is not None:
+            st.download_button(
+                "Exporter cette configuration YAML",
+                data=configuration_to_yaml(yaml_configuration),
+                file_name="config_tournoi.yaml",
+                mime="application/x-yaml",
+                use_container_width=True,
+            )
 
-    tournament = st.session_state.tournament
+
+def _store_new_tournament(st, tournament, configuration) -> None:
+    st.session_state.tournament = tournament
+    st.session_state.app_configuration = configuration
+    st.session_state.tournament_state = TournamentState()
+    st.session_state.played_rounds = []
+    st.session_state.results = {}
+    st.session_state.ranking = (
+        ranking_rows(tournament, 0)
+        if tournament.mode == "badminton"
+        else []
+    )
+    st.session_state.pop("interactive_export", None)
+    st.session_state.pop("generated_tournament", None)
+
+    if tournament.mode == "jeux_insolites":
+        output_directory = Path(tempfile.mkdtemp(prefix="tournoi-export-"))
+        output_path = output_directory / streamlit_output_filename(configuration)
+        from excel_export import ExcelExporter
+
+        ExcelExporter(output_path).export(tournament)
+        _store_generated_file(st, output_path)
+
+
+def _render_badminton_app(st, tournament, configuration) -> None:
+    st.header("Tournoi badminton")
     played_round_count = len(st.session_state.played_rounds)
     has_pending_round = played_round_count < len(tournament.rounds)
 
@@ -144,8 +212,8 @@ def _render_badminton_app(st) -> None:
     else:
         st.success(f"Manche {played_round_count} validée.")
         round_limit_reached = (
-            TOURNAMENT_ROUNDS is not None
-            and played_round_count >= TOURNAMENT_ROUNDS
+            configuration.round_count is not None
+            and played_round_count >= configuration.round_count
         )
         if st.button(
             "Générer la manche suivante",
@@ -176,9 +244,7 @@ def _render_badminton_app(st) -> None:
     ):
         try:
             export_directory = Path(tempfile.mkdtemp(prefix="tournoi-export-"))
-            output_path = export_directory / (
-                f"{TOURNAMENT_OUTPUT.stem}_streamlit.xlsx"
-            )
+            output_path = export_directory / streamlit_output_filename(configuration)
             export_played_tournament(
                 tournament,
                 played_round_count,
@@ -192,6 +258,19 @@ def _render_badminton_app(st) -> None:
     _render_download(
         st,
         "interactive_export",
+        "Télécharger le fichier Excel",
+    )
+
+
+def _render_unusual_games_app(st, tournament) -> None:
+    st.header("Tournoi jeux insolites")
+    st.success(
+        f"{len(tournament.rounds)} manches générées pour "
+        f"{len(tournament.players)} joueurs."
+    )
+    _render_download(
+        st,
+        "generated_tournament",
         "Télécharger le fichier Excel",
     )
 
@@ -257,6 +336,25 @@ def _initialize_badminton_session(session_state) -> None:
         "played_rounds": [],
         "results": {},
         "ranking": [],
+    }
+    for key, value in defaults.items():
+        if key not in session_state:
+            session_state[key] = value
+
+
+def _initialize_configuration_session(session_state) -> None:
+    defaults = {
+        "app_configuration": None,
+        "config_mode": TOURNAMENT_MODE,
+        "config_name": TOURNAMENT_NAME,
+        "config_date": date.fromisoformat(TOURNAMENT_DATE),
+        "config_rounds_mode": (
+            "auto" if TOURNAMENT_ROUNDS is None else "personnalise"
+        ),
+        "config_rounds": TOURNAMENT_ROUNDS or 1,
+        "config_players": "\n".join(PLAYERS),
+        "config_games": "\n".join(GAMES),
+        "config_courts": TOURNAMENT_COURTS or 1,
     }
     for key, value in defaults.items():
         if key not in session_state:

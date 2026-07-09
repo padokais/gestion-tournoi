@@ -1,0 +1,134 @@
+import pytest
+
+from streamlit_config import (
+    build_streamlit_config,
+    configuration_to_yaml,
+    generate_from_streamlit_config,
+    streamlit_output_filename,
+)
+from validation_config import ConfigurationError
+
+
+def names(count):
+    return "\n".join(f"Joueur {index + 1}" for index in range(count))
+
+
+def test_builds_unusual_games_configuration_with_automatic_quotas():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi test",
+        tournament_date="2026-08-15",
+        rounds="auto",
+        players_text=names(8),
+        games_text="Kubb\nCornhole",
+    )
+
+    assert configuration.round_count is None
+    assert configuration.players == [f"Joueur {index + 1}" for index in range(8)]
+    assert configuration.games == ["Kubb", "Cornhole"]
+    assert configuration.game_match_counts == {
+        "Kubb": 7,
+        "Cornhole": 7,
+    }
+
+
+def test_builds_badminton_configuration_without_games():
+    configuration = build_streamlit_config(
+        mode="badminton",
+        name="Badminton test",
+        tournament_date="2026-08-15",
+        rounds=10,
+        players_text=names(30),
+        games_text="Ce jeu doit être ignoré",
+        courts=5,
+    )
+
+    assert configuration.round_count == 10
+    assert configuration.games == []
+    assert configuration.game_match_counts == {}
+    assert configuration.courts == 5
+
+
+@pytest.mark.parametrize(
+    ("mode", "player_count", "courts", "expected"),
+    [
+        ("jeux_insolites", 29, None, "au maximum 28 joueurs"),
+        ("badminton", 61, 5, "au maximum 60 joueurs"),
+    ],
+)
+def test_streamlit_configuration_enforces_player_limits(
+    mode,
+    player_count,
+    courts,
+    expected,
+):
+    with pytest.raises(ConfigurationError, match=expected):
+        build_streamlit_config(
+            mode=mode,
+            name="Tournoi test",
+            tournament_date="2026-08-15",
+            rounds="auto",
+            players_text=names(player_count),
+            games_text="Kubb",
+            courts=courts,
+        )
+
+
+def test_streamlit_configuration_rejects_duplicates_and_empty_names():
+    with pytest.raises(ConfigurationError) as error:
+        build_streamlit_config(
+            mode="badminton",
+            name="Badminton test",
+            tournament_date="2026-08-15",
+            rounds="auto",
+            players_text=(
+                "Alice\nBob\nClaire\nDavid\nEmma\nFarid\nGina\n\nAlice"
+            ),
+            courts=2,
+        )
+
+    assert 'le joueur "Alice" est présent plusieurs fois' in str(error.value)
+    assert "les noms des joueurs ne doivent pas être vides" in str(error.value)
+
+
+def test_generates_tournament_from_streamlit_configuration():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi personnalisé",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text=names(8),
+        games_text="Kubb\nCornhole",
+    )
+
+    tournament = generate_from_streamlit_config(configuration)
+
+    assert tournament.name == "Tournoi personnalisé"
+    assert tournament.date == "2026-08-15"
+    assert len(tournament.rounds) == 2
+    assert {
+        match.game
+        for rnd in tournament.rounds
+        for match in rnd.matches
+    } == {"Kubb", "Cornhole"}
+
+
+def test_exports_current_configuration_as_yaml():
+    configuration = build_streamlit_config(
+        mode="badminton",
+        name="Badminton test",
+        tournament_date="2026-08-15",
+        rounds="auto",
+        players_text=names(8),
+        courts=2,
+    )
+
+    yaml_content = configuration_to_yaml(configuration)
+
+    assert "mode: badminton" in yaml_content
+    assert "terrains: 2" in yaml_content
+    assert "manches: auto" in yaml_content
+    assert "jeux:" not in yaml_content
+    assert streamlit_output_filename(configuration) == (
+        "Badminton_test_8_joueurs_2026-08-15.xlsx"
+    )
