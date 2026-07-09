@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from config import (
     ABSENCES,
     GAME_MATCH_COUNTS,
@@ -33,7 +35,7 @@ def print_tournament(tournament) -> None:
             print(f"  Match {index} [{match.game}] : {match}")
 
 
-def main() -> None:
+def main() -> Path | None:
     try:
         validate_configuration(
             players=PLAYERS,
@@ -72,12 +74,15 @@ def main() -> None:
 
     if valid:
         try:
-            ExcelExporter().export(tournament)
+            output_path = ExcelExporter().export(tournament)
         except RuntimeError as error:
             print(error)
             return
 
         print_tournament(tournament)
+        return output_path
+
+    return None
 
 
 if __name__ == "__main__":

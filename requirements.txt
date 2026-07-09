@@ -6,3 +6,4 @@ networkx
 rich
 pytest
 pyYAML
+streamlit
