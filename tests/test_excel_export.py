@@ -19,6 +19,7 @@ from excel_export import ExcelExporter
 from game_allocator import GameAllocator
 from models import Player
 from planning_generator import PlanningGenerator
+from strategies import get_strategy
 
 
 TEST_GAMES = [
@@ -39,6 +40,32 @@ def test_excel_file_is_created(tournament, tmp_path):
 
     assert exported_path == output_path
     assert output_path.exists()
+
+
+def test_badminton_export_displays_courts_instead_of_games(tmp_path):
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(30)
+    ]
+    tournament = get_strategy("badminton").generate_tournament(
+        players,
+        courts=5,
+    )
+
+    output_path = ExcelExporter(tmp_path / "badminton.xlsx").export(tournament)
+    sheet = load_workbook(output_path, data_only=False)["Tournoi"]
+
+    assert sheet["B1"].value == "Terrain"
+    assert [sheet.cell(row=row, column=2).value for row in range(2, 7)] == [
+        "Terrain 1",
+        "Terrain 2",
+        "Terrain 3",
+        "Terrain 4",
+        "Terrain 5",
+    ]
+    assert sheet["H2"].value == ", ".join(
+        player.name for player in tournament.rounds[0].resting_players
+    )
 
 
 def test_default_excel_file_uses_tournament_name(tournament, monkeypatch, tmp_path):

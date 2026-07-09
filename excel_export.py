@@ -8,9 +8,6 @@ from config import (
     TOURNAMENT_DATE,
     TOURNAMENT_NAME,
     TOURNAMENT_OUTPUT,
-    joueurs_actifs_par_manche,
-    joueurs_au_repos_par_manche,
-    matchs_par_manche,
 )
 from models import Tournament
 
@@ -93,7 +90,7 @@ class ExcelExporter:
         self._fill_parameters(parameters_sheet, tournament, games, game_match_counts)
 
         tournament_sheet = workbook.create_sheet("Tournoi")
-        self._fill_tournament(tournament_sheet, planning_rows)
+        self._fill_tournament(tournament_sheet, planning_rows, tournament.mode)
 
         calculations_sheet = workbook.create_sheet("Calculs")
         self._fill_calculations(calculations_sheet, tournament, len(planning_rows))
@@ -189,9 +186,18 @@ class ExcelExporter:
             ("Date", TOURNAMENT_DATE),
             ("Nombre de joueurs", len(tournament.players)),
             ("Nombre de manches", len(tournament.rounds)),
-            ("Matchs par manche", matchs_par_manche(len(tournament.players))),
-            ("Joueurs actifs par manche", joueurs_actifs_par_manche(len(tournament.players))),
-            ("Joueurs au repos par manche", joueurs_au_repos_par_manche(len(tournament.players))),
+            (
+                "Matchs par manche",
+                len(tournament.rounds[0].matches) if tournament.rounds else 0,
+            ),
+            (
+                "Joueurs actifs par manche",
+                len(tournament.rounds[0].teams) * 2 if tournament.rounds else 0,
+            ),
+            (
+                "Joueurs au repos par manche",
+                len(tournament.rounds[0].resting_players) if tournament.rounds else 0,
+            ),
         ]
         start_row = max(len(tournament.players), len(self._games(tournament))) + 4
 
@@ -206,10 +212,11 @@ class ExcelExporter:
         self,
         sheet,
         rows: list[list[str | int]],
+        tournament_mode: str,
     ) -> None:
         headers = [
             "Manche",
-            "Jeu",
+            "Terrain" if tournament_mode == "badminton" else "Jeu",
             "Equipe A - Joueur 1",
             "Equipe A - Joueur 2",
             "Equipe B - Joueur 1",
@@ -222,8 +229,18 @@ class ExcelExporter:
         self._apply_planning_header_style(sheet[1])
         sheet.freeze_panes = "A2"
 
+        content_column = 1 if tournament_mode == "badminton" else 2
         for row in rows:
-            sheet.append([row[0], row[2], row[3], row[4], row[5], row[6], "", row[7]])
+            sheet.append([
+                row[0],
+                row[content_column],
+                row[3],
+                row[4],
+                row[5],
+                row[6],
+                "",
+                row[7],
+            ])
 
         self._apply_round_fill(sheet, winner_column=7)
         self._merge_tournament_round_cells(sheet, len(rows))
@@ -676,11 +693,16 @@ class ExcelExporter:
         for rnd in tournament.rounds:
             resting_players = ", ".join(player.name for player in rnd.resting_players)
             for match_index, match in enumerate(rnd.matches, start=1):
+                game_value = (
+                    self._game_formula(game_rows[match.game])
+                    if match.game in game_rows
+                    else match.game or ""
+                )
                 rows.append(
                     [
                         rnd.number,
-                        f"Terrain {match_index}",
-                        self._game_formula(game_rows[match.game]),
+                        f"Terrain {match.court or match_index}",
+                        game_value,
                         self._player_formula(player_rows[match.team1.player1.id]),
                         self._player_formula(player_rows[match.team1.player2.id]),
                         self._player_formula(player_rows[match.team2.player1.id]),

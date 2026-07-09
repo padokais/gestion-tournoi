@@ -58,13 +58,17 @@ def main() -> None:
             players,
             round_count=TOURNAMENT_ROUNDS,
             absences=ABSENCES,
+            courts=TOURNAMENT_COURTS,
         )
     except (ValueError, NotImplementedError) as error:
         print(f"Configuration invalide :\n- {error}")
         return
 
-    validator = Validator()
-    valid = validator.validate_tournament(tournament)
+    valid = (
+        Validator().validate_tournament(tournament)
+        if TOURNAMENT_MODE == "jeux_insolites"
+        else True
+    )
 
     if valid:
         try:

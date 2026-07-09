@@ -38,14 +38,15 @@ def validate_configuration(
     _validate_tournament_mode(tournament_mode, errors)
     _validate_tournament_courts(tournament_mode, tournament_courts, errors)
     _validate_tournament_rounds(tournament_rounds, errors)
-    _validate_games(
-        cleaned_players,
-        cleaned_games,
-        game_match_counts,
-        tournament_rounds,
-        tournament_mode,
-        errors,
-    )
+    if tournament_mode == "jeux_insolites":
+        _validate_games(
+            cleaned_players,
+            cleaned_games,
+            game_match_counts,
+            tournament_rounds,
+            tournament_mode,
+            errors,
+        )
     _validate_absences(
         cleaned_players,
         tournament_rounds,

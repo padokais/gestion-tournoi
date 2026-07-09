@@ -38,6 +38,7 @@ class Match:
     team2: Team
     game: str | None = None
     winner: int | None = None
+    court: int | None = None
 
     def opponent_pairs(self) -> list[tuple[int, int]]:
         pairs = []
@@ -63,3 +64,4 @@ class Round:
 class Tournament:
     players: list[Player]
     rounds: list[Round] = field(default_factory=list)
+    mode: str = "jeux_insolites"

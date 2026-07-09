@@ -61,6 +61,14 @@ def test_badminton_accepts_positive_court_count():
     validate_configuration(**badminton_config())
 
 
+def test_badminton_does_not_require_unusual_games():
+    config = badminton_config()
+    config["games"] = []
+    config["game_match_counts"] = {}
+
+    validate_configuration(**config)
+
+
 @pytest.mark.parametrize("courts", [0, "cinq", True])
 def test_court_count_must_be_a_strictly_positive_integer(courts):
     assert_invalid(

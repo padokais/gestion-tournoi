@@ -46,15 +46,67 @@ def test_unknown_mode_raises_explicit_error():
         get_strategy("inconnu")
 
 
-def test_badminton_mode_is_recognized_but_not_implemented():
+@pytest.mark.parametrize(
+    ("player_count", "court_count", "expected_matches", "expected_rests"),
+    [
+        (8, 2, 2, 0),
+        (12, 3, 3, 0),
+        (20, 5, 5, 0),
+        (30, 5, 5, 10),
+    ],
+)
+def test_badminton_generates_one_round(
+    player_count,
+    court_count,
+    expected_matches,
+    expected_rests,
+):
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(player_count)
+    ]
     strategy = get_strategy("badminton")
+    tournament = strategy.generate_tournament(players, courts=court_count)
 
     assert isinstance(strategy, BadmintonStrategy)
-    with pytest.raises(
-        NotImplementedError,
-        match=(
-            "La configuration badminton est reconnue, "
-            "mais le générateur badminton arrivera dans une prochaine release"
-        ),
-    ):
-        strategy.generate_tournament([])
+    assert tournament.mode == "badminton"
+    assert len(tournament.rounds) == 1
+
+    first_round = tournament.rounds[0]
+    assert len(first_round.matches) == expected_matches
+    assert len(first_round.teams) == expected_matches * 2
+    assert len(first_round.resting_players) == expected_rests
+    assert [match.court for match in first_round.matches] == list(
+        range(1, expected_matches + 1)
+    )
+
+    active_ids = [
+        player.id
+        for match in first_round.matches
+        for team in (match.team1, match.team2)
+        for player in team.players()
+    ]
+    resting_ids = [player.id for player in first_round.resting_players]
+    partner_pairs = [team.ids() for team in first_round.teams]
+
+    assert len(active_ids) == len(set(active_ids))
+    assert set(active_ids).isdisjoint(resting_ids)
+    assert set(active_ids) | set(resting_ids) == {
+        player.id for player in players
+    }
+    assert len(partner_pairs) == len(set(partner_pairs))
+
+
+def test_badminton_limits_matches_to_available_players():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(10)
+    ]
+
+    tournament = get_strategy("badminton").generate_tournament(
+        players,
+        courts=5,
+    )
+
+    assert len(tournament.rounds[0].matches) == 2
+    assert len(tournament.rounds[0].resting_players) == 2

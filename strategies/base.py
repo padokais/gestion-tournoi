@@ -11,5 +11,6 @@ class TournamentStrategy(ABC):
         *,
         round_count: int | None = None,
         absences: list[dict] | None = None,
+        courts: int | None = None,
     ) -> Tournament:
         pass
