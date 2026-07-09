@@ -4,8 +4,10 @@ from openpyxl import load_workbook
 
 from dynamic_tournament import TournamentState, state_from_tournament
 from excel_export import ExcelExporter
-from excel_import import state_from_excel
+from excel_import import full_tournament_from_excel, state_from_excel
 from models import Tournament
+from models import Player
+from strategies import get_strategy
 
 
 def test_excel_import_from_blank_file_has_no_played_rounds(tournament, tmp_path):
@@ -70,6 +72,22 @@ def test_excel_import_matches_state_built_from_tournament(tournament, tmp_path):
     assert imported_state.rest_counts == expected_state.rest_counts
     assert imported_state.player_game_counts == expected_state.player_game_counts
     assert imported_state.known_results == expected_state.known_results
+
+
+def test_excel_import_restores_badminton_mode_and_courts(tmp_path):
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(30)
+    ]
+    tournament = get_strategy("badminton").generate_tournament(players, courts=5)
+    output_path = ExcelExporter(tmp_path / "badminton.xlsx").export(tournament)
+
+    imported = full_tournament_from_excel(output_path)
+
+    assert imported.mode == "badminton"
+    assert imported.courts == 5
+    assert [match.court for match in imported.rounds[0].matches] == [1, 2, 3, 4, 5]
+    assert all(match.game == "Badminton" for match in imported.rounds[0].matches)
 
 
 def _fill_winners(output_path, tournament, played_round_count: int) -> None:

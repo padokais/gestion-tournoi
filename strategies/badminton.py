@@ -1,3 +1,5 @@
+from collections import Counter
+
 from models import Match, Player, Round, Team, Tournament
 from strategies.base import TournamentStrategy
 
@@ -56,4 +58,178 @@ class BadmintonStrategy(TournamentStrategy):
             players=players,
             rounds=[first_round],
             mode="badminton",
+            courts=courts,
         )
+
+    def generate_next_round(
+        self,
+        tournament: Tournament,
+        state,
+        *,
+        courts: int | None = None,
+    ) -> Round:
+        selected_courts = tournament.courts if courts is None else courts
+        if type(selected_courts) is not int or selected_courts <= 0:
+            raise ValueError(
+                "Le nombre de terrains doit être un entier strictement positif."
+            )
+
+        match_count = min(selected_courts, len(tournament.players) // 4)
+        active_player_count = match_count * 4
+        ordered_players = sorted(
+            tournament.players,
+            key=lambda player: (-state.rest_counts[player.id], player.id),
+        )
+        active_players = ordered_players[:active_player_count]
+        active_ids = {player.id for player in active_players}
+        resting_players = [
+            player for player in tournament.players if player.id not in active_ids
+        ]
+        levels = self._player_levels(state.played_rounds)
+        previous_outcomes = self._previous_round_outcomes(
+            state.played_rounds,
+            tournament.players,
+        )
+        teams = self._build_teams(
+            active_players,
+            state.partner_counts,
+            levels,
+            previous_outcomes,
+        )
+        matches = self._build_matches(
+            teams,
+            state.opponent_counts,
+            levels,
+        )
+
+        for court, match in enumerate(matches, start=1):
+            match.court = court
+
+        return Round(
+            number=len(state.played_rounds) + 1,
+            teams=teams,
+            matches=matches,
+            resting_players=resting_players,
+        )
+
+    def _player_levels(self, rounds: list[Round]) -> Counter[int]:
+        levels: Counter[int] = Counter()
+        for rnd in rounds:
+            for match in rnd.matches:
+                if match.winner not in (1, 2):
+                    continue
+                winning_team = match.team1 if match.winner == 1 else match.team2
+                losing_team = match.team2 if match.winner == 1 else match.team1
+                for player in winning_team.players():
+                    levels[player.id] += 1
+                for player in losing_team.players():
+                    levels[player.id] -= 1
+        return levels
+
+    def _previous_round_outcomes(
+        self,
+        rounds: list[Round],
+        players: list[Player],
+    ) -> dict[int, int]:
+        outcomes = {player.id: 0 for player in players}
+        if not rounds:
+            return outcomes
+
+        for match in rounds[-1].matches:
+            if match.winner not in (1, 2):
+                continue
+            winning_team = match.team1 if match.winner == 1 else match.team2
+            losing_team = match.team2 if match.winner == 1 else match.team1
+            for player in winning_team.players():
+                outcomes[player.id] = 1
+            for player in losing_team.players():
+                outcomes[player.id] = -1
+        return outcomes
+
+    def _build_teams(
+        self,
+        players: list[Player],
+        partner_counts,
+        levels: Counter[int],
+        previous_outcomes: dict[int, int],
+    ) -> list[Team]:
+        remaining = list(players)
+        teams = []
+
+        while remaining:
+            player = min(
+                remaining,
+                key=lambda candidate: (
+                    previous_outcomes[candidate.id] == 0,
+                    candidate.id,
+                ),
+            )
+            remaining.remove(player)
+            partner = min(
+                remaining,
+                key=lambda candidate: (
+                    self._outcome_pair_penalty(
+                        previous_outcomes[player.id],
+                        previous_outcomes[candidate.id],
+                    ),
+                    partner_counts[tuple(sorted((player.id, candidate.id)))],
+                    abs(levels[player.id] - levels[candidate.id]),
+                    candidate.id,
+                ),
+            )
+            remaining.remove(partner)
+            teams.append(Team(player, partner))
+
+        return teams
+
+    def _build_matches(
+        self,
+        teams: list[Team],
+        opponent_counts,
+        levels: Counter[int],
+    ) -> list[Match]:
+        remaining = list(teams)
+        matches = []
+
+        while remaining:
+            team = remaining.pop(0)
+            opponent = min(
+                remaining,
+                key=lambda candidate: (
+                    self._opponent_repetition_score(
+                        team,
+                        candidate,
+                        opponent_counts,
+                    ),
+                    abs(
+                        self._team_level(team, levels)
+                        - self._team_level(candidate, levels)
+                    ),
+                    candidate.ids(),
+                ),
+            )
+            remaining.remove(opponent)
+            matches.append(Match(team, opponent, game="Badminton"))
+
+        return matches
+
+    @staticmethod
+    def _outcome_pair_penalty(first_outcome: int, second_outcome: int) -> int:
+        if first_outcome * second_outcome == -1:
+            return 0
+        if first_outcome == 0 or second_outcome == 0:
+            return 1
+        return 2
+
+    @staticmethod
+    def _opponent_repetition_score(team1, team2, opponent_counts) -> tuple[int, int]:
+        repetitions = [
+            opponent_counts[tuple(sorted((player1.id, player2.id)))]
+            for player1 in team1.players()
+            for player2 in team2.players()
+        ]
+        return max(repetitions, default=0), sum(repetitions)
+
+    @staticmethod
+    def _team_level(team: Team, levels: Counter[int]) -> int:
+        return sum(levels[player.id] for player in team.players())

@@ -2,6 +2,8 @@ from openpyxl import load_workbook
 
 import tournament as tournament_cli
 from excel_export import ExcelExporter
+from models import Player
+from strategies import get_strategy
 
 
 def test_cli_generate_calls_existing_generation(monkeypatch):
@@ -95,6 +97,41 @@ def test_cli_continue_after_multiple_played_rounds_keeps_results_and_remaining_r
     _assert_rows_identical(output_path, continued_path, first_row=2, row_count=played_match_count)
     _assert_winners_preserved(output_path, continued_path, first_row=2, row_count=played_match_count)
     assert workbook["Tournoi"].cell(row=played_match_count + 2, column=2).value
+
+
+def test_cli_continue_adds_one_badminton_round_and_preserves_results(tmp_path, capsys):
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(30)
+    ]
+    tournament = get_strategy("badminton").generate_tournament(players, courts=5)
+    output_path = ExcelExporter(tmp_path / "badminton.xlsx").export(tournament)
+    _fill_rounds(output_path, tournament, played_round_count=1)
+
+    assert tournament_cli.main(["continue", str(output_path)]) == 0
+
+    continued_path = tmp_path / "badminton_continue.xlsx"
+    workbook = load_workbook(continued_path, data_only=False)
+    sheet = workbook["Tournoi"]
+    first_round_match_count = len(tournament.rounds[0].matches)
+
+    assert sheet.max_row == 1 + first_round_match_count * 2
+    assert sheet.cell(row=first_round_match_count + 2, column=1).value == 2
+    _assert_rows_identical(
+        output_path,
+        continued_path,
+        first_row=2,
+        row_count=first_round_match_count,
+    )
+    _assert_winners_preserved(
+        output_path,
+        continued_path,
+        first_row=2,
+        row_count=first_round_match_count,
+    )
+    output = capsys.readouterr().out
+    assert "Manches jouées conservées : 1" in output
+    assert "Manches recalculées : 1" in output
 
 
 def _fill_first_round(output_path, generated_tournament) -> None:

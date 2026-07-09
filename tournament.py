@@ -16,6 +16,7 @@ from excel_import import (
 )
 from main import main as generate_tournament
 from models import Tournament
+from strategies import get_strategy
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,10 +121,21 @@ def command_continue(args) -> int:
         original_tournament = full_tournament_from_excel(args.file)
         played_tournament = tournament_from_excel(args.file)
         state = TournamentState.from_tournament(played_tournament)
-        remaining_rounds = generate_remaining_rounds(original_tournament, state)
+        if original_tournament.mode == "badminton":
+            remaining_rounds = [
+                get_strategy("badminton").generate_next_round(
+                    played_tournament,
+                    state,
+                    courts=original_tournament.courts,
+                )
+            ]
+        else:
+            remaining_rounds = generate_remaining_rounds(original_tournament, state)
         continued_tournament = Tournament(
             players=original_tournament.players,
             rounds=list(played_tournament.rounds) + remaining_rounds,
+            mode=original_tournament.mode,
+            courts=original_tournament.courts,
         )
         output_path = _continued_output_path(args.file)
         ExcelExporter(output_path).export(continued_tournament)

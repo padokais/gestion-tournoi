@@ -1,5 +1,6 @@
 import pytest
 
+from dynamic_tournament import TournamentState
 from models import Player
 from strategies import BadmintonStrategy, JeuxInsolitesStrategy, get_strategy
 
@@ -110,3 +111,60 @@ def test_badminton_limits_matches_to_available_players():
 
     assert len(tournament.rounds[0].matches) == 2
     assert len(tournament.rounds[0].resting_players) == 2
+
+
+def test_badminton_next_round_prioritizes_players_who_rested():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(30)
+    ]
+    strategy = get_strategy("badminton")
+    tournament = strategy.generate_tournament(players, courts=5)
+    for match in tournament.rounds[0].matches:
+        match.winner = 1
+    state = TournamentState.from_tournament(tournament)
+
+    next_round = strategy.generate_next_round(tournament, state)
+    active_ids = {
+        player.id
+        for match in next_round.matches
+        for team in (match.team1, match.team2)
+        for player in team.players()
+    }
+
+    assert {player.id for player in tournament.rounds[0].resting_players} <= active_ids
+    assert len(next_round.matches) == 5
+    assert next_round.number == 2
+
+
+def test_badminton_next_round_avoids_pairing_previous_winners():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(30)
+    ]
+    strategy = get_strategy("badminton")
+    tournament = strategy.generate_tournament(players, courts=5)
+    for match in tournament.rounds[0].matches:
+        match.winner = 1
+    state = TournamentState.from_tournament(tournament)
+    previous_winner_ids = {
+        player.id
+        for match in tournament.rounds[0].matches
+        for player in match.team1.players()
+    }
+    previous_partner_pairs = {
+        team.ids() for team in tournament.rounds[0].teams
+    }
+
+    next_round = strategy.generate_next_round(tournament, state)
+
+    assert all(
+        not (
+            team.player1.id in previous_winner_ids
+            and team.player2.id in previous_winner_ids
+        )
+        for team in next_round.teams
+    )
+    assert previous_partner_pairs.isdisjoint(
+        team.ids() for team in next_round.teams
+    )

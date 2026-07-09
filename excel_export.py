@@ -199,6 +199,11 @@ class ExcelExporter:
                 len(tournament.rounds[0].resting_players) if tournament.rounds else 0,
             ),
         ]
+        if tournament.mode == "badminton":
+            metadata.extend([
+                ("Mode", tournament.mode),
+                ("Terrains", tournament.courts),
+            ])
         start_row = max(len(tournament.players), len(self._games(tournament))) + 4
 
         for row_offset, (label, value) in enumerate(metadata):

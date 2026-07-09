@@ -8,6 +8,7 @@ from models import Match, Player, Round, Team, Tournament
 
 
 CELL_REFERENCE_RE = re.compile(r"^=([^!]+)!\$?([A-Z]+)\$?([0-9]+)$")
+COURT_RE = re.compile(r"^Terrain\s+([0-9]+)$")
 WINNERS = {
     "Equipe A": 1,
     "Equipe B": 2,
@@ -33,9 +34,20 @@ def _tournament_from_excel(path: str | Path, played_rounds_only: bool) -> Tourna
 
     players = _read_players(workbook)
     player_by_name = {player.name: player for player in players}
-    rounds = _read_rounds(workbook, player_by_name, played_rounds_only=played_rounds_only)
+    mode, courts = _read_tournament_format(workbook)
+    rounds = _read_rounds(
+        workbook,
+        player_by_name,
+        played_rounds_only=played_rounds_only,
+        mode=mode,
+    )
 
-    return Tournament(players=players, rounds=rounds)
+    return Tournament(
+        players=players,
+        rounds=rounds,
+        mode=mode,
+        courts=courts,
+    )
 
 
 def total_round_count_from_excel(path: str | Path) -> int:
@@ -64,10 +76,35 @@ def _read_players(workbook) -> list[Player]:
     return players
 
 
+def _read_tournament_format(workbook) -> tuple[str, int | None]:
+    parameters_sheet = workbook["Paramètres"]
+    metadata = {
+        parameters_sheet.cell(row=row_index, column=5).value: parameters_sheet.cell(
+            row=row_index,
+            column=6,
+        ).value
+        for row_index in range(1, parameters_sheet.max_row + 1)
+    }
+    tournament_sheet = workbook["Tournoi"]
+    mode = metadata.get("Mode")
+    if mode not in {"jeux_insolites", "badminton"}:
+        mode = "badminton" if tournament_sheet["B1"].value == "Terrain" else "jeux_insolites"
+
+    courts = metadata.get("Terrains")
+    if mode == "badminton" and (type(courts) is not int or courts <= 0):
+        courts = max(
+            (len(rows) for rows in _rows_by_round(tournament_sheet).values()),
+            default=0,
+        )
+
+    return mode, courts if type(courts) is int and courts > 0 else None
+
+
 def _read_rounds(
     workbook,
     player_by_name: dict[str, Player],
     played_rounds_only: bool,
+    mode: str,
 ) -> list[Round]:
     sheet = workbook["Tournoi"]
     rows_by_round = _rows_by_round(sheet)
@@ -95,8 +132,17 @@ def _read_rounds(
                 Match(
                     team_a,
                     team_b,
-                    game=_value_from_cell(workbook, row[1]),
+                    game=(
+                        "Badminton"
+                        if mode == "badminton"
+                        else _value_from_cell(workbook, row[1])
+                    ),
                     winner=WINNERS.get(_value_from_cell(workbook, row[6])),
+                    court=(
+                        _court_from_cell(workbook, row[1])
+                        if mode == "badminton"
+                        else None
+                    ),
                 )
             )
 
@@ -110,6 +156,12 @@ def _read_rounds(
         )
 
     return rounds
+
+
+def _court_from_cell(workbook, cell) -> int | None:
+    value = _value_from_cell(workbook, cell)
+    match = COURT_RE.match(str(value))
+    return int(match.group(1)) if match else None
 
 
 def _rows_by_round(sheet) -> dict[int, list[tuple]]:
