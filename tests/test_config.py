@@ -44,6 +44,7 @@ jeux:
     loaded_config = load_tournament_config(config_path)
 
     assert loaded_config["tournament_mode"] == DEFAULT_TOURNAMENT_MODE
+    assert loaded_config["tournament_courts"] is None
     assert loaded_config["tournament_name"] == "Tournoi test"
     assert loaded_config["tournament_date"] == "2026-08-15"
     assert loaded_config["tournament_rounds"] is None
@@ -72,6 +73,7 @@ tournoi:
   mode: badminton
   nom: Tournoi test
   date: 2026-08-15
+  terrains: 5
 
 joueurs:
   - Alice
@@ -92,6 +94,7 @@ jeux:
     loaded_config = load_tournament_config(config_path)
 
     assert loaded_config["tournament_mode"] == "badminton"
+    assert loaded_config["tournament_courts"] == 5
 
 
 def test_load_tournament_config_accepts_auto_rounds(tmp_path):

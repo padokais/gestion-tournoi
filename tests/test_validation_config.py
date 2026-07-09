@@ -40,6 +40,53 @@ def test_unknown_tournament_mode_is_rejected():
     assert_invalid(config, 'le mode de tournoi "inconnu" est inconnu')
 
 
+def badminton_config(player_count=30, courts=5):
+    config = valid_config(player_count=player_count)
+    config["tournament_mode"] = "badminton"
+    config["tournament_courts"] = courts
+    return config
+
+
+def test_badminton_requires_courts():
+    config = badminton_config()
+    config["tournament_courts"] = None
+
+    assert_invalid(
+        config,
+        "le nombre de terrains est obligatoire en mode badminton.",
+    )
+
+
+def test_badminton_accepts_positive_court_count():
+    validate_configuration(**badminton_config())
+
+
+@pytest.mark.parametrize("courts", [0, "cinq", True])
+def test_court_count_must_be_a_strictly_positive_integer(courts):
+    assert_invalid(
+        badminton_config(courts=courts),
+        "le nombre de terrains doit être un entier strictement positif.",
+    )
+
+
+def test_badminton_accepts_thirty_players():
+    validate_configuration(**badminton_config(player_count=30))
+
+
+def test_badminton_rejects_more_than_sixty_players():
+    assert_invalid(
+        badminton_config(player_count=61),
+        "le tournoi doit contenir au maximum 60 joueurs.",
+    )
+
+
+def test_jeux_insolites_keeps_its_player_limit_and_optional_courts():
+    config = valid_config(player_count=28)
+    config["tournament_courts"] = None
+
+    validate_configuration(**config)
+
+
 def test_duplicate_player_is_rejected():
     config = valid_config()
     config["players"][1] = "Joueur 1"

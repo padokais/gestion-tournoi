@@ -1,4 +1,5 @@
 tournoi:
+  mode: jeux_insolites
   nom: Tournoi jeux insolites
   date: 2026-07-04
   manches: auto
@@ -32,3 +33,25 @@ contraintes:
       manches: [2, 3]
     - joueur: Joueur 8
       manches: [5]
+
+# Exemple minimal pour une future configuration badminton :
+#
+# tournoi:
+#   mode: badminton
+#   nom: Tournoi badminton
+#   date: 2026-07-04
+#   manches: auto
+#   terrains: 5
+#
+# joueurs:
+#   - Joueur 1
+#   - Joueur 2
+#   - Joueur 3
+#   - Joueur 4
+#   - Joueur 5
+#   - Joueur 6
+#   - Joueur 7
+#   - Joueur 8
+#
+# jeux:
+#   - Badminton

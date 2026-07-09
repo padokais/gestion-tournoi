@@ -22,6 +22,7 @@ TEAM_SIZE = 2
 PLAYERS_PER_MATCH = 4
 MIN_PLAYERS = 8
 MAX_PLAYERS = 28
+MAX_BADMINTON_PLAYERS = 60
 
 
 def matchs_par_manche(nb_joueurs: int) -> int:
@@ -64,6 +65,7 @@ DEFAULT_TOURNAMENT_NAME = "Tournoi jeux insolites"
 DEFAULT_TOURNAMENT_DATE = "2026-07-04"
 DEFAULT_TOURNAMENT_ROUNDS = None
 DEFAULT_TOURNAMENT_MODE = "jeux_insolites"
+DEFAULT_TOURNAMENT_COURTS = None
 DEFAULT_ABSENCES = []
 
 DEFAULT_GAMES = [
@@ -108,6 +110,7 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
         "tournament_mode": _as_string(
             tournament.get("mode", DEFAULT_TOURNAMENT_MODE)
         ).strip(),
+        "tournament_courts": tournament.get("terrains"),
         "tournament_name": _as_string(tournament.get("nom", "")),
         "tournament_date": _as_string(tournament.get("date", "")),
         "tournament_rounds": _parse_tournament_rounds(tournament.get("manches", "auto")),
@@ -126,6 +129,7 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
 def _default_config() -> dict:
     return {
         "tournament_mode": DEFAULT_TOURNAMENT_MODE,
+        "tournament_courts": DEFAULT_TOURNAMENT_COURTS,
         "tournament_name": DEFAULT_TOURNAMENT_NAME,
         "tournament_date": DEFAULT_TOURNAMENT_DATE,
         "tournament_rounds": DEFAULT_TOURNAMENT_ROUNDS,
@@ -228,6 +232,7 @@ _TOURNAMENT_CONFIG = load_tournament_config()
 
 PLAYERS = _TOURNAMENT_CONFIG["players"]
 TOURNAMENT_MODE = _TOURNAMENT_CONFIG["tournament_mode"]
+TOURNAMENT_COURTS = _TOURNAMENT_CONFIG["tournament_courts"]
 TOURNAMENT_NAME = _TOURNAMENT_CONFIG["tournament_name"]
 TOURNAMENT_DATE = _TOURNAMENT_CONFIG["tournament_date"]
 TOURNAMENT_ROUNDS = _TOURNAMENT_CONFIG["tournament_rounds"]

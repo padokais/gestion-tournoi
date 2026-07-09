@@ -3,6 +3,7 @@ from config import (
     GAME_MATCH_COUNTS,
     GAMES,
     PLAYERS,
+    TOURNAMENT_COURTS,
     TOURNAMENT_DATE,
     TOURNAMENT_MODE,
     TOURNAMENT_NAME,
@@ -41,6 +42,7 @@ def main() -> None:
             tournament_name=TOURNAMENT_NAME,
             tournament_date=TOURNAMENT_DATE,
             tournament_mode=TOURNAMENT_MODE,
+            tournament_courts=TOURNAMENT_COURTS,
             tournament_rounds=TOURNAMENT_ROUNDS,
             absences=ABSENCES,
         )

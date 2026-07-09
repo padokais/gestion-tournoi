@@ -10,4 +10,7 @@ class BadmintonStrategy(TournamentStrategy):
         round_count: int | None = None,
         absences: list[dict] | None = None,
     ) -> Tournament:
-        raise NotImplementedError("Le mode badminton n’est pas encore implémenté.")
+        raise NotImplementedError(
+            "La configuration badminton est reconnue, "
+            "mais le générateur badminton arrivera dans une prochaine release."
+        )

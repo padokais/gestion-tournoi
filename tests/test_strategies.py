@@ -52,6 +52,9 @@ def test_badminton_mode_is_recognized_but_not_implemented():
     assert isinstance(strategy, BadmintonStrategy)
     with pytest.raises(
         NotImplementedError,
-        match="Le mode badminton n’est pas encore implémenté",
+        match=(
+            "La configuration badminton est reconnue, "
+            "mais le générateur badminton arrivera dans une prochaine release"
+        ),
     ):
         strategy.generate_tournament([])
