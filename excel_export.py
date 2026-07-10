@@ -12,6 +12,7 @@ from config import (
 )
 from game_catalog import game_metadata_for
 from models import Tournament
+from unusual_games_ranking import UNUSUAL_GAMES_RANKING_HEADERS, unusual_games_ranking_rows
 
 
 def _load_openpyxl():
@@ -78,8 +79,9 @@ class ExcelExporter:
         bottom=Side(style="thin", color="BFBFBF"),
     )
 
-    def __init__(self, output_path: Path | None = None):
+    def __init__(self, output_path: Path | None = None, static_rankings: bool = False):
         self.output_path = output_path or TOURNAMENT_OUTPUT
+        self.static_rankings = static_rankings
 
     def export(self, tournament: Tournament) -> Path:
         workbook = Workbook()
@@ -288,6 +290,9 @@ class ExcelExporter:
         if tournament.mode == "badminton":
             self._fill_badminton_ranking(sheet, tournament)
             return
+        if self.static_rankings:
+            self._fill_static_unusual_games_ranking(sheet, tournament)
+            return
 
         sheet.append([
             "Rang",
@@ -319,6 +324,41 @@ class ExcelExporter:
         sheet.freeze_panes = "A2"
         self._apply_body_border(sheet)
         self._set_ranking_column_widths(sheet)
+
+    def _fill_static_unusual_games_ranking(self, sheet, tournament: Tournament) -> None:
+        sheet.append(UNUSUAL_GAMES_RANKING_HEADERS)
+
+        for row in unusual_games_ranking_rows(
+            tournament,
+            self._completed_round_count(tournament),
+        ):
+            sheet.append([
+                row["Rang"],
+                row["Joueur"],
+                row["Matchs joués"],
+                row["Victoires"],
+                row["Défaites"],
+                row["Points"],
+                row["Difficulté du parcours"],
+                row["Force des partenaires"],
+                row["Repos"],
+            ])
+
+        self._apply_title_style(sheet[1])
+        self._format_ranking_header(sheet)
+        self._apply_ranking_highlights(sheet)
+        sheet.freeze_panes = "A2"
+        self._apply_body_border(sheet)
+        self._set_static_unusual_games_ranking_column_widths(sheet)
+
+    def _completed_round_count(self, tournament: Tournament) -> int:
+        completed_round_count = 0
+        for rnd in tournament.rounds:
+            if all(match.winner in (1, 2) for match in rnd.matches):
+                completed_round_count += 1
+            else:
+                break
+        return completed_round_count
 
     def _fill_badminton_ranking(self, sheet, tournament: Tournament) -> None:
         sheet.append(BADMINTON_RANKING_HEADERS)
@@ -380,6 +420,22 @@ class ExcelExporter:
             sheet.column_dimensions[column].width = width
 
     def _set_badminton_ranking_column_widths(self, sheet) -> None:
+        widths = {
+            "A": 8,
+            "B": 18,
+            "C": 12,
+            "D": 10,
+            "E": 10,
+            "F": 10,
+            "G": 16,
+            "H": 16,
+            "I": 10,
+        }
+
+        for column, width in widths.items():
+            sheet.column_dimensions[column].width = width
+
+    def _set_static_unusual_games_ranking_column_widths(self, sheet) -> None:
         widths = {
             "A": 8,
             "B": 18,

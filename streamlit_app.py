@@ -32,11 +32,18 @@ from dynamic_tournament import TournamentState
 from main import main as generate_tournament
 from tournament import command_continue
 from game_catalog import catalog_game_names
+from excel_import import full_tournament_from_excel, tournament_from_excel
 from streamlit_config import (
     build_streamlit_config,
     configuration_to_yaml,
     generate_from_streamlit_config,
     streamlit_output_filename,
+)
+from unusual_games_workflow import (
+    export_tournament_with_results as export_unusual_games_tournament,
+    ranking_rows as unusual_games_ranking_rows,
+    tournament_state as unusual_games_tournament_state,
+    validate_current_round as validate_unusual_games_round,
 )
 
 
@@ -226,18 +233,13 @@ def _store_new_tournament(st, tournament, configuration) -> None:
     st.session_state.ranking = (
         ranking_rows(tournament, 0)
         if tournament.mode == "badminton"
-        else []
+        else unusual_games_ranking_rows(tournament, 0)
     )
     st.session_state.pop("interactive_export", None)
     st.session_state.pop("generated_tournament", None)
 
     if tournament.mode == "jeux_insolites":
-        output_directory = Path(tempfile.mkdtemp(prefix="tournoi-export-"))
-        output_path = output_directory / streamlit_output_filename(configuration)
-        from excel_export import ExcelExporter
-
-        ExcelExporter(output_path).export(tournament)
-        _store_generated_file(st, output_path)
+        st.session_state.current_unusual_round = 0
 
 
 def _render_badminton_app(st, tournament, configuration) -> None:
@@ -308,15 +310,196 @@ def _render_badminton_app(st, tournament, configuration) -> None:
 
 def _render_unusual_games_app(st, tournament) -> None:
     st.header("Tournoi jeux insolites")
+    played_round_count = len(st.session_state.played_rounds)
+    current_round_index = min(
+        st.session_state.get("current_unusual_round", played_round_count),
+        max(0, len(tournament.rounds) - 1),
+    )
     st.success(
         f"{len(tournament.rounds)} manches générées pour "
         f"{len(tournament.players)} joueurs."
     )
+
+    _render_unusual_games_resume(st, tournament)
+    current_round_index = _render_unusual_games_navigation(
+        st,
+        tournament,
+        current_round_index,
+    )
+
+    if current_round_index < played_round_count:
+        _render_locked_unusual_round(st, tournament.rounds[current_round_index])
+    elif current_round_index == played_round_count and played_round_count < len(tournament.rounds):
+        _render_unusual_current_round(
+            st,
+            tournament.rounds[current_round_index],
+            played_round_count,
+        )
+    else:
+        st.info("Toutes les manches prévues sont validées.")
+
+    if played_round_count < len(tournament.rounds):
+        if st.button(
+            "Manche suivante",
+            disabled=played_round_count == current_round_index,
+            use_container_width=True,
+        ):
+            st.session_state.current_unusual_round = played_round_count
+            st.rerun()
+
+    st.subheader("Classement")
+    st.dataframe(
+        st.session_state.ranking,
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    if st.button("Exporter Excel", use_container_width=True):
+        try:
+            export_directory = Path(tempfile.mkdtemp(prefix="tournoi-export-"))
+            output_path = export_directory / streamlit_output_filename(
+                st.session_state.app_configuration
+            )
+            export_unusual_games_tournament(tournament, output_path)
+            _store_generated_file(st, output_path)
+            st.success(f"Fichier créé : {output_path}")
+        except Exception as error:
+            st.error(str(error))
+
     _render_download(
         st,
         "generated_tournament",
         "Télécharger le fichier Excel",
     )
+
+
+def _render_unusual_games_resume(st, tournament) -> None:
+    with st.expander("Reprendre depuis un fichier Excel", expanded=False):
+        uploaded_file = st.file_uploader(
+            "Fichier Excel commencé",
+            type=["xlsx"],
+            key="unusual_resume_file",
+        )
+        if st.button(
+            "Reprendre ce tournoi",
+            disabled=uploaded_file is None,
+            use_container_width=True,
+        ):
+            try:
+                source_path = save_uploaded_excel(
+                    uploaded_file.name,
+                    uploaded_file.getvalue(),
+                )
+                full_tournament = full_tournament_from_excel(source_path)
+                if full_tournament.mode != "jeux_insolites":
+                    raise ValueError("Ce fichier n'est pas un tournoi de jeux insolites.")
+
+                played_tournament = tournament_from_excel(source_path)
+                full_tournament.game_rules = tournament.game_rules
+                st.session_state.tournament = full_tournament
+                st.session_state.tournament_state = unusual_games_tournament_state(
+                    full_tournament,
+                    len(played_tournament.rounds),
+                )
+                st.session_state.played_rounds = list(played_tournament.rounds)
+                st.session_state.results = dict(st.session_state.tournament_state.known_results)
+                st.session_state.ranking = unusual_games_ranking_rows(
+                    full_tournament,
+                    len(played_tournament.rounds),
+                )
+                st.session_state.current_unusual_round = len(played_tournament.rounds)
+                st.rerun()
+            except Exception as error:
+                st.error(str(error))
+
+
+def _render_unusual_games_navigation(st, tournament, current_round_index: int) -> int:
+    played_round_count = len(st.session_state.played_rounds)
+    visible_rounds = tournament.rounds[: min(played_round_count + 1, len(tournament.rounds))]
+    current_round_index = min(current_round_index, len(visible_rounds) - 1)
+    labels = [
+        (
+            f"Manche {rnd.number}"
+            + (" validée" if index < played_round_count else " courante")
+        )
+        for index, rnd in enumerate(visible_rounds)
+    ]
+    selected_label = st.selectbox(
+        "Manche affichée",
+        options=labels,
+        index=current_round_index,
+        key="unusual_round_selector",
+    )
+    selected_index = labels.index(selected_label)
+    st.session_state.current_unusual_round = selected_index
+    return selected_index
+
+
+def _render_locked_unusual_round(st, rnd) -> None:
+    st.subheader(f"Manche {rnd.number} validée")
+    for match in rnd.matches:
+        winner = "Équipe A" if match.winner == 1 else "Équipe B"
+        with st.container(border=True):
+            st.markdown(f"**{match.game}**")
+            st.write(f"Équipe A : {match.team1}")
+            st.write(f"Équipe B : {match.team2}")
+            st.success(f"{winner} gagne")
+    if rnd.resting_players:
+        st.caption("Au repos : " + ", ".join(player.name for player in rnd.resting_players))
+
+
+def _render_unusual_current_round(st, current_round, played_round_count: int) -> None:
+    st.subheader(f"Manche {current_round.number}")
+    winners = []
+
+    for match_index, match in enumerate(current_round.matches, start=1):
+        with st.container(border=True):
+            st.markdown(f"**{match.game}**")
+            st.write(f"Équipe A : {match.team1}")
+            st.write(f"Équipe B : {match.team2}")
+            winner = st.radio(
+                "Résultat",
+                options=[1, 2],
+                format_func=lambda value: (
+                    "Équipe A gagne" if value == 1 else "Équipe B gagne"
+                ),
+                index=None,
+                horizontal=True,
+                key=f"unusual_winner_{current_round.number}_{match_index}",
+            )
+            winners.append(winner)
+
+    if current_round.resting_players:
+        st.caption(
+            "Au repos : "
+            + ", ".join(player.name for player in current_round.resting_players)
+        )
+
+    if st.button("Valider la manche", type="primary", use_container_width=True):
+        if any(winner is None for winner in winners):
+            st.error("Renseignez le résultat de chaque match.")
+            return
+
+        try:
+            state = validate_unusual_games_round(
+                st.session_state.tournament,
+                played_round_count,
+                winners,
+            )
+            st.session_state.tournament_state = state
+            st.session_state.played_rounds = list(state.played_rounds)
+            st.session_state.results = dict(state.known_results)
+            st.session_state.ranking = unusual_games_ranking_rows(
+                st.session_state.tournament,
+                played_round_count + 1,
+            )
+            st.session_state.current_unusual_round = min(
+                played_round_count + 1,
+                len(st.session_state.tournament.rounds) - 1,
+            )
+            st.rerun()
+        except Exception as error:
+            st.error(str(error))
 
 
 def _render_unusual_games_configuration(st) -> tuple[list[str], list[dict]]:
@@ -557,6 +740,7 @@ def _initialize_badminton_session(session_state) -> None:
         "played_rounds": [],
         "results": {},
         "ranking": [],
+        "current_unusual_round": 0,
     }
     for key, value in defaults.items():
         if key not in session_state:

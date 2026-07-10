@@ -16,6 +16,7 @@ def test_badminton_session_contains_interactive_state():
     assert session_state["played_rounds"] == []
     assert session_state["results"] == {}
     assert session_state["ranking"] == []
+    assert session_state["current_unusual_round"] == 0
     assert not session_state["tournament_state"].played_rounds
 
 
