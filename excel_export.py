@@ -10,6 +10,7 @@ from config import (
     TOURNAMENT_NAME,
     TOURNAMENT_OUTPUT,
 )
+from game_catalog import game_metadata_for
 from models import Tournament
 
 
@@ -105,7 +106,7 @@ class ExcelExporter:
         statistics_sheet.sheet_state = "hidden"
 
         rules_sheet = workbook.create_sheet("Règles")
-        self._fill_rules(rules_sheet, tournament.mode)
+        self._fill_rules(rules_sheet, tournament, games)
 
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -558,14 +559,14 @@ class ExcelExporter:
         self._apply_body_border(sheet)
         self._set_statistics_column_widths(sheet)
 
-    def _fill_rules(self, sheet, tournament_mode: str) -> None:
+    def _fill_rules(self, sheet, tournament: Tournament, games: list[str]) -> None:
         sheet.title = "Règles"
         sheet.freeze_panes = "A2"
 
         sections = (
             self._badminton_rules_sections()
-            if tournament_mode == "badminton"
-            else self._unusual_games_rules_sections()
+            if tournament.mode == "badminton"
+            else self._unusual_games_rules_sections(tournament, games)
         )
 
         sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=5)
@@ -599,7 +600,7 @@ class ExcelExporter:
 
         self._apply_body_border(sheet)
 
-    def _unusual_games_rules_sections(self):
+    def _unusual_games_rules_sections(self, tournament: Tournament, games: list[str]):
         return [
             (
                 "Fonctionnement général",
@@ -626,17 +627,26 @@ class ExcelExporter:
             ),
             (
                 "Règles des jeux",
-                [
-                    "Fléchettes danoises : 10 volées de 3 fléchettes par joueur. Une fléchette compte seulement si elle est plantée. Losange 5 pts, triangles 3 pts, bonus si 3 fléchettes dans la même zone. Distance environ 15 m.",
-                    "Cornhole : première équipe à 21 pts. Trou 3 pts, planche 1 pt, sol 0 pt. Comptage par différence. Cerceau à 8 m.",
-                    "Mölkky : atteindre exactement 50 pts. Dépassement = retour à 25. Les quilles sont relevées à l'endroit où leur base s'arrête. Distance 4 m.",
-                    "Kubb : lancer par-dessous. Détruire les kubbs adverses puis le Roi. Un kubb de terrain détruit est retiré définitivement. Terrain 5 x 8 m.",
-                    "Grenouille : 5 séries de 10 palets par joueur. Utiliser le barème de la table. Distance 2,5 m.",
-                    "Bibock : 2 manches gagnantes de 16 pts. Distance 3,5 m.",
-                    "Palet breton : 2 manches gagnantes de 13 pts. Distance 5 m.",
-                ],
+                self._selected_game_rule_paragraphs(tournament, games),
             ),
         ]
+
+    def _selected_game_rule_paragraphs(
+        self,
+        tournament: Tournament,
+        games: list[str],
+    ) -> list[str]:
+        paragraphs = []
+        for game in games:
+            metadata = (tournament.game_rules or {}).get(game) or game_metadata_for(game)
+            rule = metadata.get("short_rule") or "Règle à compléter."
+            distance = metadata.get("distance") or "Distance à préciser."
+            victory_condition = metadata.get("victory_condition") or "Condition de victoire à préciser."
+            paragraphs.append(
+                f"{game} : {rule} Distance : {distance}. Victoire : {victory_condition}"
+            )
+
+        return paragraphs or ["Aucun jeu sélectionné."]
 
     def _badminton_rules_sections(self):
         return [

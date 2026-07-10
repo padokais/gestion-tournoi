@@ -30,6 +30,51 @@ def test_builds_unusual_games_configuration_with_automatic_quotas():
         "Kubb": 7,
         "Cornhole": 7,
     }
+    assert configuration.game_rules["Kubb"]["distance"] == "Terrain 5 x 8 m"
+
+
+def test_builds_unusual_games_configuration_from_catalog_selection_in_order():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi test",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text=names(8),
+        selected_games=["Mölkky", "Cornhole", "Kubb"],
+    )
+
+    assert configuration.games == ["Mölkky", "Cornhole", "Kubb"]
+    assert list(configuration.game_match_counts) == ["Mölkky", "Cornhole", "Kubb"]
+    assert configuration.game_rules["Mölkky"]["victory_condition"].startswith(
+        "Atteindre exactement 50 points"
+    )
+
+
+def test_builds_unusual_games_configuration_with_custom_game():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi test",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text=names(8),
+        selected_games=["Cornhole"],
+        custom_games=[
+            {
+                "nom": "Spikeball",
+                "regle": "Faire rebondir la balle sur le filet.",
+                "distance": "Terrain libre",
+                "condition_victoire": "Première équipe à 21 points.",
+            }
+        ],
+    )
+
+    assert configuration.games == ["Cornhole", "Spikeball"]
+    assert configuration.game_rules["Spikeball"] == {
+        "name": "Spikeball",
+        "short_rule": "Faire rebondir la balle sur le filet.",
+        "distance": "Terrain libre",
+        "victory_condition": "Première équipe à 21 points.",
+    }
 
 
 def test_builds_badminton_configuration_without_games():
@@ -143,6 +188,27 @@ def test_generates_tournament_from_streamlit_configuration():
         for rnd in tournament.rounds
         for match in rnd.matches
     } == {"Kubb", "Cornhole"}
+    assert tournament.game_rules["Kubb"]["name"] == "Kubb"
+
+
+def test_generates_tournament_with_streamlit_absence():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi personnalisé",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text=names(10),
+        selected_games=["Kubb", "Cornhole"],
+        absences=[{"joueur": "Joueur 1", "manches": [1]}],
+    )
+
+    tournament = generate_from_streamlit_config(configuration)
+
+    assert configuration.absences == [{"joueur": "Joueur 1", "manches": [1]}]
+    assert "Joueur 1" in [
+        player.name
+        for player in tournament.rounds[0].resting_players
+    ]
 
 
 def test_generates_badminton_tournament_with_planned_first_round_size():
@@ -181,3 +247,32 @@ def test_exports_current_configuration_as_yaml():
     assert streamlit_output_filename(configuration) == (
         "Badminton_test_8_joueurs_2026-08-15.xlsx"
     )
+
+
+def test_exports_unusual_games_configuration_with_rules_and_absences_as_yaml():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi test",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text=names(10),
+        selected_games=["Cornhole"],
+        custom_games=[
+            {
+                "nom": "Spikeball",
+                "regle": "Faire rebondir la balle sur le filet.",
+                "distance": "Terrain libre",
+                "condition_victoire": "Première équipe à 21 points.",
+            }
+        ],
+        absences=[{"joueur": "Joueur 2", "manches": [1, 2]}],
+    )
+
+    yaml_content = configuration_to_yaml(configuration)
+
+    assert "nom: Cornhole" in yaml_content
+    assert "nom: Spikeball" in yaml_content
+    assert "Faire rebondir la balle" in yaml_content
+    assert "condition_victoire: Première équipe à 21 points." in yaml_content
+    assert "contraintes:" in yaml_content
+    assert "joueur: Joueur 2" in yaml_content

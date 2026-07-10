@@ -3,6 +3,7 @@ from pathlib import Path
 from config import (
     ABSENCES,
     GAME_MATCH_COUNTS,
+    GAME_RULES,
     GAMES,
     PLAYERS,
     TOURNAMENT_COURTS,
@@ -61,9 +62,14 @@ def main() -> Path | None:
             round_count=TOURNAMENT_ROUNDS,
             absences=ABSENCES,
             courts=TOURNAMENT_COURTS,
+            games=GAMES if TOURNAMENT_MODE == "jeux_insolites" else None,
+            game_match_counts=(
+                GAME_MATCH_COUNTS if TOURNAMENT_MODE == "jeux_insolites" else None
+            ),
         )
         tournament.name = TOURNAMENT_NAME
         tournament.date = TOURNAMENT_DATE
+        tournament.game_rules = GAME_RULES
     except (ValueError, NotImplementedError) as error:
         print(f"Configuration invalide :\n- {error}")
         return

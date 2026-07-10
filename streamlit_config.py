@@ -10,6 +10,7 @@ from badminton_rounds import (
     badminton_round_plan,
 )
 from config import game_match_counts_for
+from game_catalog import game_metadata_for
 from models import Player, Tournament
 from strategies import get_strategy
 from validation_config import ConfigurationError, validate_configuration
@@ -25,6 +26,8 @@ class StreamlitTournamentConfig:
     games: list[str]
     courts: int | None
     game_match_counts: dict[str, int]
+    game_rules: dict[str, dict[str, str]]
+    absences: list[dict]
     badminton_round_strategy: str | None = None
     badminton_matches_by_round: list[int] | None = None
 
@@ -37,11 +40,20 @@ def build_streamlit_config(
     rounds: str | int | None,
     players_text: str,
     games_text: str = "",
+    selected_games: list[str] | None = None,
+    custom_games: list[dict] | None = None,
     courts: int | None = None,
+    absences: list[dict] | None = None,
     badminton_round_strategy: str | None = None,
 ) -> StreamlitTournamentConfig:
     players = _lines_from_text(players_text)
-    games = _lines_from_text(games_text) if mode == "jeux_insolites" else []
+    games, game_rules = _games_and_rules(
+        mode=mode,
+        games_text=games_text,
+        selected_games=selected_games,
+        custom_games=custom_games,
+    )
+    parsed_absences = _clean_absences(absences or [])
     round_count = _parse_round_count(rounds)
     strategy = None
     badminton_matches_by_round = None
@@ -71,7 +83,7 @@ def build_streamlit_config(
         tournament_mode=mode,
         tournament_courts=courts if mode == "badminton" else None,
         tournament_rounds=round_count,
-        absences=[],
+        absences=parsed_absences,
     )
 
     return StreamlitTournamentConfig(
@@ -83,6 +95,8 @@ def build_streamlit_config(
         games=games,
         courts=courts if mode == "badminton" else None,
         game_match_counts=game_match_counts,
+        game_rules=game_rules,
+        absences=parsed_absences,
         badminton_round_strategy=strategy,
         badminton_matches_by_round=badminton_matches_by_round,
     )
@@ -98,7 +112,7 @@ def generate_from_streamlit_config(
     tournament = get_strategy(configuration.mode).generate_tournament(
         players,
         round_count=configuration.round_count,
-        absences=[],
+        absences=configuration.absences,
         courts=configuration.courts,
         games=configuration.games,
         game_match_counts=configuration.game_match_counts,
@@ -111,6 +125,7 @@ def generate_from_streamlit_config(
     tournament.name = configuration.name
     tournament.date = configuration.date
     tournament.match_counts_by_round = configuration.badminton_matches_by_round
+    tournament.game_rules = configuration.game_rules
     return tournament
 
 
@@ -129,7 +144,14 @@ def configuration_to_yaml(configuration: StreamlitTournamentConfig) -> str:
         "joueurs": configuration.players,
     }
     if configuration.mode == "jeux_insolites":
-        data["jeux"] = configuration.games
+        data["jeux"] = [
+            _game_yaml_entry(game, configuration.game_rules.get(game, {}))
+            for game in configuration.games
+        ]
+    if configuration.absences:
+        data["contraintes"] = {
+            "absences": configuration.absences,
+        }
 
     return yaml.safe_dump(
         data,
@@ -150,6 +172,68 @@ def streamlit_output_filename(configuration: StreamlitTournamentConfig) -> str:
 
 def _lines_from_text(value: str) -> list[str]:
     return [line.strip() for line in value.splitlines()]
+
+
+def _games_and_rules(
+    *,
+    mode: str,
+    games_text: str,
+    selected_games: list[str] | None,
+    custom_games: list[dict] | None,
+) -> tuple[list[str], dict[str, dict[str, str]]]:
+    if mode != "jeux_insolites":
+        return [], {}
+
+    games = (
+        [game.strip() for game in selected_games or [] if game.strip()]
+        if selected_games is not None
+        else _lines_from_text(games_text)
+    )
+    rules = {
+        game: game_metadata_for(game)
+        for game in games
+        if game_metadata_for(game)
+    }
+
+    for custom_game in custom_games or []:
+        name = str(custom_game.get("nom", "")).strip()
+        if not name:
+            games.append("")
+            continue
+        games.append(name)
+        rules[name] = {
+            "name": name,
+            "short_rule": str(custom_game.get("regle", "")).strip(),
+            "distance": str(custom_game.get("distance", "")).strip(),
+            "victory_condition": str(custom_game.get("condition_victoire", "")).strip(),
+        }
+
+    return games, rules
+
+
+def _game_yaml_entry(game: str, metadata: dict[str, str]) -> str | dict[str, str]:
+    if not metadata:
+        return game
+    return {
+        "nom": game,
+        "regle": metadata.get("short_rule", ""),
+        "distance": metadata.get("distance", ""),
+        "condition_victoire": metadata.get("victory_condition", ""),
+    }
+
+
+def _clean_absences(absences: list[dict]) -> list[dict]:
+    cleaned_absences = []
+    for absence in absences:
+        player = str(absence.get("joueur", "")).strip()
+        rounds = [
+            round_number
+            for round_number in absence.get("manches", [])
+            if isinstance(round_number, int)
+        ]
+        if player or rounds:
+            cleaned_absences.append({"joueur": player, "manches": rounds})
+    return cleaned_absences
 
 
 def _parse_round_count(value: str | int | None) -> int | None:

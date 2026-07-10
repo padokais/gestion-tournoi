@@ -18,6 +18,7 @@ from badminton_workflow import (
     validate_current_round,
 )
 from config import (
+    ABSENCES,
     GAMES,
     PLAYERS,
     TOURNAMENT_COURTS,
@@ -25,10 +26,12 @@ from config import (
     TOURNAMENT_MODE,
     TOURNAMENT_NAME,
     TOURNAMENT_ROUNDS,
+    manches_par_tournoi,
 )
 from dynamic_tournament import TournamentState
 from main import main as generate_tournament
 from tournament import command_continue
+from game_catalog import catalog_game_names
 from streamlit_config import (
     build_streamlit_config,
     configuration_to_yaml,
@@ -141,14 +144,13 @@ def _render_configuration_form(st) -> None:
         key="config_players",
     )
     if mode == "jeux_insolites":
-        games_text = st.text_area(
-            "Jeux, un par ligne et par ordre de priorité",
-            height=160,
-            key="config_games",
-        )
+        selected_games, custom_games = _render_unusual_games_configuration(st)
+        games_text = ""
         courts = None
     else:
         games_text = ""
+        selected_games = []
+        custom_games = []
         courts = st.number_input(
             "Nombre de terrains",
             min_value=1,
@@ -165,7 +167,17 @@ def _render_configuration_form(st) -> None:
         "rounds": rounds,
         "players_text": players_text,
         "games_text": games_text,
+        "selected_games": selected_games,
+        "custom_games": custom_games,
         "courts": int(courts) if courts is not None else None,
+        "absences": _render_absences_configuration(
+            st,
+            players_text,
+            rounds,
+            mode,
+            int(courts) if courts is not None else None,
+            badminton_strategy,
+        ),
         "badminton_round_strategy": badminton_strategy,
     }
 
@@ -307,6 +319,127 @@ def _render_unusual_games_app(st, tournament) -> None:
     )
 
 
+def _render_unusual_games_configuration(st) -> tuple[list[str], list[dict]]:
+    st.subheader("Jeux")
+    selected_games = st.multiselect(
+        "Jeux du catalogue",
+        options=catalog_game_names(),
+        default=st.session_state.config_selected_games,
+        help="Les jeux sont utilisés dans cet ordre de priorité.",
+        key="config_selected_games",
+    )
+
+    if selected_games:
+        st.caption("Ordre actuel : " + " → ".join(selected_games))
+
+    custom_count = st.number_input(
+        "Nombre de jeux personnalisés",
+        min_value=0,
+        step=1,
+        key="config_custom_game_count",
+    )
+    custom_games = []
+    for index in range(int(custom_count)):
+        with st.container(border=True):
+            st.markdown(f"**Jeu personnalisé {index + 1}**")
+            name = st.text_input("Nom", key=f"custom_game_name_{index}")
+            short_rule = st.text_area(
+                "Règle courte",
+                height=90,
+                key=f"custom_game_rule_{index}",
+            )
+            first_column, second_column = st.columns(2)
+            with first_column:
+                distance = st.text_input("Distance", key=f"custom_game_distance_{index}")
+            with second_column:
+                victory_condition = st.text_input(
+                    "Condition de victoire",
+                    key=f"custom_game_victory_{index}",
+                )
+            custom_games.append(
+                {
+                    "nom": name,
+                    "regle": short_rule,
+                    "distance": distance,
+                    "condition_victoire": victory_condition,
+                }
+            )
+
+    return selected_games, custom_games
+
+
+def _render_absences_configuration(
+    st,
+    players_text: str,
+    rounds: str | int | None,
+    mode: str,
+    courts: int | None,
+    badminton_strategy: str | None,
+) -> list[dict]:
+    st.subheader("Absences")
+    player_names = [line.strip() for line in players_text.splitlines() if line.strip()]
+    if not player_names:
+        st.caption("Renseignez les joueurs avant d'ajouter des absences.")
+        return []
+
+    absence_count = st.number_input(
+        "Nombre de contraintes d'absence",
+        min_value=0,
+        step=1,
+        key="config_absence_count",
+    )
+    if int(absence_count) == 0:
+        return []
+
+    round_options = _round_options_for_absences(
+        player_count=len(player_names),
+        rounds=rounds,
+        mode=mode,
+        courts=courts,
+        badminton_strategy=badminton_strategy,
+    )
+    absences = []
+    for index in range(int(absence_count)):
+        columns = st.columns([1, 2])
+        with columns[0]:
+            player = st.selectbox(
+                "Joueur absent",
+                options=player_names,
+                key=f"absence_player_{index}",
+            )
+        with columns[1]:
+            absence_rounds = st.multiselect(
+                "Manches",
+                options=round_options,
+                key=f"absence_rounds_{index}",
+            )
+        absences.append({"joueur": player, "manches": absence_rounds})
+
+    return absences
+
+
+def _round_options_for_absences(
+    *,
+    player_count: int,
+    rounds: str | int | None,
+    mode: str,
+    courts: int | None,
+    badminton_strategy: str | None,
+) -> list[int]:
+    if isinstance(rounds, int):
+        round_count = rounds
+    elif mode == "badminton" and courts is not None:
+        round_count = badminton_round_plan(
+            player_count,
+            courts,
+            badminton_strategy or MAXIMUM_PLAY_TIME,
+        ).round_count
+    else:
+        round_count = manches_par_tournoi(player_count)
+
+    return list(range(1, round_count + 1))
+
+
 def _render_badminton_plan_preview(
     st,
     players_text: str,
@@ -445,11 +578,21 @@ def _initialize_configuration_session(session_state) -> None:
         "config_rounds": TOURNAMENT_ROUNDS or 1,
         "config_players": "\n".join(PLAYERS),
         "config_games": "\n".join(GAMES),
+        "config_selected_games": GAMES or catalog_game_names(),
+        "config_custom_game_count": 0,
+        "config_absence_count": len(ABSENCES),
         "config_courts": TOURNAMENT_COURTS or 1,
     }
     for key, value in defaults.items():
         if key not in session_state:
             session_state[key] = value
+    for index, absence in enumerate(ABSENCES):
+        player_key = f"absence_player_{index}"
+        rounds_key = f"absence_rounds_{index}"
+        if player_key not in session_state:
+            session_state[player_key] = absence.get("joueur", "")
+        if rounds_key not in session_state:
+            session_state[rounds_key] = absence.get("manches", [])
 
 
 def _badminton_round_strategy_label(value: str) -> str:

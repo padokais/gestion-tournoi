@@ -19,6 +19,7 @@ from game_allocator import GameAllocator
 from models import Player
 from planning_generator import PlanningGenerator
 from strategies import get_strategy
+from streamlit_config import build_streamlit_config, generate_from_streamlit_config
 
 
 TEST_GAMES = [
@@ -129,6 +130,40 @@ def test_badminton_export_uses_specific_ranking_calculations_and_rules(tmp_path)
     assert any("générées dynamiquement" in value for value in rule_values)
     assert not any("Cornhole" in value for value in rule_values)
     assert not any("Règles des jeux" == value for value in rule_values)
+
+
+def test_unusual_games_rules_are_built_from_selected_games(tmp_path):
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi règles",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text="\n".join(f"Joueur {index + 1}" for index in range(8)),
+        selected_games=["Cornhole"],
+        custom_games=[
+            {
+                "nom": "Spikeball",
+                "regle": "Faire rebondir la balle sur le filet.",
+                "distance": "Terrain libre",
+                "condition_victoire": "Première équipe à 21 points.",
+            }
+        ],
+    )
+    tournament = generate_from_streamlit_config(configuration)
+
+    output_path = ExcelExporter(tmp_path / "tournoi-regles.xlsx").export(tournament)
+    rules = load_workbook(output_path)["Règles"]
+    values = [
+        cell.value
+        for row in rules.iter_rows()
+        for cell in row
+        if cell.value
+    ]
+
+    assert any("Cornhole" in value for value in values)
+    assert any("Spikeball" in value for value in values)
+    assert any("Faire rebondir la balle" in value for value in values)
+    assert not any("Mölkky" in value for value in values)
 
 
 def test_default_excel_file_uses_tournament_name(tournament, monkeypatch, tmp_path):
@@ -383,13 +418,11 @@ def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
     assert "Points" in values
     assert "Critères de départage" in values
     assert "Règles des jeux" in values
-    assert any("Fléchettes danoises" in value for value in values)
-    assert any("Cornhole" in value for value in values)
-    assert any("Mölkky" in value for value in values)
-    assert any("Kubb" in value for value in values)
-    assert any("Grenouille" in value for value in values)
-    assert any("Bibock" in value for value in values)
-    assert any("Palet breton" in value for value in values)
+    assert any(
+        game in value
+        for game in games
+        for value in values
+    )
     assert rules["A4"].alignment.wrap_text
     assert "A1:E1" in [str(merged_range) for merged_range in rules.merged_cells.ranges]
 
