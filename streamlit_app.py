@@ -4,6 +4,7 @@ from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
+from uuid import uuid4
 
 from badminton_rounds import (
     MAXIMUM_PLAY_TIME,
@@ -124,6 +125,7 @@ def _render_configuration_form(st) -> None:
                 "Nombre de manches",
                 options=[MINIMAL_DURATION, MAXIMUM_PLAY_TIME, "personnalise"],
                 format_func=_badminton_round_strategy_label,
+                help=_badminton_round_strategy_help(),
                 horizontal=True,
                 key="config_badminton_rounds_mode",
             )
@@ -151,13 +153,16 @@ def _render_configuration_form(st) -> None:
         key="config_players",
     )
     if mode == "jeux_insolites":
-        selected_games, custom_games = _render_unusual_games_configuration(st)
+        ordered_games = _render_unusual_games_configuration(st)
         games_text = ""
+        selected_games = []
+        custom_games = []
         courts = None
     else:
         games_text = ""
         selected_games = []
         custom_games = []
+        ordered_games = []
         courts = st.number_input(
             "Nombre de terrains",
             min_value=1,
@@ -176,6 +181,7 @@ def _render_configuration_form(st) -> None:
         "games_text": games_text,
         "selected_games": selected_games,
         "custom_games": custom_games,
+        "ordered_games": ordered_games,
         "courts": int(courts) if courts is not None else None,
         "absences": _render_absences_configuration(
             st,
@@ -277,7 +283,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
     st.subheader("Classement")
     _render_badminton_tiebreakers(st)
     st.dataframe(
-        st.session_state.ranking,
+        _styled_ranking_dataframe(st.session_state.ranking),
         hide_index=True,
         use_container_width=True,
     )
@@ -349,7 +355,7 @@ def _render_unusual_games_app(st, tournament) -> None:
 
     st.subheader("Classement")
     st.dataframe(
-        st.session_state.ranking,
+        _styled_ranking_dataframe(st.session_state.ranking),
         hide_index=True,
         use_container_width=True,
     )
@@ -499,53 +505,228 @@ def _render_unusual_current_round(st, current_round, played_round_count: int) ->
             st.error(str(error))
 
 
-def _render_unusual_games_configuration(st) -> tuple[list[str], list[dict]]:
+def _render_unusual_games_configuration(st) -> list[dict]:
     st.subheader("Jeux")
-    selected_games = st.multiselect(
-        "Jeux du catalogue",
-        options=catalog_game_names(),
-        default=st.session_state.config_selected_games,
-        help="Les jeux sont utilisés dans cet ordre de priorité.",
-        key="config_selected_games",
-    )
+    ordered_games = _session_ordered_games(st.session_state)
 
-    if selected_games:
-        st.caption("Ordre actuel : " + " → ".join(selected_games))
-
-    custom_count = st.number_input(
-        "Nombre de jeux personnalisés",
-        min_value=0,
-        step=1,
-        key="config_custom_game_count",
-    )
-    custom_games = []
-    for index in range(int(custom_count)):
-        with st.container(border=True):
-            st.markdown(f"**Jeu personnalisé {index + 1}**")
-            name = st.text_input("Nom", key=f"custom_game_name_{index}")
-            short_rule = st.text_area(
-                "Règle courte",
-                height=90,
-                key=f"custom_game_rule_{index}",
+    add_columns = st.columns([2, 1])
+    available_catalog_games = [
+        game
+        for game in catalog_game_names()
+        if game not in [entry.get("nom") for entry in ordered_games]
+    ]
+    with add_columns[0]:
+        if available_catalog_games:
+            selected_catalog_game = st.selectbox(
+                "Ajouter un jeu du catalogue",
+                options=available_catalog_games,
+                key="config_catalog_game_to_add",
+                placeholder="Choisir un jeu",
             )
-            first_column, second_column = st.columns(2)
-            with first_column:
-                distance = st.text_input("Distance", key=f"custom_game_distance_{index}")
-            with second_column:
-                victory_condition = st.text_input(
-                    "Condition de victoire",
-                    key=f"custom_game_victory_{index}",
+        else:
+            selected_catalog_game = None
+            st.caption("Tous les jeux du catalogue sont déjà dans la liste.")
+    with add_columns[1]:
+        if st.button(
+            "Ajouter",
+            disabled=selected_catalog_game is None,
+            use_container_width=True,
+        ):
+            ordered_games.append(_catalog_game_entry(selected_catalog_game))
+            st.session_state.config_ordered_games = ordered_games
+            st.rerun()
+
+    with st.expander("Ajouter un jeu personnalisé", expanded=False):
+        custom_name = st.text_input("Nom", key="new_custom_game_name")
+        custom_rule = st.text_area(
+            "Règle courte",
+            height=90,
+            key="new_custom_game_rule",
+        )
+        first_column, second_column = st.columns(2)
+        with first_column:
+            custom_distance = st.text_input("Distance", key="new_custom_game_distance")
+        with second_column:
+            custom_victory = st.text_input(
+                "Condition de victoire",
+                key="new_custom_game_victory",
+            )
+        if st.button(
+            "Ajouter le jeu personnalisé",
+            disabled=not custom_name.strip(),
+            use_container_width=True,
+        ):
+            ordered_games.append(
+                _custom_game_entry(
+                    custom_name,
+                    custom_rule,
+                    custom_distance,
+                    custom_victory,
                 )
-            custom_games.append(
-                {
-                    "nom": name,
-                    "regle": short_rule,
-                    "distance": distance,
-                    "condition_victoire": victory_condition,
-                }
             )
+            st.session_state.config_ordered_games = ordered_games
+            st.rerun()
 
-    return selected_games, custom_games
+    st.caption("Le premier jeu est le plus prioritaire pour les matchs supplémentaires.")
+    ordered_games = _render_sortable_games(st, ordered_games)
+    st.session_state.config_ordered_games = ordered_games
+
+    for index, game in enumerate(ordered_games):
+        with st.container(border=True):
+            columns = st.columns([4, 1, 1, 1])
+            with columns[0]:
+                if game.get("type") == "custom":
+                    game["nom"] = st.text_input(
+                        "Nom",
+                        value=game.get("nom", ""),
+                        key=f"ordered_game_name_{game['id']}",
+                    )
+                    game["regle"] = st.text_area(
+                        "Règle courte",
+                        value=game.get("regle", ""),
+                        height=80,
+                        key=f"ordered_game_rule_{game['id']}",
+                    )
+                    info_columns = st.columns(2)
+                    with info_columns[0]:
+                        game["distance"] = st.text_input(
+                            "Distance",
+                            value=game.get("distance", ""),
+                            key=f"ordered_game_distance_{game['id']}",
+                        )
+                    with info_columns[1]:
+                        game["condition_victoire"] = st.text_input(
+                            "Condition de victoire",
+                            value=game.get("condition_victoire", ""),
+                            key=f"ordered_game_victory_{game['id']}",
+                        )
+                else:
+                    st.markdown(f"**{game.get('nom', '')}**")
+                    st.caption("Jeu du catalogue")
+            with columns[1]:
+                if st.button("Monter", key=f"move_up_{game['id']}", disabled=index == 0):
+                    st.session_state.config_ordered_games = move_ordered_game(
+                        ordered_games,
+                        game["id"],
+                        -1,
+                    )
+                    st.rerun()
+            with columns[2]:
+                if st.button(
+                    "Descendre",
+                    key=f"move_down_{game['id']}",
+                    disabled=index == len(ordered_games) - 1,
+                ):
+                    st.session_state.config_ordered_games = move_ordered_game(
+                        ordered_games,
+                        game["id"],
+                        1,
+                    )
+                    st.rerun()
+            with columns[3]:
+                if st.button("Supprimer", key=f"remove_game_{game['id']}"):
+                    st.session_state.config_ordered_games = remove_ordered_game(
+                        ordered_games,
+                        game["id"],
+                    )
+                    st.rerun()
+
+    st.session_state.config_ordered_games = ordered_games
+    return ordered_games
+
+
+def _render_sortable_games(st, ordered_games: list[dict]) -> list[dict]:
+    if len(ordered_games) < 2:
+        return ordered_games
+
+    try:
+        from streamlit_sortables import sort_items
+    except ImportError:
+        st.info("Glisser-déposer indisponible : utilisez Monter / Descendre.")
+        return ordered_games
+
+    labels_by_id = {
+        game["id"]: f"{index + 1}. {game.get('nom', '')}"
+        for index, game in enumerate(ordered_games)
+    }
+    ids_by_label = {
+        label: game_id
+        for game_id, label in labels_by_id.items()
+    }
+    sorted_labels = sort_items(
+        list(labels_by_id.values()),
+        direction="vertical",
+        key="config_ordered_games_sortable",
+    )
+    return apply_ordered_game_ids(ordered_games, [ids_by_label[label] for label in sorted_labels])
+
+
+def _session_ordered_games(session_state) -> list[dict]:
+    if "config_ordered_games" not in session_state:
+        session_state["config_ordered_games"] = [
+            _catalog_game_entry(game)
+            for game in session_state.get("config_selected_games", [])
+        ]
+    return [dict(game) for game in session_state["config_ordered_games"]]
+
+
+def _catalog_game_entry(name: str) -> dict:
+    return {"id": f"catalog:{name}", "type": "catalog", "nom": name}
+
+
+def _custom_game_entry(
+    name: str,
+    rule: str = "",
+    distance: str = "",
+    victory_condition: str = "",
+) -> dict:
+    return {
+        "id": f"custom:{uuid4().hex}",
+        "type": "custom",
+        "nom": name.strip(),
+        "regle": rule.strip(),
+        "distance": distance.strip(),
+        "condition_victoire": victory_condition.strip(),
+    }
+
+
+def apply_ordered_game_ids(ordered_games: list[dict], ordered_ids: list[str]) -> list[dict]:
+    games_by_id = {
+        game["id"]: game
+        for game in ordered_games
+    }
+    reordered = [
+        games_by_id[game_id]
+        for game_id in ordered_ids
+        if game_id in games_by_id
+    ]
+    reordered.extend(
+        game
+        for game in ordered_games
+        if game["id"] not in ordered_ids
+    )
+    return reordered
+
+
+def move_ordered_game(ordered_games: list[dict], game_id: str, direction: int) -> list[dict]:
+    reordered = list(ordered_games)
+    index = next(
+        (current_index for current_index, game in enumerate(reordered) if game["id"] == game_id),
+        None,
+    )
+    if index is None:
+        return reordered
+    target_index = max(0, min(len(reordered) - 1, index + direction))
+    reordered[index], reordered[target_index] = reordered[target_index], reordered[index]
+    return reordered
+
+
+def remove_ordered_game(ordered_games: list[dict], game_id: str) -> list[dict]:
+    return [
+        game
+        for game in ordered_games
+        if game["id"] != game_id
+    ]
 
 
 def _render_absences_configuration(
@@ -644,15 +825,19 @@ def _render_badminton_plan_preview(
 
     st.caption("Prévision badminton")
     columns = st.columns(5)
-    values = [
-        ("Manches", plan.round_count),
-        ("Matchs / joueur", plan.matches_per_player),
-        ("Repos / joueur", plan.rests_per_player),
-        ("Matchs totaux", plan.total_matches),
-        ("Terrains inutilisés", plan.unused_court_slots),
-    ]
+    values = list(_badminton_plan_summary(plan).items())
     for column, (label, value) in zip(columns, values):
         column.metric(label, value)
+
+
+def _badminton_plan_summary(plan) -> dict[str, int]:
+    return {
+        "Manches": plan.round_count,
+        "Matchs / joueur": plan.matches_per_player,
+        "Repos / joueur": plan.rests_per_player,
+        "Matchs totaux": plan.total_matches,
+        "Terrains inutilisés": plan.unused_court_slots,
+    }
 
 
 def _planned_match_count(configuration, played_round_count: int) -> int | None:
@@ -793,11 +978,55 @@ def _initialize_configuration_session(session_state) -> None:
 
 def _badminton_round_strategy_label(value: str) -> str:
     labels = {
-        MINIMAL_DURATION: "Durée minimale",
-        MAXIMUM_PLAY_TIME: "Temps de jeu maximal",
+        MINIMAL_DURATION: "Format le plus court",
+        MAXIMUM_PLAY_TIME: "Utilisation maximale des terrains",
         "personnalise": "Personnalisé",
     }
     return labels[value]
+
+
+def _badminton_round_strategy_help() -> str:
+    return (
+        "Format le plus court : Cherche le plus petit nombre de manches permettant "
+        "à tous les joueurs de disputer le même nombre de matchs. Certains terrains "
+        "peuvent rester inutilisés lors de certaines manches.\n\n"
+        "Utilisation maximale des terrains : Utilise autant que possible tous les "
+        "terrains à chaque manche et équilibre les repos entre les joueurs. Ce choix "
+        "peut nécessiter davantage de manches."
+    )
+
+
+RANKING_ROW_COLORS = {
+    "gold": "background-color: #FFD966; color: #1F1F1F;",
+    "silver": "background-color: #D9E1F2; color: #1F1F1F;",
+    "bronze": "background-color: #F4B183; color: #1F1F1F;",
+    "last": "background-color: #F4CCCC; color: #1F1F1F;",
+}
+
+
+def _ranking_row_style(row, total_rows: int) -> list[str]:
+    rank = row.get("Rang")
+    style = ""
+    if rank == 1:
+        style = RANKING_ROW_COLORS["gold"]
+    elif rank == 2:
+        style = RANKING_ROW_COLORS["silver"]
+    elif rank == 3:
+        style = RANKING_ROW_COLORS["bronze"]
+    elif rank == total_rows:
+        style = RANKING_ROW_COLORS["last"]
+    return [style] * len(row)
+
+
+def _styled_ranking_dataframe(rows):
+    import pandas as pd
+
+    dataframe = pd.DataFrame(rows)
+    return dataframe.style.apply(
+        _ranking_row_style,
+        axis=1,
+        total_rows=len(dataframe),
+    )
 
 
 def _apply_global_style(st) -> None:

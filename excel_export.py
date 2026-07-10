@@ -962,6 +962,13 @@ class ExcelExporter:
         ]
         used_game_set = set(used_games)
 
+        if tournament.game_order:
+            return [
+                game
+                for game in tournament.game_order
+                if game in used_game_set
+            ]
+
         if used_game_set and used_game_set <= set(GAMES):
             return [
                 game

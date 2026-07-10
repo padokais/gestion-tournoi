@@ -7,3 +7,4 @@ rich
 pytest
 pyYAML
 streamlit
+streamlit-sortables

@@ -70,5 +70,6 @@ class Tournament:
     name: str | None = None
     date: str | None = None
     match_counts_by_round: list[int] | None = None
+    game_order: list[str] = field(default_factory=list)
     game_rules: dict[str, dict[str, str]] = field(default_factory=dict)
     absences: list[dict] = field(default_factory=list)
