@@ -1,7 +1,20 @@
-from config import GAME_MATCH_COUNTS, GAMES, PLAYERS, TOURNAMENT_DATE, TOURNAMENT_NAME, TOURNAMENT_ROUNDS
+from pathlib import Path
+
+from config import (
+    ABSENCES,
+    GAME_MATCH_COUNTS,
+    GAME_RULES,
+    GAMES,
+    PLAYERS,
+    TOURNAMENT_COURTS,
+    TOURNAMENT_DATE,
+    TOURNAMENT_MODE,
+    TOURNAMENT_NAME,
+    TOURNAMENT_ROUNDS,
+)
 from excel_export import ExcelExporter
 from models import Player
-from planning_generator import PlanningGenerator
+from strategies import get_strategy
 from validation_config import ConfigurationError, validate_configuration
 from validator import Validator
 
@@ -23,7 +36,7 @@ def print_tournament(tournament) -> None:
             print(f"  Match {index} [{match.game}] : {match}")
 
 
-def main() -> None:
+def main() -> Path | None:
     try:
         validate_configuration(
             players=PLAYERS,
@@ -31,7 +44,10 @@ def main() -> None:
             game_match_counts=GAME_MATCH_COUNTS,
             tournament_name=TOURNAMENT_NAME,
             tournament_date=TOURNAMENT_DATE,
+            tournament_mode=TOURNAMENT_MODE,
+            tournament_courts=TOURNAMENT_COURTS,
             tournament_rounds=TOURNAMENT_ROUNDS,
+            absences=ABSENCES,
         )
     except ConfigurationError as error:
         print(error)
@@ -39,19 +55,43 @@ def main() -> None:
 
     players = create_players()
 
-    tournament = PlanningGenerator(players, round_count=TOURNAMENT_ROUNDS).generate_tournament()
+    try:
+        strategy = get_strategy(TOURNAMENT_MODE)
+        tournament = strategy.generate_tournament(
+            players,
+            round_count=TOURNAMENT_ROUNDS,
+            absences=ABSENCES,
+            courts=TOURNAMENT_COURTS,
+            games=GAMES if TOURNAMENT_MODE == "jeux_insolites" else None,
+            game_match_counts=(
+                GAME_MATCH_COUNTS if TOURNAMENT_MODE == "jeux_insolites" else None
+            ),
+        )
+        tournament.name = TOURNAMENT_NAME
+        tournament.date = TOURNAMENT_DATE
+        tournament.game_rules = GAME_RULES
+        tournament.absences = ABSENCES
+    except (ValueError, NotImplementedError) as error:
+        print(f"Configuration invalide :\n- {error}")
+        return
 
-    validator = Validator()
-    valid = validator.validate_tournament(tournament)
+    valid = (
+        Validator().validate_tournament(tournament)
+        if TOURNAMENT_MODE == "jeux_insolites"
+        else True
+    )
 
     if valid:
         try:
-            ExcelExporter().export(tournament)
+            output_path = ExcelExporter().export(tournament)
         except RuntimeError as error:
             print(error)
             return
 
         print_tournament(tournament)
+        return output_path
+
+    return None
 
 
 if __name__ == "__main__":

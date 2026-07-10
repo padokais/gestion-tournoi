@@ -2,17 +2,17 @@ from pathlib import Path
 import sys
 from collections import Counter
 
+from badminton_ranking import BADMINTON_RANKING_HEADERS, badminton_ranking_rows
 from config import (
     GAMES,
     GAME_MATCH_COUNTS,
     TOURNAMENT_DATE,
     TOURNAMENT_NAME,
     TOURNAMENT_OUTPUT,
-    joueurs_actifs_par_manche,
-    joueurs_au_repos_par_manche,
-    matchs_par_manche,
 )
+from game_catalog import game_metadata_for
 from models import Tournament
+from unusual_games_ranking import UNUSUAL_GAMES_RANKING_HEADERS, unusual_games_ranking_rows
 
 
 def _load_openpyxl():
@@ -79,8 +79,9 @@ class ExcelExporter:
         bottom=Side(style="thin", color="BFBFBF"),
     )
 
-    def __init__(self, output_path: Path | None = None):
+    def __init__(self, output_path: Path | None = None, static_rankings: bool = False):
         self.output_path = output_path or TOURNAMENT_OUTPUT
+        self.static_rankings = static_rankings
 
     def export(self, tournament: Tournament) -> Path:
         workbook = Workbook()
@@ -93,7 +94,7 @@ class ExcelExporter:
         self._fill_parameters(parameters_sheet, tournament, games, game_match_counts)
 
         tournament_sheet = workbook.create_sheet("Tournoi")
-        self._fill_tournament(tournament_sheet, planning_rows)
+        self._fill_tournament(tournament_sheet, planning_rows, tournament.mode)
 
         calculations_sheet = workbook.create_sheet("Calculs")
         self._fill_calculations(calculations_sheet, tournament, len(planning_rows))
@@ -107,7 +108,7 @@ class ExcelExporter:
         statistics_sheet.sheet_state = "hidden"
 
         rules_sheet = workbook.create_sheet("Règles")
-        self._fill_rules(rules_sheet)
+        self._fill_rules(rules_sheet, tournament, games)
 
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -185,14 +186,28 @@ class ExcelExporter:
 
     def _fill_tournament_metadata(self, sheet, tournament: Tournament) -> None:
         metadata = [
-            ("Tournoi", TOURNAMENT_NAME),
-            ("Date", TOURNAMENT_DATE),
+            ("Tournoi", tournament.name or TOURNAMENT_NAME),
+            ("Date", tournament.date or TOURNAMENT_DATE),
             ("Nombre de joueurs", len(tournament.players)),
             ("Nombre de manches", len(tournament.rounds)),
-            ("Matchs par manche", matchs_par_manche(len(tournament.players))),
-            ("Joueurs actifs par manche", joueurs_actifs_par_manche(len(tournament.players))),
-            ("Joueurs au repos par manche", joueurs_au_repos_par_manche(len(tournament.players))),
+            (
+                "Matchs par manche",
+                len(tournament.rounds[0].matches) if tournament.rounds else 0,
+            ),
+            (
+                "Joueurs actifs par manche",
+                len(tournament.rounds[0].teams) * 2 if tournament.rounds else 0,
+            ),
+            (
+                "Joueurs au repos par manche",
+                len(tournament.rounds[0].resting_players) if tournament.rounds else 0,
+            ),
         ]
+        if tournament.mode == "badminton":
+            metadata.extend([
+                ("Mode", tournament.mode),
+                ("Terrains", tournament.courts),
+            ])
         start_row = max(len(tournament.players), len(self._games(tournament))) + 4
 
         for row_offset, (label, value) in enumerate(metadata):
@@ -206,24 +221,37 @@ class ExcelExporter:
         self,
         sheet,
         rows: list[list[str | int]],
+        tournament_mode: str,
     ) -> None:
         headers = [
             "Manche",
-            "Jeu",
+            "Terrain" if tournament_mode == "badminton" else "Jeu",
             "Equipe A - Joueur 1",
             "Equipe A - Joueur 2",
             "Equipe B - Joueur 1",
             "Equipe B - Joueur 2",
             "Équipe gagnante",
             "Repos",
+            "Absents",
         ]
 
         sheet.append(headers)
         self._apply_planning_header_style(sheet[1])
         sheet.freeze_panes = "A2"
 
+        content_column = 1 if tournament_mode == "badminton" else 2
         for row in rows:
-            sheet.append([row[0], row[2], row[3], row[4], row[5], row[6], "", row[7]])
+            sheet.append([
+                row[0],
+                row[content_column],
+                row[3],
+                row[4],
+                row[5],
+                row[6],
+                row[8],
+                row[7],
+                row[9],
+            ])
 
         self._apply_round_fill(sheet, winner_column=7)
         self._merge_tournament_round_cells(sheet, len(rows))
@@ -261,6 +289,13 @@ class ExcelExporter:
             start_row = end_row + 1
 
     def _fill_ranking(self, sheet, tournament: Tournament) -> None:
+        if tournament.mode == "badminton":
+            self._fill_badminton_ranking(sheet, tournament)
+            return
+        if self.static_rankings:
+            self._fill_static_unusual_games_ranking(sheet, tournament)
+            return
+
         sheet.append([
             "Rang",
             "Joueur",
@@ -291,6 +326,64 @@ class ExcelExporter:
         sheet.freeze_panes = "A2"
         self._apply_body_border(sheet)
         self._set_ranking_column_widths(sheet)
+
+    def _fill_static_unusual_games_ranking(self, sheet, tournament: Tournament) -> None:
+        sheet.append(UNUSUAL_GAMES_RANKING_HEADERS)
+
+        for row in unusual_games_ranking_rows(
+            tournament,
+            self._completed_round_count(tournament),
+        ):
+            sheet.append([
+                row["Rang"],
+                row["Joueur"],
+                row["Matchs joués"],
+                row["Victoires"],
+                row["Défaites"],
+                row["Points"],
+                row["Difficulté du parcours"],
+                row["Force des partenaires"],
+                row["Repos"],
+            ])
+
+        self._apply_title_style(sheet[1])
+        self._format_ranking_header(sheet)
+        self._apply_ranking_highlights(sheet)
+        sheet.freeze_panes = "A2"
+        self._apply_body_border(sheet)
+        self._set_static_unusual_games_ranking_column_widths(sheet)
+
+    def _completed_round_count(self, tournament: Tournament) -> int:
+        completed_round_count = 0
+        for rnd in tournament.rounds:
+            if all(match.winner in (1, 2) for match in rnd.matches):
+                completed_round_count += 1
+            else:
+                break
+        return completed_round_count
+
+    def _fill_badminton_ranking(self, sheet, tournament: Tournament) -> None:
+        sheet.append(BADMINTON_RANKING_HEADERS)
+
+        for row in badminton_ranking_rows(tournament):
+            sheet.append([
+                row["Rang"],
+                row["Joueur"],
+                row["Matchs joués"],
+                row["Victoires"],
+                row["Défaites"],
+                row["Points"],
+                row["Difficulté du parcours"],
+                row["Force des partenaires"],
+                row["Repos"],
+            ])
+
+        self._apply_title_style(sheet[1])
+        self._format_ranking_header(sheet)
+        self._apply_ranking_highlights(sheet)
+        sheet.freeze_panes = "A2"
+        self._apply_body_border(sheet)
+        self._set_badminton_ranking_column_widths(sheet)
 
     def _apply_ranking_highlights(self, sheet) -> None:
         row_fills = {
@@ -328,6 +421,38 @@ class ExcelExporter:
         for column, width in widths.items():
             sheet.column_dimensions[column].width = width
 
+    def _set_badminton_ranking_column_widths(self, sheet) -> None:
+        widths = {
+            "A": 8,
+            "B": 18,
+            "C": 12,
+            "D": 10,
+            "E": 10,
+            "F": 10,
+            "G": 16,
+            "H": 16,
+            "I": 10,
+        }
+
+        for column, width in widths.items():
+            sheet.column_dimensions[column].width = width
+
+    def _set_static_unusual_games_ranking_column_widths(self, sheet) -> None:
+        widths = {
+            "A": 8,
+            "B": 18,
+            "C": 12,
+            "D": 10,
+            "E": 10,
+            "F": 10,
+            "G": 16,
+            "H": 16,
+            "I": 10,
+        }
+
+        for column, width in widths.items():
+            sheet.column_dimensions[column].width = width
+
     def _ranking_formula(
         self,
         first_calculation_row: int,
@@ -351,6 +476,10 @@ class ExcelExporter:
         tournament: Tournament,
         planning_row_count: int,
     ) -> None:
+        if tournament.mode == "badminton":
+            self._fill_badminton_calculations(sheet, tournament)
+            return
+
         sheet.append([
             "Joueur",
             "Victoires",
@@ -386,6 +515,38 @@ class ExcelExporter:
 
         self._apply_body_border(sheet)
         self._set_calculations_column_widths(sheet)
+
+    def _fill_badminton_calculations(self, sheet, tournament: Tournament) -> None:
+        sheet.append([
+            "Joueur",
+            "Matchs joués",
+            "Victoires",
+            "Défaites",
+            "Points",
+            "Difficulté du parcours",
+            "Force des partenaires",
+            "Repos",
+        ])
+
+        rows_by_player_name = {
+            row["Joueur"]: row
+            for row in badminton_ranking_rows(tournament)
+        }
+        for player in tournament.players:
+            player_stats = rows_by_player_name[player.name]
+            sheet.append([
+                player.name,
+                player_stats["Matchs joués"],
+                player_stats["Victoires"],
+                player_stats["Défaites"],
+                player_stats["Points"],
+                player_stats["Difficulté du parcours"],
+                player_stats["Force des partenaires"],
+                player_stats["Repos"],
+            ])
+
+        self._apply_body_border(sheet)
+        self._set_badminton_calculations_column_widths(sheet)
 
     def _fill_statistics(
         self,
@@ -456,47 +617,15 @@ class ExcelExporter:
         self._apply_body_border(sheet)
         self._set_statistics_column_widths(sheet)
 
-    def _fill_rules(self, sheet) -> None:
+    def _fill_rules(self, sheet, tournament: Tournament, games: list[str]) -> None:
         sheet.title = "Règles"
         sheet.freeze_panes = "A2"
 
-        sections = [
-            (
-                "Fonctionnement général",
-                [
-                    "Le tournoi se joue en 2 contre 2. À chaque manche, le planning indique le jeu, les deux équipes et les éventuels joueurs au repos.",
-                    "Après chaque match, renseigner uniquement la colonne Équipe gagnante dans la feuille Tournoi avec Equipe A ou Equipe B.",
-                ],
-            ),
-            (
-                "Points",
-                [
-                    "Une victoire rapporte 1 point. Une défaite rapporte 0 point.",
-                    "Le classement est calculé automatiquement à partir des résultats saisis dans la feuille Tournoi.",
-                ],
-            ),
-            (
-                "Critères de départage",
-                [
-                    "1. Nombre de victoires.",
-                    "2. Difficulté du parcours : somme des points obtenus par les adversaires rencontrés.",
-                    "3. Force des partenaires : somme des points obtenus par les partenaires rencontrés. En cas d'égalité, une valeur plus basse est meilleure.",
-                    "4. Tirage au sort.",
-                ],
-            ),
-            (
-                "Règles des jeux",
-                [
-                    "Fléchettes danoises : 10 volées de 3 fléchettes par joueur. Une fléchette compte seulement si elle est plantée. Losange 5 pts, triangles 3 pts, bonus si 3 fléchettes dans la même zone. Distance environ 15 m.",
-                    "Cornhole : première équipe à 21 pts. Trou 3 pts, planche 1 pt, sol 0 pt. Comptage par différence. Cerceau à 8 m.",
-                    "Mölkky : atteindre exactement 50 pts. Dépassement = retour à 25. Les quilles sont relevées à l'endroit où leur base s'arrête. Distance 4 m.",
-                    "Kubb : lancer par-dessous. Détruire les kubbs adverses puis le Roi. Un kubb de terrain détruit est retiré définitivement. Terrain 5 x 8 m.",
-                    "Grenouille : 5 séries de 10 palets par joueur. Utiliser le barème de la table. Distance 2,5 m.",
-                    "Bibock : 2 manches gagnantes de 16 pts. Distance 3,5 m.",
-                    "Palet breton : 2 manches gagnantes de 13 pts. Distance 5 m.",
-                ],
-            ),
-        ]
+        sections = (
+            self._badminton_rules_sections()
+            if tournament.mode == "badminton"
+            else self._unusual_games_rules_sections(tournament, games)
+        )
 
         sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=5)
         title_cell = sheet.cell(row=1, column=1, value="Règles du tournoi")
@@ -529,6 +658,85 @@ class ExcelExporter:
 
         self._apply_body_border(sheet)
 
+    def _unusual_games_rules_sections(self, tournament: Tournament, games: list[str]):
+        return [
+            (
+                "Fonctionnement général",
+                [
+                    "Le tournoi se joue en 2 contre 2. À chaque manche, le planning indique le jeu, les deux équipes et les éventuels joueurs au repos.",
+                    "Après chaque match, renseigner uniquement la colonne Équipe gagnante dans la feuille Tournoi avec Equipe A ou Equipe B.",
+                ],
+            ),
+            (
+                "Points",
+                [
+                    "Une victoire rapporte 1 point. Une défaite rapporte 0 point.",
+                    "Le classement est calculé automatiquement à partir des résultats saisis dans la feuille Tournoi.",
+                ],
+            ),
+            (
+                "Critères de départage",
+                [
+                    "1. Nombre de victoires.",
+                    "2. Difficulté du parcours : somme des points obtenus par les adversaires rencontrés.",
+                    "3. Force des partenaires : somme des points obtenus par les partenaires rencontrés. En cas d'égalité, une valeur plus basse est meilleure.",
+                    "4. Tirage au sort.",
+                ],
+            ),
+            (
+                "Règles des jeux",
+                self._selected_game_rule_paragraphs(tournament, games),
+            ),
+        ]
+
+    def _selected_game_rule_paragraphs(
+        self,
+        tournament: Tournament,
+        games: list[str],
+    ) -> list[str]:
+        paragraphs = []
+        for game in games:
+            metadata = (tournament.game_rules or {}).get(game) or game_metadata_for(game)
+            rule = metadata.get("short_rule") or "Règle à compléter."
+            distance = metadata.get("distance") or "Distance à préciser."
+            victory_condition = metadata.get("victory_condition") or "Condition de victoire à préciser."
+            paragraphs.append(
+                f"{game} : {rule} Distance : {distance}. Victoire : {victory_condition}"
+            )
+
+        return paragraphs or ["Aucun jeu sélectionné."]
+
+    def _badminton_rules_sections(self):
+        return [
+            (
+                "Fonctionnement général",
+                [
+                    "Le tournoi se joue en double, avec des équipes de deux joueurs.",
+                    "Une manche contient plusieurs terrains. Sur chaque terrain, un match oppose Équipe A et Équipe B.",
+                    "Le gagnant est saisi dans l’application Streamlit ou dans la colonne Équipe gagnante du fichier Excel.",
+                ],
+            ),
+            (
+                "Points et classement",
+                [
+                    "Une victoire rapporte 1 point. Une défaite rapporte 0 point.",
+                    "Les critères de départage ci-dessous ne sont utilisés qu’en cas d’égalité.",
+                    "1. Nombre de victoires.",
+                    "2. Difficulté du parcours : somme des points des adversaires rencontrés. Une valeur élevée signifie que le joueur a affronté des adversaires performants.",
+                    "3. Force des partenaires : somme des points des partenaires rencontrés. À résultats égaux, une valeur plus faible signifie que la performance a été obtenue avec des partenaires globalement moins bien classés.",
+                    "4. Défaites.",
+                    "5. Ordre alphabétique.",
+                ],
+            ),
+            (
+                "Repos et manches suivantes",
+                [
+                    "Selon le nombre de joueurs et de terrains, certains joueurs peuvent être au repos pendant une manche.",
+                    "Les manches suivantes peuvent être générées dynamiquement selon les résultats, les repos et les rencontres précédentes.",
+                ],
+            ),
+        ]
+
     def _rules_row_height(self, text: str) -> int:
         if len(text) > 180:
             return 62
@@ -549,6 +757,21 @@ class ExcelExporter:
         for column, width in widths.items():
             sheet.column_dimensions[column].width = width
 
+    def _set_badminton_calculations_column_widths(self, sheet) -> None:
+        widths = {
+            "A": 18,
+            "B": 12,
+            "C": 10,
+            "D": 10,
+            "E": 10,
+            "F": 16,
+            "G": 16,
+            "H": 10,
+        }
+
+        for column, width in widths.items():
+            sheet.column_dimensions[column].width = width
+
     def _set_statistics_column_widths(self, sheet) -> None:
         widths = {
             "A": 18,
@@ -561,6 +784,34 @@ class ExcelExporter:
 
         for column, width in widths.items():
             sheet.column_dimensions[column].width = width
+
+    def _badminton_player_stats(self, tournament: Tournament) -> dict[int, dict[str, int]]:
+        stats = {
+            player.id: {
+                "victories": 0,
+                "defeats": 0,
+                "points": 0,
+                "rests": 0,
+            }
+            for player in tournament.players
+        }
+
+        for rnd in tournament.rounds:
+            for player in rnd.resting_players:
+                stats[player.id]["rests"] += 1
+
+            for match in rnd.matches:
+                if match.winner not in (1, 2):
+                    continue
+                winning_team = match.team1 if match.winner == 1 else match.team2
+                losing_team = match.team2 if match.winner == 1 else match.team1
+                for player in winning_team.players():
+                    stats[player.id]["victories"] += 1
+                    stats[player.id]["points"] += 1
+                for player in losing_team.players():
+                    stats[player.id]["defeats"] += 1
+
+        return stats
 
     def _player_match_count_formula(
         self,
@@ -675,17 +926,28 @@ class ExcelExporter:
 
         for rnd in tournament.rounds:
             resting_players = ", ".join(player.name for player in rnd.resting_players)
+            absent_players = ", ".join(player.name for player in rnd.absent_players)
             for match_index, match in enumerate(rnd.matches, start=1):
+                game_value = (
+                    self._game_formula(game_rows[match.game])
+                    if match.game in game_rows
+                    else match.game or ""
+                )
                 rows.append(
                     [
                         rnd.number,
-                        f"Terrain {match_index}",
-                        self._game_formula(game_rows[match.game]),
+                        f"Terrain {match.court or match_index}",
+                        game_value,
                         self._player_formula(player_rows[match.team1.player1.id]),
                         self._player_formula(player_rows[match.team1.player2.id]),
                         self._player_formula(player_rows[match.team2.player1.id]),
                         self._player_formula(player_rows[match.team2.player2.id]),
                         resting_players,
+                        {
+                            1: "Equipe A",
+                            2: "Equipe B",
+                        }.get(match.winner, ""),
+                        absent_players,
                     ]
                 )
 

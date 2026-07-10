@@ -238,11 +238,20 @@ class GameAllocator:
         }
 
         if sum(target_counts.values()) != total_matches:
-            raise ValueError(
-                "La somme des quotas de jeux doit correspondre au nombre total de matchs."
-            )
+            return self._balanced_target_counts(total_matches)
 
         return target_counts
+
+    def _balanced_target_counts(self, total_matches: int) -> dict[str, int]:
+        if not self.games:
+            return {}
+
+        base_count = total_matches // len(self.games)
+        extra_matches = total_matches % len(self.games)
+        return {
+            game: base_count + (1 if index < extra_matches else 0)
+            for index, game in enumerate(self.games)
+        }
 
     def _can_use_games(
         self,

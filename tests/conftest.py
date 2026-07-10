@@ -6,7 +6,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 import pytest
 
-from config import PLAYERS, TOURNAMENT_ROUNDS
+from config import DEFAULT_GAMES, DEFAULT_PLAYERS, game_match_counts_for
+from game_allocator import GameAllocator
 from models import Player
 from planning_generator import PlanningGenerator
 
@@ -15,6 +16,13 @@ from planning_generator import PlanningGenerator
 def tournament():
     players = [
         Player(id=i, name=name.strip())
-        for i, name in enumerate(PLAYERS)
+        for i, name in enumerate(DEFAULT_PLAYERS)
     ]
-    return PlanningGenerator(players, round_count=TOURNAMENT_ROUNDS).generate_tournament()
+    game_match_counts = game_match_counts_for(
+        len(players),
+        DEFAULT_GAMES,
+    )
+    return PlanningGenerator(
+        players,
+        game_allocator=GameAllocator(DEFAULT_GAMES, game_match_counts),
+    ).generate_tournament()

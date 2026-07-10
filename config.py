@@ -4,6 +4,8 @@ import unicodedata
 
 import yaml
 
+from game_catalog import game_metadata_for
+
 # ----------------------------
 # Répertoires
 # ----------------------------
@@ -22,6 +24,7 @@ TEAM_SIZE = 2
 PLAYERS_PER_MATCH = 4
 MIN_PLAYERS = 8
 MAX_PLAYERS = 28
+MAX_BADMINTON_PLAYERS = 60
 
 
 def matchs_par_manche(nb_joueurs: int) -> int:
@@ -63,6 +66,9 @@ DEFAULT_PLAYERS = [
 DEFAULT_TOURNAMENT_NAME = "Tournoi jeux insolites"
 DEFAULT_TOURNAMENT_DATE = "2026-07-04"
 DEFAULT_TOURNAMENT_ROUNDS = None
+DEFAULT_TOURNAMENT_MODE = "jeux_insolites"
+DEFAULT_TOURNAMENT_COURTS = None
+DEFAULT_ABSENCES = []
 
 DEFAULT_GAMES = [
     "Cornhole",
@@ -89,12 +95,14 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
         data = yaml.safe_load(file) or {}
 
     tournament = data.get("tournoi") or {}
+    constraints = data.get("contraintes") or {}
     players = data.get("joueurs") or []
     games = data.get("jeux") or []
 
     parsed_games = _parse_games(games)
     parsed_players = [_as_string(player) for player in players]
     parsed_game_names = [_as_string(game.get("nom", "")) for game in parsed_games]
+    parsed_game_rules = _game_rules_from_parsed_games(parsed_games)
     explicit_game_match_counts = {
         _as_string(game.get("nom", "")): game.get("matchs")
         for game in parsed_games
@@ -102,11 +110,17 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
     }
 
     return {
+        "tournament_mode": _as_string(
+            tournament.get("mode", DEFAULT_TOURNAMENT_MODE)
+        ).strip(),
+        "tournament_courts": tournament.get("terrains"),
         "tournament_name": _as_string(tournament.get("nom", "")),
         "tournament_date": _as_string(tournament.get("date", "")),
         "tournament_rounds": _parse_tournament_rounds(tournament.get("manches", "auto")),
+        "absences": _parse_absences(constraints.get("absences") or []),
         "players": parsed_players,
         "games": parsed_game_names,
+        "game_rules": parsed_game_rules,
         "game_match_counts": game_match_counts_for(
             len(parsed_players),
             parsed_game_names,
@@ -118,11 +132,19 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
 
 def _default_config() -> dict:
     return {
+        "tournament_mode": DEFAULT_TOURNAMENT_MODE,
+        "tournament_courts": DEFAULT_TOURNAMENT_COURTS,
         "tournament_name": DEFAULT_TOURNAMENT_NAME,
         "tournament_date": DEFAULT_TOURNAMENT_DATE,
         "tournament_rounds": DEFAULT_TOURNAMENT_ROUNDS,
+        "absences": DEFAULT_ABSENCES,
         "players": DEFAULT_PLAYERS,
         "games": DEFAULT_GAMES,
+        "game_rules": {
+            game: game_metadata_for(game)
+            for game in DEFAULT_GAMES
+            if game_metadata_for(game)
+        },
         "game_match_counts": game_match_counts_for(
             len(DEFAULT_PLAYERS),
             DEFAULT_GAMES,
@@ -141,6 +163,53 @@ def _parse_games(games: list) -> list[dict]:
             parsed_games.append({"nom": game})
 
     return parsed_games
+
+
+def _parse_absences(absences: list) -> list[dict]:
+    parsed_absences = []
+
+    for absence in absences:
+        if not isinstance(absence, dict):
+            parsed_absences.append({"joueur": "", "manches": []})
+            continue
+
+        parsed_absences.append(
+            {
+                "joueur": _as_string(absence.get("joueur", "")),
+                "manches": absence.get("manches") or [],
+            }
+        )
+
+    return parsed_absences
+
+
+def _game_rules_from_parsed_games(games: list[dict]) -> dict[str, dict[str, str]]:
+    rules = {}
+
+    for game in games:
+        name = _as_string(game.get("nom", "")).strip()
+        if not name:
+            continue
+
+        metadata = game_metadata_for(name).copy()
+        short_rule = game.get("regle", game.get("règle", game.get("short_rule", "")))
+        distance = game.get("distance", "")
+        victory_condition = game.get(
+            "condition_victoire",
+            game.get("victoire", game.get("victory_condition", "")),
+        )
+        if short_rule:
+            metadata["short_rule"] = _as_string(short_rule).strip()
+        if distance:
+            metadata["distance"] = _as_string(distance).strip()
+        if victory_condition:
+            metadata["victory_condition"] = _as_string(victory_condition).strip()
+
+        if metadata:
+            metadata.setdefault("name", name)
+            rules[name] = metadata
+
+    return rules
 
 
 def game_match_counts_for(
@@ -200,10 +269,14 @@ def _as_string(value) -> str:
 _TOURNAMENT_CONFIG = load_tournament_config()
 
 PLAYERS = _TOURNAMENT_CONFIG["players"]
+TOURNAMENT_MODE = _TOURNAMENT_CONFIG["tournament_mode"]
+TOURNAMENT_COURTS = _TOURNAMENT_CONFIG["tournament_courts"]
 TOURNAMENT_NAME = _TOURNAMENT_CONFIG["tournament_name"]
 TOURNAMENT_DATE = _TOURNAMENT_CONFIG["tournament_date"]
 TOURNAMENT_ROUNDS = _TOURNAMENT_CONFIG["tournament_rounds"]
+ABSENCES = _TOURNAMENT_CONFIG["absences"]
 GAMES = _TOURNAMENT_CONFIG["games"]
+GAME_RULES = _TOURNAMENT_CONFIG["game_rules"]
 GAME_MATCH_COUNTS = _TOURNAMENT_CONFIG["game_match_counts"]
 
 NB_PLAYERS = len(PLAYERS)
