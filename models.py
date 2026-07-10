@@ -58,6 +58,7 @@ class Round:
     teams: list[Team] = field(default_factory=list)
     matches: list[Match] = field(default_factory=list)
     resting_players: list[Player] = field(default_factory=list)
+    absent_players: list[Player] = field(default_factory=list)
 
 
 @dataclass
@@ -70,3 +71,4 @@ class Tournament:
     date: str | None = None
     match_counts_by_round: list[int] | None = None
     game_rules: dict[str, dict[str, str]] = field(default_factory=dict)
+    absences: list[dict] = field(default_factory=list)

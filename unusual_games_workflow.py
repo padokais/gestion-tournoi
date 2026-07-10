@@ -55,6 +55,7 @@ def played_tournament(
         date=tournament.date,
         match_counts_by_round=tournament.match_counts_by_round,
         game_rules=tournament.game_rules,
+        absences=tournament.absences,
     )
 
 

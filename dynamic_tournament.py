@@ -20,6 +20,7 @@ class TournamentState:
     partner_counts: Counter[PairKey] = field(default_factory=Counter)
     opponent_counts: Counter[PairKey] = field(default_factory=Counter)
     rest_counts: Counter[int] = field(default_factory=Counter)
+    absence_counts: Counter[int] = field(default_factory=Counter)
     player_game_counts: dict[int, Counter[str]] = field(default_factory=dict)
 
     @classmethod
@@ -40,6 +41,7 @@ def state_from_tournament(tournament: Tournament) -> TournamentState:
         partner_counts=count_partners(tournament),
         opponent_counts=count_adversaries(tournament),
         rest_counts=count_rests(tournament),
+        absence_counts=count_absences(tournament),
         player_game_counts=count_games(tournament),
     )
 
@@ -130,6 +132,14 @@ def count_rests(tournament: Tournament) -> Counter[int]:
     return counts
 
 
+def count_absences(tournament: Tournament) -> Counter[int]:
+    counts: Counter[int] = Counter()
+    for rnd in tournament.rounds:
+        for player in rnd.absent_players:
+            counts[player.id] += 1
+    return counts
+
+
 def count_games(tournament: Tournament) -> dict[int, Counter[str]]:
     counts: dict[int, Counter[str]] = {
         player.id: Counter() for player in tournament.players
@@ -205,6 +215,11 @@ def _generate_round_shells_with_absences(
         absent_ids = absent_ids_by_round.get(round_number, set())
         absent_players = [player for player in players if player.id in absent_ids]
         available_players = [player for player in players if player.id not in absent_ids]
+        if len(available_players) < 4:
+            raise ValueError(
+                f"La manche {round_number} ne peut pas être organisée : "
+                f"seulement {len(available_players)} joueurs sont disponibles."
+            )
         active_count = (len(available_players) // 4) * 4
         additional_rest_count = len(available_players) - active_count
         additional_resting_players = sorted(
@@ -214,17 +229,15 @@ def _generate_round_shells_with_absences(
                 player.id,
             ),
         )[:additional_rest_count]
-        resting_ids = absent_ids | {player.id for player in additional_resting_players}
+        resting_ids = {player.id for player in additional_resting_players}
         active_players = [player for player in players if player.id not in resting_ids]
+        active_players = [player for player in active_players if player.id not in absent_ids]
         teams = _build_balanced_teams(
             active_players,
             state.partner_counts,
             future_partner_counts,
         )
-        resting_players = sorted(
-            absent_players + additional_resting_players,
-            key=lambda player: player.id,
-        )
+        resting_players = sorted(additional_resting_players, key=lambda player: player.id)
 
         for player in resting_players:
             future_rest_counts[player.id] += 1
@@ -236,6 +249,7 @@ def _generate_round_shells_with_absences(
                 number=round_number,
                 teams=teams,
                 resting_players=resting_players,
+                absent_players=sorted(absent_players, key=lambda player: player.id),
             )
         )
 
@@ -291,6 +305,7 @@ def _copy_round_shell(rnd: Round) -> Round:
         number=rnd.number,
         teams=list(rnd.teams),
         resting_players=list(rnd.resting_players),
+        absent_players=list(rnd.absent_players),
     )
 
 

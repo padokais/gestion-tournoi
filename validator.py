@@ -56,10 +56,12 @@ class Validator:
     def _validate_players_once_per_round(self, tournament: Tournament) -> bool:
         ok = True
         expected_players = {p.id for p in tournament.players}
-        expected_active_count = joueurs_actifs_par_manche(len(tournament.players))
-        expected_resting_count = joueurs_au_repos_par_manche(len(tournament.players))
 
         for rnd in tournament.rounds:
+            absent_ids = {player.id for player in rnd.absent_players}
+            available_ids = expected_players - absent_ids
+            expected_active_count = (len(available_ids) // 4) * 4
+            expected_resting_count = len(available_ids) - expected_active_count
             seen = []
 
             for team in rnd.teams:
@@ -67,7 +69,7 @@ class Validator:
 
             counter = Counter(seen)
             resting_ids = [player.id for player in rnd.resting_players]
-            all_round_ids = set(seen) | set(resting_ids)
+            all_round_ids = set(seen) | set(resting_ids) | absent_ids
 
             if len(seen) != expected_active_count or any(v != 1 for v in counter.values()):
                 print(f"❌ Manche {rnd.number} : joueur actif absent ou en double")
@@ -79,10 +81,16 @@ class Validator:
                 print(resting_ids)
                 ok = False
 
-            if all_round_ids != expected_players or set(seen) & set(resting_ids):
+            if (
+                all_round_ids != expected_players
+                or set(seen) & set(resting_ids)
+                or set(seen) & absent_ids
+                or set(resting_ids) & absent_ids
+            ):
                 print(f"❌ Manche {rnd.number} : répartition actifs/repos invalide")
                 print(f"Actifs : {seen}")
                 print(f"Repos : {resting_ids}")
+                print(f"Absents : {sorted(absent_ids)}")
                 ok = False
 
         if ok:
@@ -113,9 +121,10 @@ class Validator:
 
     def _validate_matches_per_round(self, tournament: Tournament) -> bool:
         ok = True
-        expected = matchs_par_manche(len(tournament.players))
 
         for rnd in tournament.rounds:
+            available_count = len(tournament.players) - len(rnd.absent_players)
+            expected = available_count // 4
             if len(rnd.matches) != expected:
                 print(
                     f"❌ Manche {rnd.number} : "

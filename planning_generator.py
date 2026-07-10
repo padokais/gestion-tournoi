@@ -27,6 +27,9 @@ class PlanningGenerator:
         self.absent_player_ids_by_round = self._absent_player_ids_by_round(absences or [])
 
     def generate_rounds(self) -> Tournament:
+        if self.absent_player_ids_by_round:
+            return self._generate_rounds_with_dynamic_absences()
+
         players = self.players[:]
         nb_players = len(self.players)
         round_count = self.round_count or manches_par_tournoi(nb_players)
@@ -97,6 +100,73 @@ class PlanningGenerator:
             )
 
         return Tournament(players=self.players, rounds=rounds)
+
+    def _generate_rounds_with_dynamic_absences(self) -> Tournament:
+        round_count = self.round_count or manches_par_tournoi(len(self.players))
+        rest_counts = Counter({player.id: 0 for player in self.players})
+        partner_counts = Counter()
+        rounds = []
+
+        for round_number in range(1, round_count + 1):
+            absent_ids = self.absent_player_ids_by_round.get(round_number, set())
+            absent_players = [
+                player for player in self.players if player.id in absent_ids
+            ]
+            available_players = [
+                player for player in self.players if player.id not in absent_ids
+            ]
+            if len(available_players) < 4:
+                raise ValueError(
+                    f"La manche {round_number} ne peut pas être organisée : "
+                    f"seulement {len(available_players)} joueurs sont disponibles."
+                )
+
+            possible_match_count = len(available_players) // 4
+            active_player_count = possible_match_count * 4
+            planned_rest_count = len(available_players) - active_player_count
+            resting_players = sorted(
+                available_players,
+                key=lambda player: (rest_counts[player.id], player.id),
+            )[:planned_rest_count]
+            resting_ids = {player.id for player in resting_players}
+            active_players = [
+                player for player in available_players if player.id not in resting_ids
+            ]
+            teams = self._build_balanced_teams(active_players, partner_counts)
+
+            for player in resting_players:
+                rest_counts[player.id] += 1
+            for team in teams:
+                partner_counts[team.ids()] += 1
+
+            rounds.append(
+                Round(
+                    number=round_number,
+                    teams=teams,
+                    resting_players=sorted(resting_players, key=lambda player: player.id),
+                    absent_players=sorted(absent_players, key=lambda player: player.id),
+                )
+            )
+
+        return Tournament(players=self.players, rounds=rounds)
+
+    def _build_balanced_teams(self, players: list[Player], partner_counts: Counter) -> list[Team]:
+        remaining_players = sorted(players, key=lambda player: player.id)
+        teams = []
+
+        while remaining_players:
+            player = remaining_players.pop(0)
+            partner = min(
+                remaining_players,
+                key=lambda candidate: (
+                    partner_counts[tuple(sorted((player.id, candidate.id)))],
+                    candidate.id,
+                ),
+            )
+            remaining_players.remove(partner)
+            teams.append(Team(player, partner))
+
+        return teams
 
     def _rotation_players(self, players: list[Player]) -> list[Player | None]:
         if len(players) % 2:

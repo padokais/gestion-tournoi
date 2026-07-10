@@ -43,7 +43,7 @@ def _tournament_from_excel(path: str | Path, played_rounds_only: bool) -> Tourna
         mode=mode,
     )
 
-    return Tournament(
+    tournament = Tournament(
         players=players,
         rounds=rounds,
         mode=mode,
@@ -51,6 +51,8 @@ def _tournament_from_excel(path: str | Path, played_rounds_only: bool) -> Tourna
         name=metadata.get("Tournoi"),
         date=metadata.get("Date"),
     )
+    tournament.absences = _absences_from_rounds(rounds)
+    return tournament
 
 
 def total_round_count_from_excel(path: str | Path) -> int:
@@ -162,6 +164,7 @@ def _read_rounds(
                 teams=teams,
                 matches=matches,
                 resting_players=_resting_players_from_rows(workbook, rows, player_by_name),
+                absent_players=_absent_players_from_rows(workbook, rows, player_by_name),
             )
         )
 
@@ -172,6 +175,18 @@ def _court_from_cell(workbook, cell) -> int | None:
     value = _value_from_cell(workbook, cell)
     match = COURT_RE.match(str(value))
     return int(match.group(1)) if match else None
+
+
+def _absences_from_rounds(rounds: list[Round]) -> list[dict]:
+    rounds_by_player: dict[str, list[int]] = {}
+    for rnd in rounds:
+        for player in rnd.absent_players:
+            rounds_by_player.setdefault(player.name, []).append(rnd.number)
+
+    return [
+        {"joueur": player_name, "manches": round_numbers}
+        for player_name, round_numbers in sorted(rounds_by_player.items())
+    ]
 
 
 def _rows_by_round(sheet) -> dict[int, list[tuple]]:
@@ -188,7 +203,7 @@ def _rows_by_round(sheet) -> dict[int, list[tuple]]:
         if current_round is None:
             continue
 
-        rows_by_round.setdefault(current_round, []).append(row[:8])
+        rows_by_round.setdefault(current_round, []).append(row[:9])
 
     return rows_by_round
 
@@ -230,6 +245,35 @@ def _resting_players_from_rows(
             raise ValueError(f'Joueur inconnu dans la colonne Repos : "{name}".') from exc
 
     return resting_players
+
+
+def _absent_players_from_rows(
+    workbook,
+    rows: list[tuple],
+    player_by_name: dict[str, Player],
+) -> list[Player]:
+    if not rows or len(rows[0]) < 9:
+        return []
+
+    absent_names = []
+    for row in rows:
+        value = _value_from_cell(workbook, row[8])
+        if not value:
+            continue
+
+        for name in str(value).split(","):
+            stripped_name = name.strip()
+            if stripped_name and stripped_name not in absent_names:
+                absent_names.append(stripped_name)
+
+    absent_players = []
+    for name in absent_names:
+        try:
+            absent_players.append(player_by_name[name])
+        except KeyError as exc:
+            raise ValueError(f'Joueur inconnu dans la colonne Absents : "{name}".') from exc
+
+    return absent_players
 
 
 def _value_from_cell(workbook, cell):

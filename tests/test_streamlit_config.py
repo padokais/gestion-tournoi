@@ -205,9 +205,13 @@ def test_generates_tournament_with_streamlit_absence():
     tournament = generate_from_streamlit_config(configuration)
 
     assert configuration.absences == [{"joueur": "Joueur 1", "manches": [1]}]
-    assert "Joueur 1" in [
+    assert "Joueur 1" not in [
         player.name
         for player in tournament.rounds[0].resting_players
+    ]
+    assert "Joueur 1" in [
+        player.name
+        for player in tournament.rounds[0].absent_players
     ]
 
 
@@ -265,7 +269,7 @@ def test_exports_unusual_games_configuration_with_rules_and_absences_as_yaml():
                 "condition_victoire": "Première équipe à 21 points.",
             }
         ],
-        absences=[{"joueur": "Joueur 2", "manches": [1, 2]}],
+        absences=[{"joueur": "Joueur 2", "manches": [1]}],
     )
 
     yaml_content = configuration_to_yaml(configuration)
