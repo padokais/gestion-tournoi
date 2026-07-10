@@ -26,9 +26,17 @@ class BadmintonStrategy(TournamentStrategy):
             for absence in (absences or [])
             if 1 in (absence.get("manches") or [])
         }
+        absent_players = [
+            player for player in players if player.name in absent_names
+        ]
         available_players = [
             player for player in players if player.name not in absent_names
         ]
+        if len(available_players) < 4:
+            raise ValueError(
+                "La manche 1 ne peut pas être organisée : "
+                f"seulement {len(available_players)} joueurs sont disponibles."
+            )
         selected_match_count = self._selected_match_count(
             courts,
             len(available_players),
@@ -38,7 +46,7 @@ class BadmintonStrategy(TournamentStrategy):
         active_players = available_players[:active_player_count]
         active_player_ids = {player.id for player in active_players}
         resting_players = [
-            player for player in players if player.id not in active_player_ids
+            player for player in available_players if player.id not in active_player_ids
         ]
 
         teams = [
@@ -59,6 +67,7 @@ class BadmintonStrategy(TournamentStrategy):
             teams=teams,
             matches=matches,
             resting_players=resting_players,
+            absent_players=absent_players,
         )
 
         return Tournament(
@@ -66,6 +75,7 @@ class BadmintonStrategy(TournamentStrategy):
             rounds=[first_round],
             mode="badminton",
             courts=courts,
+            absences=absences or [],
         )
 
     def generate_next_round(
@@ -82,20 +92,38 @@ class BadmintonStrategy(TournamentStrategy):
                 "Le nombre de terrains doit être un entier strictement positif."
             )
 
+        round_number = len(state.played_rounds) + 1
+        absent_names = self._absent_names_for_round(tournament.absences, round_number)
+        available_players = [
+            player for player in tournament.players if player.name not in absent_names
+        ]
+        absent_players = [
+            player for player in tournament.players if player.name in absent_names
+        ]
+        if len(available_players) < 4:
+            raise ValueError(
+                f"La manche {round_number} ne peut pas être organisée : "
+                f"seulement {len(available_players)} joueurs sont disponibles."
+            )
         selected_match_count = self._selected_match_count(
             selected_courts,
-            len(tournament.players),
+            len(available_players),
             match_count,
         )
         active_player_count = selected_match_count * 4
+        played_counts = self._player_match_counts(state.played_rounds)
         ordered_players = sorted(
-            tournament.players,
-            key=lambda player: (-state.rest_counts[player.id], player.id),
+            available_players,
+            key=lambda player: (
+                played_counts[player.id],
+                -state.rest_counts[player.id],
+                player.id,
+            ),
         )
         active_players = ordered_players[:active_player_count]
         active_ids = {player.id for player in active_players}
         resting_players = [
-            player for player in tournament.players if player.id not in active_ids
+            player for player in available_players if player.id not in active_ids
         ]
         levels = self._player_levels(state.played_rounds)
         previous_outcomes = self._previous_round_outcomes(
@@ -118,10 +146,11 @@ class BadmintonStrategy(TournamentStrategy):
             match.court = court
 
         return Round(
-            number=len(state.played_rounds) + 1,
+            number=round_number,
             teams=teams,
             matches=matches,
             resting_players=resting_players,
+            absent_players=absent_players,
         )
 
     def _player_levels(self, rounds: list[Round]) -> Counter[int]:
@@ -263,3 +292,20 @@ class BadmintonStrategy(TournamentStrategy):
                 f"{maximum_match_count} possible(s)."
             )
         return match_count
+
+    @staticmethod
+    def _absent_names_for_round(absences: list[dict], round_number: int) -> set[str]:
+        return {
+            str(absence.get("joueur", "")).strip()
+            for absence in absences or []
+            if round_number in (absence.get("manches") or [])
+        }
+
+    @staticmethod
+    def _player_match_counts(rounds: list[Round]) -> Counter[int]:
+        counts: Counter[int] = Counter()
+        for rnd in rounds:
+            for match in rnd.matches:
+                for player in match.team1.players() + match.team2.players():
+                    counts[player.id] += 1
+        return counts

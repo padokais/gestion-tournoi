@@ -28,7 +28,10 @@ class JeuxInsolitesStrategy(TournamentStrategy):
         if game_allocator is not None:
             generator_arguments["game_allocator"] = game_allocator
 
-        return PlanningGenerator(
+        tournament = PlanningGenerator(
             players,
             **generator_arguments,
         ).generate_tournament()
+        if hasattr(tournament, "absences"):
+            tournament.absences = absences or []
+        return tournament

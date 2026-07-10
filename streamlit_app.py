@@ -437,6 +437,7 @@ def _render_unusual_games_navigation(st, tournament, current_round_index: int) -
 
 def _render_locked_unusual_round(st, rnd) -> None:
     st.subheader(f"Manche {rnd.number} validée")
+    _render_round_availability(st, rnd, None)
     for match in rnd.matches:
         winner = "Équipe A" if match.winner == 1 else "Équipe B"
         with st.container(border=True):
@@ -444,12 +445,12 @@ def _render_locked_unusual_round(st, rnd) -> None:
             st.write(f"Équipe A : {match.team1}")
             st.write(f"Équipe B : {match.team2}")
             st.success(f"{winner} gagne")
-    if rnd.resting_players:
-        st.caption("Au repos : " + ", ".join(player.name for player in rnd.resting_players))
+    _render_round_inactive_players(st, rnd)
 
 
 def _render_unusual_current_round(st, current_round, played_round_count: int) -> None:
     st.subheader(f"Manche {current_round.number}")
+    _render_round_availability(st, current_round, None)
     winners = []
 
     for match_index, match in enumerate(current_round.matches, start=1):
@@ -469,11 +470,7 @@ def _render_unusual_current_round(st, current_round, played_round_count: int) ->
             )
             winners.append(winner)
 
-    if current_round.resting_players:
-        st.caption(
-            "Au repos : "
-            + ", ".join(player.name for player in current_round.resting_players)
-        )
+    _render_round_inactive_players(st, current_round)
 
     if st.button("Valider la manche", type="primary", use_container_width=True):
         if any(winner is None for winner in winners):
@@ -681,6 +678,11 @@ def _render_badminton_tiebreakers(st) -> None:
 
 def _render_current_round(st, current_round, played_round_count: int) -> None:
     st.subheader(f"Manche {current_round.number}")
+    _render_round_availability(
+        st,
+        current_round,
+        st.session_state.tournament.courts,
+    )
     winners = []
 
     for match_index, match in enumerate(current_round.matches, start=1):
@@ -700,11 +702,7 @@ def _render_current_round(st, current_round, played_round_count: int) -> None:
             )
             winners.append(winner)
 
-    if current_round.resting_players:
-        st.caption(
-            "Au repos : "
-            + ", ".join(player.name for player in current_round.resting_players)
-        )
+    _render_round_inactive_players(st, current_round)
 
     if st.button(
         "Valider la manche",
@@ -731,6 +729,20 @@ def _render_current_round(st, current_round, played_round_count: int) -> None:
             st.rerun()
         except Exception as error:
             st.error(str(error))
+
+
+def _render_round_availability(st, rnd, available_courts: int | None) -> None:
+    if available_courts is None:
+        st.caption(f"Terrains utilisés : {len(rnd.matches)}")
+    else:
+        st.caption(f"Terrains utilisés : {len(rnd.matches)} / {available_courts}")
+
+
+def _render_round_inactive_players(st, rnd) -> None:
+    if rnd.absent_players:
+        st.caption("Absents imposés : " + ", ".join(player.name for player in rnd.absent_players))
+    if rnd.resting_players:
+        st.caption("Joueurs au repos : " + ", ".join(player.name for player in rnd.resting_players))
 
 
 def _initialize_badminton_session(session_state) -> None:

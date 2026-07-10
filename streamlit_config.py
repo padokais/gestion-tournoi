@@ -126,6 +126,7 @@ def generate_from_streamlit_config(
     tournament.date = configuration.date
     tournament.match_counts_by_round = configuration.badminton_matches_by_round
     tournament.game_rules = configuration.game_rules
+    tournament.absences = configuration.absences
     return tournament
 
 

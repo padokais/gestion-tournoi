@@ -8,7 +8,6 @@ from config import (
     MAX_PLAYERS,
     MIN_PLAYERS,
     game_match_counts_for,
-    joueurs_au_repos_par_manche,
     manches_par_tournoi,
     matchs_par_manche,
 )
@@ -45,6 +44,8 @@ def validate_configuration(
             game_match_counts,
             tournament_rounds,
             tournament_mode,
+            tournament_courts,
+            absences or [],
             errors,
         )
     _validate_absences(
@@ -131,6 +132,8 @@ def _validate_games(
     game_match_counts: dict[str, int],
     tournament_rounds: int | None,
     tournament_mode: str,
+    tournament_courts: int | None,
+    absences: list[dict],
     errors: list[str],
 ) -> None:
     if not games:
@@ -173,7 +176,13 @@ def _validate_games(
             if isinstance(tournament_rounds, int) and tournament_rounds > 0
             else manches_par_tournoi(len(players))
         )
-        required_matches = round_count * matchs_par_manche(len(players))
+        required_matches = _required_match_count(
+            len(players),
+            round_count,
+            absences,
+            tournament_mode,
+            tournament_courts,
+        )
         effective_game_match_counts = game_match_counts_for(
             len(players),
             games,
@@ -189,10 +198,39 @@ def _validate_games(
             for quota in effective_game_match_counts.values()
             if isinstance(quota, int)
         )
-        if requested_matches != required_matches:
+        if requested_matches != required_matches and not absences:
             errors.append(
                 f"{requested_matches} matchs demandés mais {required_matches} nécessaires."
             )
+
+
+def _required_match_count(
+    player_count: int,
+    round_count: int,
+    absences: list[dict],
+    tournament_mode: str,
+    tournament_courts: int | None,
+) -> int:
+    absent_players_by_round = defaultdict(set)
+    for absence in absences:
+        player_name = str(absence.get("joueur", "")).strip()
+        for round_number in absence.get("manches") or []:
+            if isinstance(round_number, int):
+                absent_players_by_round[round_number].add(player_name)
+
+    total_matches = 0
+    for round_number in range(1, round_count + 1):
+        available_count = player_count - len(absent_players_by_round.get(round_number, set()))
+        match_count = available_count // 4
+        if (
+            tournament_mode == "badminton"
+            and type(tournament_courts) is int
+            and tournament_courts > 0
+        ):
+            match_count = min(tournament_courts, match_count)
+        total_matches += max(0, match_count)
+
+    return total_matches
 
 
 def _validate_tournament_rounds(
@@ -227,16 +265,8 @@ def _validate_absences(
         if isinstance(tournament_rounds, int) and tournament_rounds > 0
         else manches_par_tournoi(len(players))
     )
-    if (
-        tournament_mode == "badminton"
-        and type(tournament_courts) is int
-        and tournament_courts > 0
-    ):
-        match_count = min(tournament_courts, len(players) // 4)
-        resting_slots = len(players) - match_count * 4
-    else:
-        resting_slots = joueurs_au_repos_par_manche(len(players))
     absent_players_by_round = defaultdict(set)
+    absent_rounds_by_player = defaultdict(set)
 
     for absence in absences:
         player_name = str(absence.get("joueur", "")).strip()
@@ -258,12 +288,21 @@ def _validate_absences(
                 continue
 
             absent_players_by_round[round_number].add(player_name)
+            absent_rounds_by_player[player_name].add(round_number)
 
     for round_number, absent_players in sorted(absent_players_by_round.items()):
-        if len(absent_players) > resting_slots:
+        available_count = len(players) - len(absent_players)
+        if available_count < 4:
             errors.append(
-                f"la manche {round_number} contient {len(absent_players)} absence(s) forcée(s), "
-                f"mais seulement {resting_slots} joueur(s) peuvent être au repos."
+                f"La manche {round_number} ne peut pas être organisée : "
+                f"seulement {available_count} joueurs sont disponibles."
+            )
+
+    for player_name, absent_rounds in sorted(absent_rounds_by_player.items()):
+        if len(absent_rounds) >= round_count:
+            errors.append(
+                f"{player_name} est absent pendant tout le tournoi. "
+                "Retirez-le plutôt de la liste des participants."
             )
 
 

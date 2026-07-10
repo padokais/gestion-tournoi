@@ -228,7 +228,7 @@ def test_excel_export_is_dynamic_for_supported_player_counts(player_count, tmp_p
     assert_dynamic_workbook(workbook, tournament, games, game_match_counts)
 
 
-def test_excel_export_displays_forced_absences_in_rest_column(tmp_path):
+def test_excel_export_displays_forced_absences_separately_from_rests(tmp_path):
     players = [
         Player(id=index, name=f"Joueur {index + 1}")
         for index in range(11)
@@ -243,7 +243,8 @@ def test_excel_export_displays_forced_absences_in_rest_column(tmp_path):
     workbook = load_workbook(output_path)
     tournament_sheet = workbook["Tournoi"]
 
-    assert "Joueur 1" in tournament_sheet["H2"].value
+    assert "Joueur 1" not in (tournament_sheet["H2"].value or "")
+    assert "Joueur 1" in tournament_sheet["I2"].value
 
 
 def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
@@ -308,6 +309,7 @@ def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
         "Equipe B - Joueur 2",
         "Équipe gagnante",
         "Repos",
+        "Absents",
     ]
     assert tournament_sheet.max_row == last_tournament_row
     assert tournament_sheet.freeze_panes == "A2"
@@ -327,6 +329,8 @@ def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
 
     first_resting_players = ", ".join(player.name for player in tournament.rounds[0].resting_players)
     assert tournament_sheet["H2"].value in (None, "", first_resting_players)
+    first_absent_players = ", ".join(player.name for player in tournament.rounds[0].absent_players)
+    assert tournament_sheet["I2"].value in (None, "", first_absent_players)
 
     calculations = workbook["Calculs"]
     assert calculations.sheet_state == "hidden"

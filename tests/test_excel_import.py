@@ -90,6 +90,36 @@ def test_excel_import_restores_badminton_mode_and_courts(tmp_path):
     assert all(match.game == "Badminton" for match in imported.rounds[0].matches)
 
 
+def test_excel_import_restores_absent_players_separately_from_rests(tmp_path):
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(13)
+    ]
+    tournament = get_strategy("badminton").generate_tournament(
+        players,
+        courts=5,
+        absences=[
+            {"joueur": "Joueur 1", "manches": [1]},
+            {"joueur": "Joueur 2", "manches": [1]},
+        ],
+    )
+    output_path = ExcelExporter(tmp_path / "badminton-absences.xlsx").export(tournament)
+
+    imported = full_tournament_from_excel(output_path)
+    state = TournamentState.from_tournament(imported)
+
+    assert [player.name for player in imported.rounds[0].absent_players] == [
+        "Joueur 1",
+        "Joueur 2",
+    ]
+    assert "Joueur 1" not in [
+        player.name
+        for player in imported.rounds[0].resting_players
+    ]
+    assert state.absence_counts[0] == 1
+    assert state.rest_counts[0] == 0
+
+
 def _fill_winners(output_path, tournament, played_round_count: int) -> None:
     workbook = load_workbook(output_path)
     sheet = workbook["Tournoi"]

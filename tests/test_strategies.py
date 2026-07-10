@@ -113,6 +113,89 @@ def test_badminton_limits_matches_to_available_players():
     assert len(tournament.rounds[0].resting_players) == 2
 
 
+def test_badminton_absences_reduce_matches_and_separate_absents():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(13)
+    ]
+
+    tournament = get_strategy("badminton").generate_tournament(
+        players,
+        courts=5,
+        absences=[
+            {"joueur": "Joueur 1", "manches": [1]},
+            {"joueur": "Joueur 2", "manches": [1]},
+        ],
+    )
+    round_one = tournament.rounds[0]
+
+    assert len(round_one.matches) == 2
+    assert len(round_one.teams) == 4
+    assert len(round_one.resting_players) == 3
+    assert len(round_one.absent_players) == 2
+
+
+def test_badminton_many_absences_can_leave_no_planned_rests():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(13)
+    ]
+
+    tournament = get_strategy("badminton").generate_tournament(
+        players,
+        courts=5,
+        absences=[
+            {"joueur": f"Joueur {index + 1}", "manches": [1]}
+            for index in range(5)
+        ],
+    )
+    round_one = tournament.rounds[0]
+
+    assert len(round_one.matches) == 2
+    assert len(round_one.resting_players) == 0
+    assert len(round_one.absent_players) == 5
+
+
+def test_badminton_absences_allow_one_match_with_four_available_players():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(13)
+    ]
+
+    tournament = get_strategy("badminton").generate_tournament(
+        players,
+        courts=5,
+        absences=[
+            {"joueur": f"Joueur {index + 1}", "manches": [1]}
+            for index in range(9)
+        ],
+    )
+
+    assert len(tournament.rounds[0].matches) == 1
+    assert len(tournament.rounds[0].resting_players) == 0
+    assert len(tournament.rounds[0].absent_players) == 9
+
+
+def test_badminton_absences_raise_with_less_than_four_available_players():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(13)
+    ]
+
+    with pytest.raises(
+        ValueError,
+        match="La manche 1 ne peut pas être organisée : seulement 3 joueurs sont disponibles",
+    ):
+        get_strategy("badminton").generate_tournament(
+            players,
+            courts=5,
+            absences=[
+                {"joueur": f"Joueur {index + 1}", "manches": [1]}
+                for index in range(10)
+            ],
+        )
+
+
 def test_badminton_next_round_prioritizes_players_who_rested():
     players = [
         Player(id=index, name=f"Joueur {index + 1}")

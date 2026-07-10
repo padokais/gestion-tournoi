@@ -136,11 +136,13 @@ def test_forced_absence_puts_player_at_rest_in_round_one():
         for player_id in team.ids()
     }
     resting_ids = {player.id for player in round_one.resting_players}
+    absent_ids = {player.id for player in round_one.absent_players}
 
     assert 0 not in active_ids
-    assert 0 in resting_ids
+    assert 0 not in resting_ids
+    assert 0 in absent_ids
     assert len(active_ids) == joueurs_actifs_par_manche(11)
-    assert len(resting_ids) == joueurs_au_repos_par_manche(11)
+    assert len(resting_ids) == 2
 
 
 def test_multiple_forced_absences_for_one_player_are_respected():
@@ -160,9 +162,11 @@ def test_multiple_forced_absences_for_one_player_are_respected():
             for player_id in team.ids()
         }
         resting_ids = {player.id for player in tournament.rounds[round_index].resting_players}
+        absent_ids = {player.id for player in tournament.rounds[round_index].absent_players}
 
         assert 0 not in active_ids
-        assert 0 in resting_ids
+        assert 0 not in resting_ids
+        assert 0 in absent_ids
 
 
 def test_resting_players_stay_balanced_with_forced_absences():
@@ -188,19 +192,105 @@ def test_resting_players_stay_balanced_with_forced_absences():
     assert max(rest_counts) - min(rest_counts) <= 1
 
 
-def test_forced_absences_raise_when_matches_cannot_be_created():
+def test_forced_absences_allow_dynamic_match_count():
     players = [
         Player(id=index, name=f"Joueur {index + 1}")
         for index in range(11)
     ]
-    generator = PlanningGenerator(
+    tournament = PlanningGenerator(
         players,
         absences=[
             {"joueur": "Joueur 1", "manches": [1]},
             {"joueur": "Joueur 2", "manches": [1]},
             {"joueur": "Joueur 3", "manches": [1]},
         ],
+    ).generate_rounds()
+    round_one = tournament.rounds[0]
+
+    assert len(round_one.teams) == 4
+    assert len(round_one.resting_players) == 0
+    assert len(round_one.absent_players) == 3
+
+def test_forced_absences_raise_when_less_than_four_players_available():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(8)
+    ]
+    generator = PlanningGenerator(
+        players,
+        absences=[
+            {"joueur": f"Joueur {index + 1}", "manches": [1]}
+            for index in range(5)
+        ],
     )
 
-    with pytest.raises(ValueError, match="Trop de joueurs absents en manche 1"):
+    with pytest.raises(
+        ValueError,
+        match="La manche 1 ne peut pas être organisée : seulement 3 joueurs sont disponibles",
+    ):
         generator.generate_rounds()
+
+
+def test_dynamic_absences_for_13_players_reduce_match_count_and_separate_absents():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(13)
+    ]
+    tournament = PlanningGenerator(
+        players,
+        absences=[
+            {"joueur": "Joueur 1", "manches": [1]},
+            {"joueur": "Joueur 2", "manches": [1]},
+        ],
+    ).generate_rounds()
+    round_one = tournament.rounds[0]
+
+    assert len(round_one.teams) == 4
+    assert len(round_one.resting_players) == 3
+    assert len(round_one.absent_players) == 2
+    assert {
+        player.id
+        for team in round_one.teams
+        for player in team.players()
+    }.isdisjoint({0, 1})
+
+
+def test_dynamic_absences_allow_variable_match_count_between_rounds():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(13)
+    ]
+    tournament = PlanningGenerator(
+        players,
+        round_count=2,
+        absences=[
+            {"joueur": f"Joueur {index + 1}", "manches": [1]}
+            for index in range(5)
+        ],
+    ).generate_rounds()
+
+    assert [len(rnd.teams) // 2 for rnd in tournament.rounds] == [2, 3]
+    assert len(tournament.rounds[0].absent_players) == 5
+    assert len(tournament.rounds[0].resting_players) == 0
+    assert len(tournament.rounds[1].absent_players) == 0
+    assert len(tournament.rounds[1].resting_players) == 1
+
+
+def test_dynamic_absences_do_not_count_as_balanced_rests():
+    players = [
+        Player(id=index, name=f"Joueur {index + 1}")
+        for index in range(13)
+    ]
+    tournament = PlanningGenerator(
+        players,
+        round_count=2,
+        absences=[
+            {"joueur": "Joueur 1", "manches": [1]},
+            {"joueur": "Joueur 2", "manches": [1]},
+        ],
+    ).generate_rounds()
+    round_one_resting_ids = {player.id for player in tournament.rounds[0].resting_players}
+    round_one_absent_ids = {player.id for player in tournament.rounds[0].absent_players}
+
+    assert round_one_absent_ids == {0, 1}
+    assert round_one_resting_ids.isdisjoint(round_one_absent_ids)

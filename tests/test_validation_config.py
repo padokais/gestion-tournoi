@@ -159,7 +159,7 @@ def test_invalid_absence_round_is_rejected():
     assert_invalid(config, "la manche 12 indiquée pour Joueur 1 n'existe pas.")
 
 
-def test_too_many_forced_absences_are_rejected():
+def test_forced_absences_are_allowed_to_reduce_match_count():
     config = valid_config(player_count=10)
     config["absences"] = [
         {"joueur": "Joueur 1", "manches": [1]},
@@ -167,9 +167,31 @@ def test_too_many_forced_absences_are_rejected():
         {"joueur": "Joueur 3", "manches": [1]},
     ]
 
+    validate_configuration(**config)
+
+
+def test_absences_are_rejected_when_less_than_four_players_are_available():
+    config = valid_config(player_count=10)
+    config["absences"] = [
+        {"joueur": f"Joueur {index}", "manches": [1]}
+        for index in range(1, 8)
+    ]
+
     assert_invalid(
         config,
-        "la manche 1 contient 3 absence(s) forcée(s), mais seulement 2 joueur(s) peuvent être au repos.",
+        "La manche 1 ne peut pas être organisée : seulement 3 joueurs sont disponibles.",
+    )
+
+
+def test_player_absent_for_every_round_is_rejected():
+    config = valid_config(player_count=10)
+    config["tournament_rounds"] = 3
+    config["game_match_counts"] = {}
+    config["absences"] = [{"joueur": "Joueur 1", "manches": [1, 2, 3]}]
+
+    assert_invalid(
+        config,
+        "Joueur 1 est absent pendant tout le tournoi. Retirez-le plutôt de la liste des participants.",
     )
 
 

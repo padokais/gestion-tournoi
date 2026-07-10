@@ -232,6 +232,7 @@ class ExcelExporter:
             "Equipe B - Joueur 2",
             "Équipe gagnante",
             "Repos",
+            "Absents",
         ]
 
         sheet.append(headers)
@@ -249,6 +250,7 @@ class ExcelExporter:
                 row[6],
                 row[8],
                 row[7],
+                row[9],
             ])
 
         self._apply_round_fill(sheet, winner_column=7)
@@ -924,6 +926,7 @@ class ExcelExporter:
 
         for rnd in tournament.rounds:
             resting_players = ", ".join(player.name for player in rnd.resting_players)
+            absent_players = ", ".join(player.name for player in rnd.absent_players)
             for match_index, match in enumerate(rnd.matches, start=1):
                 game_value = (
                     self._game_formula(game_rows[match.game])
@@ -944,6 +947,7 @@ class ExcelExporter:
                             1: "Equipe A",
                             2: "Equipe B",
                         }.get(match.winner, ""),
+                        absent_players,
                     ]
                 )
 

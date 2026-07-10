@@ -168,9 +168,11 @@ def test_generate_remaining_rounds_with_added_absence():
         for player in team.players()
     }
     resting_ids = {player.id for player in round_four.resting_players}
+    absent_ids = {player.id for player in round_four.absent_players}
 
     assert absent_player.id not in active_ids
-    assert absent_player.id in resting_ids
+    assert absent_player.id not in resting_ids
+    assert absent_player.id in absent_ids
 
 
 def test_generate_remaining_rounds_with_removed_player():
