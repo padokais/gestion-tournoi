@@ -2,6 +2,7 @@ from pathlib import Path
 import sys
 from collections import Counter
 
+from badminton_ranking import BADMINTON_RANKING_HEADERS, badminton_ranking_rows
 from config import (
     GAMES,
     GAME_MATCH_COUNTS,
@@ -319,35 +320,19 @@ class ExcelExporter:
         self._set_ranking_column_widths(sheet)
 
     def _fill_badminton_ranking(self, sheet, tournament: Tournament) -> None:
-        sheet.append([
-            "Rang",
-            "Joueur",
-            "Victoires",
-            "Défaites",
-            "Points",
-            "Repos",
-        ])
+        sheet.append(BADMINTON_RANKING_HEADERS)
 
-        stats = self._badminton_player_stats(tournament)
-        ranked_players = sorted(
-            tournament.players,
-            key=lambda player: (
-                -stats[player.id]["points"],
-                -stats[player.id]["victories"],
-                stats[player.id]["defeats"],
-                stats[player.id]["rests"],
-                player.name.casefold(),
-            ),
-        )
-        for rank, player in enumerate(ranked_players, start=1):
-            player_stats = stats[player.id]
+        for row in badminton_ranking_rows(tournament):
             sheet.append([
-                rank,
-                player.name,
-                player_stats["victories"],
-                player_stats["defeats"],
-                player_stats["points"],
-                player_stats["rests"],
+                row["Rang"],
+                row["Joueur"],
+                row["Matchs joués"],
+                row["Victoires"],
+                row["Défaites"],
+                row["Points"],
+                row["Difficulté du parcours"],
+                row["Force des partenaires"],
+                row["Repos"],
             ])
 
         self._apply_title_style(sheet[1])
@@ -397,10 +382,13 @@ class ExcelExporter:
         widths = {
             "A": 8,
             "B": 18,
-            "C": 10,
+            "C": 12,
             "D": 10,
             "E": 10,
             "F": 10,
+            "G": 16,
+            "H": 16,
+            "I": 10,
         }
 
         for column, width in widths.items():
@@ -472,21 +460,30 @@ class ExcelExporter:
     def _fill_badminton_calculations(self, sheet, tournament: Tournament) -> None:
         sheet.append([
             "Joueur",
+            "Matchs joués",
             "Victoires",
             "Défaites",
             "Points",
+            "Difficulté du parcours",
+            "Force des partenaires",
             "Repos",
         ])
 
-        stats = self._badminton_player_stats(tournament)
+        rows_by_player_name = {
+            row["Joueur"]: row
+            for row in badminton_ranking_rows(tournament)
+        }
         for player in tournament.players:
-            player_stats = stats[player.id]
+            player_stats = rows_by_player_name[player.name]
             sheet.append([
                 player.name,
-                player_stats["victories"],
-                player_stats["defeats"],
-                player_stats["points"],
-                player_stats["rests"],
+                player_stats["Matchs joués"],
+                player_stats["Victoires"],
+                player_stats["Défaites"],
+                player_stats["Points"],
+                player_stats["Difficulté du parcours"],
+                player_stats["Force des partenaires"],
+                player_stats["Repos"],
             ])
 
         self._apply_body_border(sheet)
@@ -655,7 +652,12 @@ class ExcelExporter:
                 "Points et classement",
                 [
                     "Une victoire rapporte 1 point. Une défaite rapporte 0 point.",
-                    "Le classement utilise les points, les victoires, les défaites, les repos puis l’ordre alphabétique.",
+                    "Les critères de départage ci-dessous ne sont utilisés qu’en cas d’égalité.",
+                    "1. Nombre de victoires.",
+                    "2. Difficulté du parcours : somme des points des adversaires rencontrés. Une valeur élevée signifie que le joueur a affronté des adversaires performants.",
+                    "3. Force des partenaires : somme des points des partenaires rencontrés. À résultats égaux, une valeur plus faible signifie que la performance a été obtenue avec des partenaires globalement moins bien classés.",
+                    "4. Défaites.",
+                    "5. Ordre alphabétique.",
                 ],
             ),
             (
@@ -690,10 +692,13 @@ class ExcelExporter:
     def _set_badminton_calculations_column_widths(self, sheet) -> None:
         widths = {
             "A": 18,
-            "B": 10,
+            "B": 12,
             "C": 10,
             "D": 10,
             "E": 10,
+            "F": 16,
+            "G": 16,
+            "H": 10,
         }
 
         for column, width in widths.items():

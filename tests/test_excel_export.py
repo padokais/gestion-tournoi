@@ -3,6 +3,7 @@ from collections import Counter
 import pytest
 from openpyxl import load_workbook
 
+from badminton_ranking import BADMINTON_RANKING_HEADERS, badminton_ranking_rows
 from config import (
     DEFAULT_PLAYERS,
     TOURNAMENT_DATE,
@@ -86,39 +87,32 @@ def test_badminton_export_uses_specific_ranking_calculations_and_rules(tmp_path)
 
     assert [cell.value for cell in calculations[1]] == [
         "Joueur",
+        "Matchs joués",
         "Victoires",
         "Défaites",
         "Points",
+        "Difficulté du parcours",
+        "Force des partenaires",
         "Repos",
     ]
-    assert calculations["B2"].value == 1
-    assert calculations["D2"].value == calculations["B2"].value
-    assert calculations["E10"].value == 1
-    assert calculations.max_column == 5
+    assert calculations["C2"].value == 1
+    assert calculations["E2"].value == calculations["C2"].value
+    assert calculations["H10"].value == 1
+    assert calculations.max_column == 8
 
-    assert [cell.value for cell in ranking[1]] == [
-        "Rang",
-        "Joueur",
-        "Victoires",
-        "Défaites",
-        "Points",
-        "Repos",
-    ]
+    assert [cell.value for cell in ranking[1]] == BADMINTON_RANKING_HEADERS
     assert ranking["B2"].value == "Joueur 1"
     assert ranking["C2"].value == 1
-    assert ranking["E2"].value == ranking["C2"].value
+    assert ranking["D2"].value == 1
+    assert ranking["F2"].value == ranking["D2"].value
     assert not isinstance(ranking["B2"].value, str) or not ranking["B2"].value.startswith("=")
-    assert ranking.max_column == 6
+    assert ranking.max_column == 9
 
-    workbook_values = [
-        cell.value
-        for sheet in (calculations, ranking)
-        for row in sheet.iter_rows()
-        for cell in row
-        if cell.value is not None
+    expected_first_row = badminton_ranking_rows(tournament)[0]
+    assert [ranking.cell(row=2, column=column).value for column in range(1, 10)] == [
+        expected_first_row[header]
+        for header in BADMINTON_RANKING_HEADERS
     ]
-    assert "Difficulté du parcours" not in workbook_values
-    assert "Force des partenaires" not in workbook_values
 
     rule_values = [
         cell.value
@@ -129,6 +123,9 @@ def test_badminton_export_uses_specific_ranking_calculations_and_rules(tmp_path)
     assert any("se joue en double" in value for value in rule_values)
     assert any("plusieurs terrains" in value for value in rule_values)
     assert any("victoire rapporte 1 point" in value for value in rule_values)
+    assert any("Difficulté du parcours" in value for value in rule_values)
+    assert any("Force des partenaires" in value for value in rule_values)
+    assert any("ne sont utilisés qu’en cas d’égalité" in value for value in rule_values)
     assert any("générées dynamiquement" in value for value in rule_values)
     assert not any("Cornhole" in value for value in rule_values)
     assert not any("Règles des jeux" == value for value in rule_values)

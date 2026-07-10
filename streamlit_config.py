@@ -4,6 +4,11 @@ import unicodedata
 
 import yaml
 
+from badminton_rounds import (
+    MAXIMUM_PLAY_TIME,
+    MINIMAL_DURATION,
+    badminton_round_plan,
+)
 from config import game_match_counts_for
 from models import Player, Tournament
 from strategies import get_strategy
@@ -20,6 +25,8 @@ class StreamlitTournamentConfig:
     games: list[str]
     courts: int | None
     game_match_counts: dict[str, int]
+    badminton_round_strategy: str | None = None
+    badminton_matches_by_round: list[int] | None = None
 
 
 def build_streamlit_config(
@@ -31,10 +38,24 @@ def build_streamlit_config(
     players_text: str,
     games_text: str = "",
     courts: int | None = None,
+    badminton_round_strategy: str | None = None,
 ) -> StreamlitTournamentConfig:
     players = _lines_from_text(players_text)
     games = _lines_from_text(games_text) if mode == "jeux_insolites" else []
     round_count = _parse_round_count(rounds)
+    strategy = None
+    badminton_matches_by_round = None
+    if mode == "badminton" and round_count is None:
+        strategy = badminton_round_strategy or MAXIMUM_PLAY_TIME
+        plan = badminton_round_plan(
+            len(players),
+            courts or 0,
+            strategy,
+        )
+        round_count = plan.round_count
+        badminton_matches_by_round = plan.matches_by_round
+    elif mode == "badminton" and isinstance(round_count, int):
+        badminton_matches_by_round = None
     game_match_counts = (
         game_match_counts_for(len(players), games, round_count)
         if mode == "jeux_insolites" and games
@@ -62,6 +83,8 @@ def build_streamlit_config(
         games=games,
         courts=courts if mode == "badminton" else None,
         game_match_counts=game_match_counts,
+        badminton_round_strategy=strategy,
+        badminton_matches_by_round=badminton_matches_by_round,
     )
 
 
@@ -79,9 +102,15 @@ def generate_from_streamlit_config(
         courts=configuration.courts,
         games=configuration.games,
         game_match_counts=configuration.game_match_counts,
+        match_count=(
+            configuration.badminton_matches_by_round[0]
+            if configuration.badminton_matches_by_round
+            else None
+        ),
     )
     tournament.name = configuration.name
     tournament.date = configuration.date
+    tournament.match_counts_by_round = configuration.badminton_matches_by_round
     return tournament
 
 

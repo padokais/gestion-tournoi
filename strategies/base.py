@@ -14,5 +14,6 @@ class TournamentStrategy(ABC):
         courts: int | None = None,
         games: list[str] | None = None,
         game_match_counts: dict[str, int] | None = None,
+        match_count: int | None = None,
     ) -> Tournament:
         pass

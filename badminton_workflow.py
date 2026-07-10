@@ -1,6 +1,6 @@
-from collections import Counter
 from pathlib import Path
 
+from badminton_ranking import badminton_ranking_rows
 from dynamic_tournament import TournamentState
 from excel_export import ExcelExporter
 from models import Player, Tournament
@@ -46,6 +46,7 @@ def validate_current_round(
 def generate_next_round(
     tournament: Tournament,
     played_round_count: int,
+    match_count: int | None = None,
 ) -> None:
     if played_round_count != len(tournament.rounds):
         raise ValueError("La manche courante doit être validée avant de continuer.")
@@ -55,6 +56,7 @@ def generate_next_round(
         tournament,
         state,
         courts=tournament.courts,
+        match_count=match_count,
     )
     tournament.rounds.append(next_round)
 
@@ -72,38 +74,7 @@ def ranking_rows(
     tournament: Tournament,
     played_round_count: int,
 ) -> list[dict[str, str | int]]:
-    victories: Counter[int] = Counter()
-    defeats: Counter[int] = Counter()
-
-    for rnd in tournament.rounds[:played_round_count]:
-        for match in rnd.matches:
-            if match.winner not in (1, 2):
-                continue
-            winning_team = match.team1 if match.winner == 1 else match.team2
-            losing_team = match.team2 if match.winner == 1 else match.team1
-            for player in winning_team.players():
-                victories[player.id] += 1
-            for player in losing_team.players():
-                defeats[player.id] += 1
-
-    rows = [
-        {
-            "Joueur": player.name,
-            "Victoires": victories[player.id],
-            "Défaites": defeats[player.id],
-            "Points": victories[player.id],
-        }
-        for player in tournament.players
-    ]
-    return sorted(
-        rows,
-        key=lambda row: (
-            -row["Points"],
-            -row["Victoires"],
-            row["Défaites"],
-            row["Joueur"].casefold(),
-        ),
-    )
+    return badminton_ranking_rows(tournament, played_round_count)
 
 
 def played_tournament(
@@ -117,6 +88,7 @@ def played_tournament(
         courts=tournament.courts,
         name=tournament.name,
         date=tournament.date,
+        match_counts_by_round=tournament.match_counts_by_round,
     )
 
 

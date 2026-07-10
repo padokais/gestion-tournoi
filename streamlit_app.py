@@ -5,6 +5,12 @@ from pathlib import Path
 from types import SimpleNamespace
 import tempfile
 
+from badminton_rounds import (
+    MAXIMUM_PLAY_TIME,
+    MINIMAL_DURATION,
+    badminton_round_plan,
+    manual_badminton_round_plan,
+)
 from badminton_workflow import (
     export_played_tournament,
     generate_next_round,
@@ -71,6 +77,7 @@ def render_app() -> None:
         page_title="Gestionnaire de tournois 2v2",
         layout="wide",
     )
+    _apply_global_style(st)
     st.title("Gestionnaire de tournois 2v2")
     st.write("Configurez et pilotez votre tournoi directement dans l’application.")
     _render_configuration_form(st)
@@ -102,20 +109,29 @@ def _render_configuration_form(st) -> None:
         name = st.text_input("Nom du tournoi", key="config_name")
         tournament_date = st.date_input("Date", key="config_date")
     with second_column:
-        rounds_mode = st.radio(
-            "Nombre de manches",
-            options=["auto", "personnalise"],
-            format_func=lambda value: (
-                "Automatique" if value == "auto" else "Personnalisé"
-            ),
-            horizontal=True,
-            key="config_rounds_mode",
-        )
+        if mode == "badminton":
+            rounds_mode = st.radio(
+                "Nombre de manches",
+                options=[MINIMAL_DURATION, MAXIMUM_PLAY_TIME, "personnalise"],
+                format_func=_badminton_round_strategy_label,
+                horizontal=True,
+                key="config_badminton_rounds_mode",
+            )
+        else:
+            rounds_mode = st.radio(
+                "Nombre de manches",
+                options=["auto", "personnalise"],
+                format_func=lambda value: (
+                    "Automatique" if value == "auto" else "Personnalisé"
+                ),
+                horizontal=True,
+                key="config_rounds_mode",
+            )
         custom_rounds = st.number_input(
             "Manches",
             min_value=1,
             step=1,
-            disabled=rounds_mode == "auto",
+            disabled=rounds_mode != "personnalise",
             key="config_rounds",
         )
 
@@ -140,7 +156,8 @@ def _render_configuration_form(st) -> None:
             key="config_courts",
         )
 
-    rounds = "auto" if rounds_mode == "auto" else int(custom_rounds)
+    rounds = "auto" if rounds_mode != "personnalise" else int(custom_rounds)
+    badminton_strategy = rounds_mode if mode == "badminton" and rounds_mode != "personnalise" else None
     configuration_arguments = {
         "mode": mode,
         "name": name,
@@ -149,7 +166,17 @@ def _render_configuration_form(st) -> None:
         "players_text": players_text,
         "games_text": games_text,
         "courts": int(courts) if courts is not None else None,
+        "badminton_round_strategy": badminton_strategy,
     }
+
+    if mode == "badminton":
+        _render_badminton_plan_preview(
+            st,
+            players_text,
+            int(courts) if courts is not None else None,
+            rounds,
+            badminton_strategy,
+        )
 
     try:
         yaml_configuration = build_streamlit_config(**configuration_arguments)
@@ -222,7 +249,11 @@ def _render_badminton_app(st, tournament, configuration) -> None:
             use_container_width=True,
         ):
             try:
-                generate_next_round(tournament, played_round_count)
+                generate_next_round(
+                    tournament,
+                    played_round_count,
+                    match_count=_planned_match_count(configuration, played_round_count),
+                )
                 st.rerun()
             except Exception as error:
                 st.error(str(error))
@@ -230,6 +261,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
             st.info("Le nombre de manches prévu est atteint.")
 
     st.subheader("Classement")
+    _render_badminton_tiebreakers(st)
     st.dataframe(
         st.session_state.ranking,
         hide_index=True,
@@ -273,6 +305,62 @@ def _render_unusual_games_app(st, tournament) -> None:
         "generated_tournament",
         "Télécharger le fichier Excel",
     )
+
+
+def _render_badminton_plan_preview(
+    st,
+    players_text: str,
+    courts: int | None,
+    rounds: str | int | None,
+    badminton_strategy: str | None,
+) -> None:
+    player_count = len([line for line in players_text.splitlines() if line.strip()])
+    if player_count < 4 or courts is None:
+        return
+
+    try:
+        if isinstance(rounds, int):
+            plan = manual_badminton_round_plan(player_count, courts, rounds)
+        elif badminton_strategy is not None:
+            plan = badminton_round_plan(player_count, courts, badminton_strategy)
+        else:
+            return
+    except ValueError as error:
+        st.warning(str(error))
+        return
+
+    st.caption("Prévision badminton")
+    columns = st.columns(5)
+    values = [
+        ("Manches", plan.round_count),
+        ("Matchs / joueur", plan.matches_per_player),
+        ("Repos / joueur", plan.rests_per_player),
+        ("Matchs totaux", plan.total_matches),
+        ("Terrains inutilisés", plan.unused_court_slots),
+    ]
+    for column, (label, value) in zip(columns, values):
+        column.metric(label, value)
+
+
+def _planned_match_count(configuration, played_round_count: int) -> int | None:
+    if not configuration.badminton_matches_by_round:
+        return None
+    if played_round_count >= len(configuration.badminton_matches_by_round):
+        return None
+    return configuration.badminton_matches_by_round[played_round_count]
+
+
+def _render_badminton_tiebreakers(st) -> None:
+    with st.expander("Critères de départage", expanded=False):
+        st.markdown(
+            """
+1. Nombre de victoires
+2. Difficulté du parcours : somme des points des adversaires rencontrés ; une valeur élevée signifie que le joueur a affronté des adversaires performants.
+3. Force des partenaires : somme des points des partenaires rencontrés ; à résultats égaux, une valeur plus faible signifie que la performance a été obtenue avec des partenaires globalement moins bien classés.
+4. Défaites
+5. Ordre alphabétique
+"""
+        )
 
 
 def _render_current_round(st, current_round, played_round_count: int) -> None:
@@ -351,6 +439,9 @@ def _initialize_configuration_session(session_state) -> None:
         "config_rounds_mode": (
             "auto" if TOURNAMENT_ROUNDS is None else "personnalise"
         ),
+        "config_badminton_rounds_mode": (
+            MAXIMUM_PLAY_TIME if TOURNAMENT_ROUNDS is None else "personnalise"
+        ),
         "config_rounds": TOURNAMENT_ROUNDS or 1,
         "config_players": "\n".join(PLAYERS),
         "config_games": "\n".join(GAMES),
@@ -359,6 +450,44 @@ def _initialize_configuration_session(session_state) -> None:
     for key, value in defaults.items():
         if key not in session_state:
             session_state[key] = value
+
+
+def _badminton_round_strategy_label(value: str) -> str:
+    labels = {
+        MINIMAL_DURATION: "Durée minimale",
+        MAXIMUM_PLAY_TIME: "Temps de jeu maximal",
+        "personnalise": "Personnalisé",
+    }
+    return labels[value]
+
+
+def _apply_global_style(st) -> None:
+    st.markdown(
+        """
+<style>
+    .block-container {
+        max-width: 1180px;
+        padding-left: clamp(1rem, 4vw, 3rem);
+        padding-right: clamp(1rem, 4vw, 3rem);
+    }
+    div[data-testid="stTextInput"],
+    div[data-testid="stDateInput"],
+    div[data-testid="stNumberInput"],
+    div[data-testid="stRadio"],
+    div[data-testid="stSelectbox"] {
+        max-width: 620px;
+    }
+    div[data-testid="stDataFrame"],
+    div[data-testid="stTable"] {
+        overflow-x: auto;
+    }
+    div[data-testid="stMetric"] {
+        min-width: 120px;
+    }
+</style>
+""",
+        unsafe_allow_html=True,
+    )
 
 
 def _render_file_workflows(st) -> None:

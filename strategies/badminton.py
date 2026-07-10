@@ -14,6 +14,7 @@ class BadmintonStrategy(TournamentStrategy):
         courts: int | None = None,
         games: list[str] | None = None,
         game_match_counts: dict[str, int] | None = None,
+        match_count: int | None = None,
     ) -> Tournament:
         if type(courts) is not int or courts <= 0:
             raise ValueError(
@@ -28,8 +29,12 @@ class BadmintonStrategy(TournamentStrategy):
         available_players = [
             player for player in players if player.name not in absent_names
         ]
-        match_count = min(courts, len(available_players) // 4)
-        active_player_count = match_count * 4
+        selected_match_count = self._selected_match_count(
+            courts,
+            len(available_players),
+            match_count,
+        )
+        active_player_count = selected_match_count * 4
         active_players = available_players[:active_player_count]
         active_player_ids = {player.id for player in active_players}
         resting_players = [
@@ -69,6 +74,7 @@ class BadmintonStrategy(TournamentStrategy):
         state,
         *,
         courts: int | None = None,
+        match_count: int | None = None,
     ) -> Round:
         selected_courts = tournament.courts if courts is None else courts
         if type(selected_courts) is not int or selected_courts <= 0:
@@ -76,8 +82,12 @@ class BadmintonStrategy(TournamentStrategy):
                 "Le nombre de terrains doit être un entier strictement positif."
             )
 
-        match_count = min(selected_courts, len(tournament.players) // 4)
-        active_player_count = match_count * 4
+        selected_match_count = self._selected_match_count(
+            selected_courts,
+            len(tournament.players),
+            match_count,
+        )
+        active_player_count = selected_match_count * 4
         ordered_players = sorted(
             tournament.players,
             key=lambda player: (-state.rest_counts[player.id], player.id),
@@ -235,3 +245,21 @@ class BadmintonStrategy(TournamentStrategy):
     @staticmethod
     def _team_level(team: Team, levels: Counter[int]) -> int:
         return sum(levels[player.id] for player in team.players())
+
+    @staticmethod
+    def _selected_match_count(
+        courts: int,
+        available_player_count: int,
+        match_count: int | None,
+    ) -> int:
+        maximum_match_count = min(courts, available_player_count // 4)
+        if match_count is None:
+            return maximum_match_count
+        if type(match_count) is not int or match_count < 1:
+            raise ValueError("Le nombre de matchs doit être un entier strictement positif.")
+        if match_count > maximum_match_count:
+            raise ValueError(
+                f"{match_count} match(s) demandé(s), mais seulement "
+                f"{maximum_match_count} possible(s)."
+            )
+        return match_count

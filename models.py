@@ -68,3 +68,4 @@ class Tournament:
     courts: int | None = None
     name: str | None = None
     date: str | None = None
+    match_counts_by_round: list[int] | None = None

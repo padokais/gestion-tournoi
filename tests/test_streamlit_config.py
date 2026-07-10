@@ -47,6 +47,38 @@ def test_builds_badminton_configuration_without_games():
     assert configuration.games == []
     assert configuration.game_match_counts == {}
     assert configuration.courts == 5
+    assert configuration.badminton_round_strategy is None
+
+
+def test_builds_badminton_configuration_with_maximum_play_time_strategy():
+    configuration = build_streamlit_config(
+        mode="badminton",
+        name="Badminton test",
+        tournament_date="2026-08-15",
+        rounds="auto",
+        players_text=names(22),
+        courts=5,
+        badminton_round_strategy="temps_de_jeu_maximal",
+    )
+
+    assert configuration.round_count == 11
+    assert configuration.badminton_round_strategy == "temps_de_jeu_maximal"
+
+
+def test_builds_badminton_configuration_with_minimal_duration_strategy():
+    configuration = build_streamlit_config(
+        mode="badminton",
+        name="Badminton test",
+        tournament_date="2026-08-15",
+        rounds="auto",
+        players_text=names(22),
+        courts=5,
+        badminton_round_strategy="duree_minimale",
+    )
+
+    assert configuration.round_count == 3
+    assert configuration.badminton_round_strategy == "duree_minimale"
+    assert configuration.badminton_matches_by_round == [5, 5, 1]
 
 
 @pytest.mark.parametrize(
@@ -113,6 +145,23 @@ def test_generates_tournament_from_streamlit_configuration():
     } == {"Kubb", "Cornhole"}
 
 
+def test_generates_badminton_tournament_with_planned_first_round_size():
+    configuration = build_streamlit_config(
+        mode="badminton",
+        name="Badminton test",
+        tournament_date="2026-08-15",
+        rounds="auto",
+        players_text=names(22),
+        courts=5,
+        badminton_round_strategy="duree_minimale",
+    )
+
+    tournament = generate_from_streamlit_config(configuration)
+
+    assert tournament.match_counts_by_round == [5, 5, 1]
+    assert len(tournament.rounds[0].matches) == 5
+
+
 def test_exports_current_configuration_as_yaml():
     configuration = build_streamlit_config(
         mode="badminton",
@@ -127,7 +176,7 @@ def test_exports_current_configuration_as_yaml():
 
     assert "mode: badminton" in yaml_content
     assert "terrains: 2" in yaml_content
-    assert "manches: auto" in yaml_content
+    assert "manches: 1" in yaml_content
     assert "jeux:" not in yaml_content
     assert streamlit_output_filename(configuration) == (
         "Badminton_test_8_joueurs_2026-08-15.xlsx"

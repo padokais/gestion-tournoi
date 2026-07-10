@@ -14,6 +14,7 @@ class JeuxInsolitesStrategy(TournamentStrategy):
         courts: int | None = None,
         games: list[str] | None = None,
         game_match_counts: dict[str, int] | None = None,
+        match_count: int | None = None,
     ) -> Tournament:
         game_allocator = (
             GameAllocator(games, game_match_counts)
