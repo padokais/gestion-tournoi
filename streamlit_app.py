@@ -48,6 +48,9 @@ from unusual_games_workflow import (
 )
 
 
+SORTABLE_GAME_SEPARATOR = "\x1f"
+
+
 def generate_tournament_file() -> Path:
     output = StringIO()
     with redirect_stdout(output):
@@ -645,20 +648,106 @@ def _render_sortable_games(st, ordered_games: list[dict]) -> list[dict]:
         st.info("Glisser-déposer indisponible : utilisez Monter / Descendre.")
         return ordered_games
 
-    labels_by_id = {
-        game["id"]: f"{index + 1}. {game.get('nom', '')}"
-        for index, game in enumerate(ordered_games)
-    }
-    ids_by_label = {
-        label: game_id
-        for game_id, label in labels_by_id.items()
-    }
+    sortable_items = sortable_game_items(ordered_games)
     sorted_labels = sort_items(
-        list(labels_by_id.values()),
+        sortable_items,
         direction="vertical",
         key="config_ordered_games_sortable",
     )
-    return apply_ordered_game_ids(ordered_games, [ids_by_label[label] for label in sorted_labels])
+    reordered_games, warning = reordered_games_from_sortable_return(
+        ordered_games,
+        sorted_labels,
+    )
+    if warning:
+        st.warning(warning)
+    return reordered_games
+
+
+def sortable_game_items(ordered_games: list[dict]) -> list[str]:
+    return [
+        _sortable_game_item(game, index)
+        for index, game in enumerate(ordered_games)
+    ]
+
+
+def _sortable_game_item(game: dict, index: int) -> str:
+    return (
+        f"{game['id']}{SORTABLE_GAME_SEPARATOR}"
+        f"{index + 1}. {_game_display_label(game)}"
+    )
+
+
+def _game_display_label(game: dict) -> str:
+    return str(game.get("nom", "")).strip()
+
+
+def reordered_games_from_sortable_return(
+    ordered_games: list[dict],
+    sortable_values: list[str],
+) -> tuple[list[dict], str | None]:
+    ordered_ids = _ordered_game_ids_from_sortable_values(
+        ordered_games,
+        sortable_values,
+    )
+    if ordered_ids is None:
+        return (
+            ordered_games,
+            "Le tri des jeux a renvoyé une valeur inattendue. "
+            "L'ordre précédent est conservé.",
+        )
+
+    return apply_ordered_game_ids(ordered_games, ordered_ids), None
+
+
+def _ordered_game_ids_from_sortable_values(
+    ordered_games: list[dict],
+    sortable_values: list[str],
+) -> list[str] | None:
+    if len(sortable_values) != len(ordered_games):
+        return None
+
+    known_ids = {
+        game["id"]
+        for game in ordered_games
+    }
+    ordered_ids = []
+    for value in sortable_values:
+        game_id = _game_id_from_sortable_value(value)
+        if game_id is None:
+            game_id = _game_id_from_display_value(ordered_games, value)
+        if game_id is None or game_id not in known_ids or game_id in ordered_ids:
+            return None
+        ordered_ids.append(game_id)
+
+    if set(ordered_ids) != known_ids:
+        return None
+    return ordered_ids
+
+
+def _game_id_from_sortable_value(value: str) -> str | None:
+    if SORTABLE_GAME_SEPARATOR not in value:
+        return None
+    game_id, _display_label = value.split(SORTABLE_GAME_SEPARATOR, 1)
+    return game_id or None
+
+
+def _game_id_from_display_value(ordered_games: list[dict], value: str) -> str | None:
+    display_label = _strip_sortable_position(value)
+    matching_games = [
+        game
+        for game in ordered_games
+        if _game_display_label(game) == display_label
+    ]
+    if len(matching_games) != 1:
+        return None
+    return matching_games[0]["id"]
+
+
+def _strip_sortable_position(value: str) -> str:
+    _prefix, separator, suffix = value.partition(". ")
+    if separator and _prefix.strip().isdigit():
+        return suffix.strip()
+    return value.strip()
 
 
 def _session_ordered_games(session_state) -> list[dict]:

@@ -108,6 +108,77 @@ def test_ordered_game_helpers_add_reorder_and_remove_custom_game():
     ]
 
 
+def test_sortable_games_use_stable_ids_and_keep_component_order():
+    games = [
+        {"id": "catalog:Cornhole", "type": "catalog", "nom": "Cornhole"},
+        {"id": "catalog:Mölkky", "type": "catalog", "nom": "Mölkky"},
+        {"id": "custom:1", "type": "custom", "nom": "Spikeball"},
+    ]
+    sortable_items = streamlit_app.sortable_game_items(games)
+
+    reordered, warning = streamlit_app.reordered_games_from_sortable_return(
+        games,
+        [sortable_items[1], sortable_items[2], sortable_items[0]],
+    )
+
+    assert warning is None
+    assert [game["id"] for game in reordered] == [
+        "catalog:Mölkky",
+        "custom:1",
+        "catalog:Cornhole",
+    ]
+
+
+def test_sortable_games_accept_prefixed_display_labels_when_unambiguous():
+    games = [
+        {"id": "catalog:Cornhole", "type": "catalog", "nom": "Cornhole"},
+        {"id": "catalog:Mölkky", "type": "catalog", "nom": "Mölkky"},
+        {"id": "custom:1", "type": "custom", "nom": "Spikeball"},
+    ]
+
+    reordered, warning = streamlit_app.reordered_games_from_sortable_return(
+        games,
+        ["2. Mölkky", "3. Spikeball", "1. Cornhole"],
+    )
+
+    assert warning is None
+    assert [game["id"] for game in reordered] == [
+        "catalog:Mölkky",
+        "custom:1",
+        "catalog:Cornhole",
+    ]
+
+
+def test_sortable_games_keep_previous_order_for_unknown_label_without_keyerror():
+    games = [
+        {"id": "catalog:Cornhole", "type": "catalog", "nom": "Cornhole"},
+        {"id": "catalog:Mölkky", "type": "catalog", "nom": "Mölkky"},
+    ]
+
+    reordered, warning = streamlit_app.reordered_games_from_sortable_return(
+        games,
+        ["2. Palet", "1. Cornhole"],
+    )
+
+    assert reordered == games
+    assert "valeur inattendue" in warning
+
+
+def test_sortable_games_keep_previous_order_for_ambiguous_display_label():
+    games = [
+        {"id": "custom:1", "type": "custom", "nom": "Palet"},
+        {"id": "custom:2", "type": "custom", "nom": "Palet"},
+    ]
+
+    reordered, warning = streamlit_app.reordered_games_from_sortable_return(
+        games,
+        ["2. Palet", "1. Palet"],
+    )
+
+    assert reordered == games
+    assert "valeur inattendue" in warning
+
+
 def test_streamlit_ranking_style_highlights_podium_and_last_rows():
     rows = [
         {"Rang": 1, "Joueur": "Alice"},
