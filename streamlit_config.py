@@ -211,7 +211,9 @@ def _games_and_rules(
         games.append(name)
         rules[name] = {
             "name": name,
+            "icon": str(custom_game.get("icone", custom_game.get("icon", ""))).strip(),
             "short_rule": str(custom_game.get("regle", "")).strip(),
+            "flow": str(custom_game.get("deroulement", custom_game.get("flow", ""))).strip(),
             "distance": str(custom_game.get("distance", "")).strip(),
             "victory_condition": str(custom_game.get("condition_victoire", "")).strip(),
         }
@@ -235,12 +237,14 @@ def _ordered_games_and_rules(
         metadata = game_metadata_for(name).copy()
         if game.get("type") == "custom" or any(
             str(game.get(field, "")).strip()
-            for field in ("regle", "distance", "condition_victoire")
+            for field in ("icone", "icon", "regle", "deroulement", "flow", "distance", "condition_victoire")
         ):
             metadata.update(
                 {
                     "name": name,
+                    "icon": str(game.get("icone", game.get("icon", ""))).strip(),
                     "short_rule": str(game.get("regle", "")).strip(),
+                    "flow": str(game.get("deroulement", game.get("flow", ""))).strip(),
                     "distance": str(game.get("distance", "")).strip(),
                     "victory_condition": str(game.get("condition_victoire", "")).strip(),
                 }
@@ -255,12 +259,17 @@ def _ordered_games_and_rules(
 def _game_yaml_entry(game: str, metadata: dict[str, str]) -> str | dict[str, str]:
     if not metadata:
         return game
-    return {
+    entry = {
         "nom": game,
         "regle": metadata.get("short_rule", ""),
         "distance": metadata.get("distance", ""),
         "condition_victoire": metadata.get("victory_condition", ""),
     }
+    if metadata.get("icon"):
+        entry["icone"] = metadata["icon"]
+    if metadata.get("flow"):
+        entry["deroulement"] = metadata["flow"]
+    return entry
 
 
 def _clean_absences(absences: list[dict]) -> list[dict]:

@@ -33,7 +33,7 @@ from config import (
 from dynamic_tournament import TournamentState
 from main import main as generate_tournament
 from tournament import command_continue
-from game_catalog import catalog_game_names
+from game_catalog import catalog_game_names, formatted_game_rule, game_metadata_for
 from excel_import import full_tournament_from_excel, tournament_from_excel
 from streamlit_config import (
     build_streamlit_config,
@@ -720,6 +720,13 @@ def _render_unusual_current_round(st, current_round, played_round_count: int) ->
 def _render_unusual_games_configuration(st) -> list[dict]:
     st.subheader("Jeux")
     ordered_games = _session_ordered_games(st.session_state)
+    st.markdown("**Ordre des jeux**")
+    st.caption(
+        "Faites glisser les jeux pour modifier leur priorité. "
+        "Le premier jeu de la liste sera utilisé en priorité lorsque tous les jeux "
+        "ne peuvent pas être joués le même nombre de fois."
+    )
+    _render_game_catalog_details(st)
 
     add_columns = st.columns([2, 1])
     available_catalog_games = [
@@ -749,11 +756,17 @@ def _render_unusual_games_configuration(st) -> list[dict]:
             st.rerun()
 
     with st.expander("Ajouter un jeu personnalisé", expanded=False):
+        custom_icon = st.text_input("Icône ou emoji", key="new_custom_game_icon")
         custom_name = st.text_input("Nom", key="new_custom_game_name")
         custom_rule = st.text_area(
-            "Règle courte",
+            "Objectif ou règle courte",
             height=90,
             key="new_custom_game_rule",
+        )
+        custom_flow = st.text_area(
+            "Déroulement",
+            height=90,
+            key="new_custom_game_flow",
         )
         first_column, second_column = st.columns(2)
         with first_column:
@@ -772,14 +785,15 @@ def _render_unusual_games_configuration(st) -> list[dict]:
                 _custom_game_entry(
                     custom_name,
                     custom_rule,
+                    custom_flow,
                     custom_distance,
                     custom_victory,
+                    custom_icon,
                 )
             )
             st.session_state.config_ordered_games = ordered_games
             st.rerun()
 
-    st.caption("Le premier jeu est le plus prioritaire pour les matchs supplémentaires.")
     ordered_games = _render_sortable_games(st, ordered_games)
     st.session_state.config_ordered_games = ordered_games
 
@@ -788,16 +802,27 @@ def _render_unusual_games_configuration(st) -> list[dict]:
             columns = st.columns([4, 1, 1, 1])
             with columns[0]:
                 if game.get("type") == "custom":
+                    game["icone"] = st.text_input(
+                        "Icône ou emoji",
+                        value=game.get("icone", ""),
+                        key=f"ordered_game_icon_{game['id']}",
+                    )
                     game["nom"] = st.text_input(
                         "Nom",
                         value=game.get("nom", ""),
                         key=f"ordered_game_name_{game['id']}",
                     )
                     game["regle"] = st.text_area(
-                        "Règle courte",
+                        "Objectif ou règle courte",
                         value=game.get("regle", ""),
                         height=80,
                         key=f"ordered_game_rule_{game['id']}",
+                    )
+                    game["deroulement"] = st.text_area(
+                        "Déroulement",
+                        value=game.get("deroulement", ""),
+                        height=80,
+                        key=f"ordered_game_flow_{game['id']}",
                     )
                     info_columns = st.columns(2)
                     with info_columns[0]:
@@ -813,7 +838,7 @@ def _render_unusual_games_configuration(st) -> list[dict]:
                             key=f"ordered_game_victory_{game['id']}",
                         )
                 else:
-                    st.markdown(f"**{game.get('nom', '')}**")
+                    st.markdown(f"**{_game_display_label(game)}**")
                     st.caption("Jeu du catalogue")
             with columns[1]:
                 if st.button("Monter", key=f"move_up_{game['id']}", disabled=index == 0):
@@ -847,6 +872,18 @@ def _render_unusual_games_configuration(st) -> list[dict]:
     return ordered_games
 
 
+def _render_game_catalog_details(st) -> None:
+    with st.expander("Consulter les règles du catalogue", expanded=False):
+        for game_name in catalog_game_names():
+            metadata = game_metadata_for(game_name)
+            st.markdown(f"**{metadata.get('icon', '')} {game_name}**")
+            st.write(metadata.get("short_rule", ""))
+            st.caption(
+                f"Distance : {metadata.get('distance', '')} | "
+                f"Victoire : {metadata.get('victory_condition', '')}"
+            )
+
+
 def _render_sortable_games(st, ordered_games: list[dict]) -> list[dict]:
     if len(ordered_games) < 2:
         return ordered_games
@@ -873,21 +910,38 @@ def _render_sortable_games(st, ordered_games: list[dict]) -> list[dict]:
 
 
 def sortable_game_items(ordered_games: list[dict]) -> list[str]:
-    return [
-        _sortable_game_item(game, index)
-        for index, game in enumerate(ordered_games)
+    labels_by_id = _sortable_labels_by_id(ordered_games)
+    return list(labels_by_id.values())
+
+
+def _sortable_labels_by_id(ordered_games: list[dict]) -> dict[str, str]:
+    base_labels = [
+        _game_display_label(game)
+        for game in ordered_games
     ]
-
-
-def _sortable_game_item(game: dict, index: int) -> str:
-    return (
-        f"{game['id']}{SORTABLE_GAME_SEPARATOR}"
-        f"{index + 1}. {_game_display_label(game)}"
-    )
+    duplicate_counts = {
+        label: base_labels.count(label)
+        for label in base_labels
+    }
+    seen = {}
+    labels_by_id = {}
+    for index, (game, base_label) in enumerate(zip(ordered_games, base_labels), start=1):
+        seen[base_label] = seen.get(base_label, 0) + 1
+        suffix = (
+            f" ({seen[base_label]})"
+            if duplicate_counts[base_label] > 1
+            else ""
+        )
+        labels_by_id[game["id"]] = f"{index}. {base_label}{suffix}"
+    return labels_by_id
 
 
 def _game_display_label(game: dict) -> str:
-    return str(game.get("nom", "")).strip()
+    icon = str(game.get("icone") or game.get("icon") or "").strip()
+    if not icon and game.get("type") == "catalog":
+        icon = game_metadata_for(str(game.get("nom", ""))).get("icon", "")
+    name = str(game.get("nom", "")).strip()
+    return f"{icon} {name}".strip()
 
 
 def reordered_games_from_sortable_return(
@@ -915,13 +969,17 @@ def _ordered_game_ids_from_sortable_values(
     if len(sortable_values) != len(ordered_games):
         return None
 
-    known_ids = {
-        game["id"]
-        for game in ordered_games
+    labels_by_id = _sortable_labels_by_id(ordered_games)
+    ids_by_label = {
+        label: game_id
+        for game_id, label in labels_by_id.items()
     }
+    known_ids = set(labels_by_id)
     ordered_ids = []
     for value in sortable_values:
         game_id = _game_id_from_sortable_value(value)
+        if game_id is None:
+            game_id = ids_by_label.get(value)
         if game_id is None:
             game_id = _game_id_from_display_value(ordered_games, value)
         if game_id is None or game_id not in known_ids or game_id in ordered_ids:
@@ -946,6 +1004,7 @@ def _game_id_from_display_value(ordered_games: list[dict], value: str) -> str | 
         game
         for game in ordered_games
         if _game_display_label(game) == display_label
+        or str(game.get("nom", "")).strip() == display_label
     ]
     if len(matching_games) != 1:
         return None
@@ -969,20 +1028,25 @@ def _session_ordered_games(session_state) -> list[dict]:
 
 
 def _catalog_game_entry(name: str) -> dict:
-    return {"id": f"catalog:{name}", "type": "catalog", "nom": name}
+    catalog_id = game_metadata_for(name).get("id") or name
+    return {"id": f"catalog:{catalog_id}", "type": "catalog", "nom": name}
 
 
 def _custom_game_entry(
     name: str,
     rule: str = "",
+    flow: str = "",
     distance: str = "",
     victory_condition: str = "",
+    icon: str = "",
 ) -> dict:
     return {
         "id": f"custom:{uuid4().hex}",
         "type": "custom",
+        "icone": icon.strip(),
         "nom": name.strip(),
         "regle": rule.strip(),
+        "deroulement": flow.strip(),
         "distance": distance.strip(),
         "condition_victoire": victory_condition.strip(),
     }

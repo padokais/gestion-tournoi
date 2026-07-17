@@ -175,6 +175,10 @@ def test_unusual_games_rules_are_built_from_selected_games(tmp_path):
 
     assert any("Cornhole" in value for value in values)
     assert any("Spikeball" in value for value in values)
+    assert any("Objectif :" in value for value in values)
+    assert any("Déroulement :" in value for value in values)
+    assert any("Distance : Terrain libre" in value for value in values)
+    assert any("Victoire : Première équipe à 21 points." in value for value in values)
     assert any("Faire rebondir la balle" in value for value in values)
     assert not any("Mölkky" in value for value in values)
 
@@ -216,16 +220,16 @@ def test_unusual_games_excel_keeps_ordered_games_in_parameters_and_rules(tmp_pat
         for cell in row
         if isinstance(cell.value, str)
     ]
-    kubb_index = next(index for index, value in enumerate(rule_values) if "Kubb :" in value)
+    kubb_index = next(index for index, value in enumerate(rule_values) if "Kubb" in value)
     spikeball_index = next(
         index
         for index, value in enumerate(rule_values)
-        if "Spikeball :" in value
+        if "Spikeball" in value
     )
     cornhole_index = next(
         index
         for index, value in enumerate(rule_values)
-        if "Cornhole :" in value
+        if "Cornhole" in value
     )
     assert kubb_index < spikeball_index < cornhole_index
 

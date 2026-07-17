@@ -192,14 +192,20 @@ def _game_rules_from_parsed_games(games: list[dict]) -> dict[str, dict[str, str]
             continue
 
         metadata = game_metadata_for(name).copy()
+        icon = game.get("icone", game.get("icon", ""))
         short_rule = game.get("regle", game.get("règle", game.get("short_rule", "")))
+        flow = game.get("deroulement", game.get("déroulement", game.get("flow", "")))
         distance = game.get("distance", "")
         victory_condition = game.get(
             "condition_victoire",
             game.get("victoire", game.get("victory_condition", "")),
         )
+        if icon:
+            metadata["icon"] = _as_string(icon).strip()
         if short_rule:
             metadata["short_rule"] = _as_string(short_rule).strip()
+        if flow:
+            metadata["flow"] = _as_string(flow).strip()
         if distance:
             metadata["distance"] = _as_string(distance).strip()
         if victory_condition:

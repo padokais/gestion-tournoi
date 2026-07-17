@@ -116,6 +116,9 @@ def test_sortable_games_use_stable_ids_and_keep_component_order():
     ]
     sortable_items = streamlit_app.sortable_game_items(games)
 
+    assert sortable_items == ["1. 🟦 Cornhole", "2. 🎳 Mölkky", "3. Spikeball"]
+    assert not any("catalog:" in item or "custom:" in item for item in sortable_items)
+
     reordered, warning = streamlit_app.reordered_games_from_sortable_return(
         games,
         [sortable_items[1], sortable_items[2], sortable_items[0]],
@@ -177,6 +180,18 @@ def test_sortable_games_keep_previous_order_for_ambiguous_display_label():
 
     assert reordered == games
     assert "valeur inattendue" in warning
+
+
+def test_sortable_games_keep_labels_clean_for_duplicate_names():
+    games = [
+        {"id": "custom:1", "type": "custom", "nom": "Palet", "icone": "⚪"},
+        {"id": "custom:2", "type": "custom", "nom": "Palet", "icone": "⚪"},
+    ]
+
+    assert streamlit_app.sortable_game_items(games) == [
+        "1. ⚪ Palet (1)",
+        "2. ⚪ Palet (2)",
+    ]
 
 
 def test_streamlit_ranking_style_highlights_podium_and_last_rows():
