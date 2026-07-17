@@ -1,4 +1,5 @@
 from contextlib import redirect_stdout
+from dataclasses import replace
 from datetime import date
 from io import StringIO
 from pathlib import Path
@@ -39,6 +40,15 @@ from streamlit_config import (
     configuration_to_yaml,
     generate_from_streamlit_config,
     streamlit_output_filename,
+)
+from state_persistence import (
+    StatePersistenceError,
+    UnknownStateSchemaError,
+    available_state_files,
+    load_streamlit_state,
+    load_streamlit_state_bytes,
+    save_streamlit_state,
+    state_summary_from_path,
 )
 from unusual_games_workflow import (
     export_tournament_with_results as export_unusual_games_tournament,
@@ -82,6 +92,112 @@ def save_uploaded_excel(filename: str, content: bytes) -> Path:
     return upload_path
 
 
+def _state_error_message(error: Exception) -> str:
+    if isinstance(error, UnknownStateSchemaError):
+        return (
+            "Sauvegarde incompatible avec cette version de l'application : "
+            f"{error}"
+        )
+    if isinstance(error, StatePersistenceError):
+        return str(error)
+    return "Impossible de charger la sauvegarde JSON."
+
+
+def _render_state_resume_section(st) -> None:
+    with st.expander("Reprendre un tournoi", expanded=False):
+        state_files = available_state_files()
+        selected_file = None
+        if state_files:
+            selected_file = st.selectbox(
+                "Sauvegarde locale",
+                options=state_files,
+                format_func=lambda path: path.name,
+                key="state_file_selector",
+            )
+            _render_state_summary(st, selected_file)
+            if st.button("Charger cette sauvegarde", use_container_width=True):
+                try:
+                    loaded_state = load_streamlit_state(selected_file)
+                    _restore_streamlit_state(st, loaded_state, selected_file)
+                    st.rerun()
+                except Exception as error:
+                    st.error(_state_error_message(error))
+        else:
+            st.caption("Aucune sauvegarde locale disponible.")
+
+        uploaded_file = st.file_uploader(
+            "Importer une sauvegarde JSON",
+            type=["json"],
+            key="state_upload_file",
+        )
+        if uploaded_file is not None:
+            content = uploaded_file.getvalue()
+            try:
+                loaded_state = load_streamlit_state_bytes(content)
+                _render_loaded_state_summary(st, loaded_state)
+                if st.button("Charger le fichier importé", use_container_width=True):
+                    _restore_streamlit_state(st, loaded_state, None)
+                    _auto_save_streamlit_state(st)
+                    st.rerun()
+            except Exception as error:
+                st.error(_state_error_message(error))
+
+
+def _render_state_summary(st, state_file: Path) -> None:
+    try:
+        summary = state_summary_from_path(state_file)
+    except Exception as error:
+        st.warning(_state_error_message(error))
+        return
+    _write_state_summary(st, summary)
+
+
+def _render_loaded_state_summary(st, loaded_state: dict) -> None:
+    _write_state_summary(
+        st,
+        {
+            "name": loaded_state["configuration"].name,
+            "mode": loaded_state["configuration"].mode,
+            "player_count": len(loaded_state["configuration"].players),
+            "completed_rounds": len(loaded_state["played_rounds"]),
+            "current_round": loaded_state["current_round"],
+            "saved_at": loaded_state.get("saved_at", ""),
+        },
+    )
+
+
+def _write_state_summary(st, summary: dict) -> None:
+    st.caption(
+        " | ".join(
+            [
+                f"Tournoi : {summary['name']}",
+                f"Mode : {summary['mode']}",
+                f"Joueurs : {summary['player_count']}",
+                f"Manches terminées : {summary['completed_rounds']}",
+                f"Manche courante : {summary['current_round']}",
+                f"Dernière sauvegarde : {summary['saved_at'] or 'inconnue'}",
+            ]
+        )
+    )
+
+
+def _restore_streamlit_state(st, loaded_state: dict, state_file: Path | None) -> None:
+    st.session_state.tournament = loaded_state["tournament"]
+    st.session_state.app_configuration = loaded_state["configuration"]
+    st.session_state.tournament_state = loaded_state["tournament_state"]
+    st.session_state.played_rounds = loaded_state["played_rounds"]
+    st.session_state.results = dict(loaded_state["tournament_state"].known_results)
+    st.session_state.ranking = loaded_state["ranking"]
+    st.session_state.current_unusual_round = loaded_state["current_round"]
+    st.session_state.state_id = loaded_state["state_id"]
+    if state_file is None:
+        st.session_state.pop("state_file_path", None)
+    else:
+        st.session_state.state_file_path = str(state_file)
+    st.session_state.pop("interactive_export", None)
+    st.session_state.pop("generated_tournament", None)
+
+
 def render_app() -> None:
     import streamlit as st
 
@@ -94,6 +210,7 @@ def render_app() -> None:
     _apply_global_style(st)
     st.title("Gestionnaire de tournois 2v2")
     st.write("Configurez et pilotez votre tournoi directement dans l’application.")
+    _render_state_resume_section(st)
     _render_configuration_form(st)
 
     tournament = st.session_state.tournament
@@ -210,6 +327,8 @@ def _render_configuration_form(st) -> None:
         yaml_configuration = build_streamlit_config(**configuration_arguments)
     except Exception:
         yaml_configuration = None
+    else:
+        _sync_future_absences_and_save(st, yaml_configuration)
 
     action_column, yaml_column = st.columns(2)
     with action_column:
@@ -219,6 +338,7 @@ def _render_configuration_form(st) -> None:
                 with st.spinner("Génération du tournoi..."):
                     tournament = generate_from_streamlit_config(configuration)
                 _store_new_tournament(st, tournament, configuration)
+                _auto_save_streamlit_state(st)
                 st.rerun()
             except Exception as error:
                 st.error(str(error))
@@ -246,9 +366,92 @@ def _store_new_tournament(st, tournament, configuration) -> None:
     )
     st.session_state.pop("interactive_export", None)
     st.session_state.pop("generated_tournament", None)
+    st.session_state.pop("state_file_path", None)
+    st.session_state.state_id = uuid4().hex
 
     if tournament.mode == "jeux_insolites":
         st.session_state.current_unusual_round = 0
+
+
+def _auto_save_streamlit_state(st) -> Path | None:
+    tournament = st.session_state.get("tournament")
+    configuration = st.session_state.get("app_configuration")
+    if tournament is None or configuration is None:
+        return None
+
+    current_round = _current_round_for_state(st)
+    output_path = save_streamlit_state(
+        tournament=tournament,
+        configuration=configuration,
+        tournament_state=st.session_state.tournament_state,
+        played_rounds=st.session_state.played_rounds,
+        ranking=st.session_state.ranking,
+        current_round=current_round,
+        state_id=st.session_state.get("state_id"),
+        path=st.session_state.get("state_file_path"),
+    )
+    st.session_state.state_file_path = str(output_path)
+    return output_path
+
+
+def _current_round_for_state(st) -> int:
+    tournament = st.session_state.get("tournament")
+    played_round_count = len(st.session_state.get("played_rounds", []))
+    if tournament is None:
+        return played_round_count
+    if tournament.mode == "jeux_insolites":
+        return st.session_state.get("current_unusual_round", played_round_count)
+    return min(played_round_count, max(0, len(tournament.rounds) - 1))
+
+
+def _state_file_bytes(st) -> bytes | None:
+    state_file = st.session_state.get("state_file_path")
+    if not state_file:
+        return None
+    path = Path(state_file)
+    if not path.exists():
+        return None
+    return path.read_bytes()
+
+
+def _sync_future_absences_and_save(st, candidate_configuration) -> None:
+    tournament = st.session_state.get("tournament")
+    configuration = st.session_state.get("app_configuration")
+    if tournament is None or configuration is None or candidate_configuration is None:
+        return
+    if not _same_tournament_configuration(configuration, candidate_configuration):
+        return
+    if configuration.absences == candidate_configuration.absences:
+        return
+    played_round_count = len(st.session_state.played_rounds)
+    changed_rounds = {
+        round_number
+        for absence in candidate_configuration.absences
+        for round_number in absence.get("manches", [])
+        if isinstance(round_number, int)
+    }
+    if any(round_number <= played_round_count for round_number in changed_rounds):
+        st.warning("Les absences de manches déjà validées ne sont pas modifiées.")
+        return
+
+    st.session_state.app_configuration = replace(
+        configuration,
+        absences=candidate_configuration.absences,
+    )
+    tournament.absences = candidate_configuration.absences
+    _auto_save_streamlit_state(st)
+
+
+def _same_tournament_configuration(left, right) -> bool:
+    return (
+        left.mode == right.mode
+        and left.name == right.name
+        and left.date == right.date
+        and left.players == right.players
+        and left.games == right.games
+        and left.courts == right.courts
+        and left.round_count == right.round_count
+    )
 
 
 def _render_badminton_app(st, tournament, configuration) -> None:
@@ -277,6 +480,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
                     played_round_count,
                     match_count=_planned_match_count(configuration, played_round_count),
                 )
+                _auto_save_streamlit_state(st)
                 st.rerun()
             except Exception as error:
                 st.error(str(error))
@@ -306,6 +510,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
                 output_path,
             )
             _store_generated_file(st, output_path, key="interactive_export")
+            _auto_save_streamlit_state(st)
             st.success(f"Fichier créé : {output_path}")
         except Exception as error:
             st.error(str(error))
@@ -315,6 +520,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
         "interactive_export",
         "Télécharger le fichier Excel",
     )
+    _render_state_download(st)
 
 
 def _render_unusual_games_app(st, tournament) -> None:
@@ -371,6 +577,7 @@ def _render_unusual_games_app(st, tournament) -> None:
             )
             export_unusual_games_tournament(tournament, output_path)
             _store_generated_file(st, output_path)
+            _auto_save_streamlit_state(st)
             st.success(f"Fichier créé : {output_path}")
         except Exception as error:
             st.error(str(error))
@@ -380,6 +587,7 @@ def _render_unusual_games_app(st, tournament) -> None:
         "generated_tournament",
         "Télécharger le fichier Excel",
     )
+    _render_state_download(st)
 
 
 def _render_unusual_games_resume(st, tournament) -> None:
@@ -503,6 +711,7 @@ def _render_unusual_current_round(st, current_round, played_round_count: int) ->
                 played_round_count + 1,
                 len(st.session_state.tournament.rounds) - 1,
             )
+            _auto_save_streamlit_state(st)
             st.rerun()
         except Exception as error:
             st.error(str(error))
@@ -1000,6 +1209,7 @@ def _render_current_round(st, current_round, played_round_count: int) -> None:
                 st.session_state.tournament,
                 played_round_count + 1,
             )
+            _auto_save_streamlit_state(st)
             st.rerun()
         except Exception as error:
             st.error(str(error))
@@ -1208,6 +1418,20 @@ def _render_download(st, key: str, label: str) -> None:
         data=generated_file["data"],
         file_name=generated_file["name"],
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        use_container_width=True,
+    )
+
+
+def _render_state_download(st) -> None:
+    state_data = _state_file_bytes(st)
+    if state_data is None:
+        return
+    state_path = Path(st.session_state.state_file_path)
+    st.download_button(
+        "Télécharger la sauvegarde JSON",
+        data=state_data,
+        file_name=state_path.name,
+        mime="application/json",
         use_container_width=True,
     )
 

@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 venv/
 output/
+state/
 ~$*.xlsx
 *.tmp
 .idea/
