@@ -1,5 +1,6 @@
 import streamlit_app
 from badminton_rounds import MINIMAL_DURATION, badminton_round_plan
+from streamlit_config import build_streamlit_config
 
 
 def test_streamlit_module_exposes_main_functions():
@@ -82,6 +83,113 @@ def test_badminton_plan_summary_contains_calculated_values():
         "Matchs totaux": 11,
         "Terrains inutilisés": 4,
     }
+
+
+def test_user_labels_and_steps_do_not_expose_internal_mode_names():
+    assert streamlit_app.mode_label("jeux_insolites") == "Jeux insolites"
+    assert streamlit_app.mode_label("badminton") == "Badminton"
+    visible_text = " ".join(streamlit_app.USER_MODE_LABELS.values())
+
+    assert "jeux_insolites" not in visible_text
+    assert "badminton" not in visible_text
+    assert streamlit_app.CONFIGURATION_STEPS == [
+        "1. Choisir le type de tournoi",
+        "2. Renseigner les informations générales",
+        "3. Ajouter les joueurs",
+        "4. Choisir les jeux ou les terrains",
+        "5. Indiquer les absences",
+        "6. Vérifier le résumé",
+        "7. Lancer le tournoi",
+    ]
+
+
+def test_player_list_validation_counts_players_and_reports_duplicates():
+    validation = streamlit_app.player_list_validation("Claire\nAlice\n\nClaire")
+
+    assert validation["count"] == 3
+    assert validation["empty_line_count"] == 1
+    assert validation["duplicates"] == ["Claire"]
+    assert not validation["is_valid"]
+    assert any("Doublons" in message for message in validation["messages"])
+
+
+def test_configuration_summary_reports_invalid_configuration():
+    arguments = {
+        "mode": "jeux_insolites",
+        "name": "Tournoi",
+        "tournament_date": "2026-08-15",
+        "rounds": "auto",
+        "players_text": "Alice\nBob",
+        "absences": [],
+    }
+
+    summary = streamlit_app.configuration_summary(
+        arguments,
+        None,
+        "Ajoutez davantage de joueurs.",
+    )
+
+    assert not summary["is_valid"]
+    assert summary["error"] == "Ajoutez davantage de joueurs."
+    assert summary["common"]["Mode"] == "Jeux insolites"
+    assert summary["common"]["Joueurs"] == 2
+
+
+def test_configuration_summary_for_unusual_games_uses_user_labels():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text="\n".join(f"Joueur {index}" for index in range(8)),
+        selected_games=["Cornhole", "Kubb"],
+    )
+    summary = streamlit_app.configuration_summary(
+        {
+            "mode": "jeux_insolites",
+            "name": "Tournoi",
+            "tournament_date": "2026-08-15",
+            "rounds": 2,
+            "players_text": "\n".join(f"Joueur {index}" for index in range(8)),
+            "absences": [{"joueur": "Joueur 1", "manches": [1]}],
+        },
+        configuration,
+        None,
+    )
+
+    assert summary["is_valid"]
+    assert summary["common"]["Mode"] == "Jeux insolites"
+    assert summary["details"]["Jeux"] == 2
+    assert summary["details"]["Matchs estimés"] == 4
+
+
+def test_game_card_data_marks_selected_game_and_keeps_details_accessible():
+    card = streamlit_app.game_card_data("Cornhole", {"Cornhole"})
+
+    assert card["selected"]
+    assert card["icon"]
+    assert card["name"] == "Cornhole"
+    assert "Objectif :" in card["details"]
+    assert "Distance :" in card["details"]
+
+
+def test_remove_absence_constraint_shifts_following_values():
+    session_state = {
+        "config_absence_count": 3,
+        "absence_player_0": "Alice",
+        "absence_rounds_0": [1],
+        "absence_player_1": "Bob",
+        "absence_rounds_1": [2],
+        "absence_player_2": "Claire",
+        "absence_rounds_2": [3],
+    }
+
+    streamlit_app.remove_absence_constraint(session_state, 1, 3)
+
+    assert session_state["config_absence_count"] == 2
+    assert session_state["absence_player_1"] == "Claire"
+    assert session_state["absence_rounds_1"] == [3]
+    assert "absence_player_2" not in session_state
 
 
 def test_ordered_game_helpers_add_reorder_and_remove_custom_game():
