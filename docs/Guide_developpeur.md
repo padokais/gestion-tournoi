@@ -109,7 +109,19 @@ La suite complète se lance avec :
 
 ```bash
 pytest
+pytest -m "not slow"  # boucle de développement
+pytest -m e2e         # recette fonctionnelle Streamlit et Excel
 ```
+
+Les tests de `tests/e2e/` utilisent `streamlit.testing.v1.AppTest`. Ils isolent
+les sauvegardes dans un répertoire temporaire et forcent le backend HTML pour
+simuler l'ancien processeur sans importer PyArrow. Le comparateur
+`assert_excel_matches_tournament` valide le classeur contre l'état Python et
+signale le contexte métier (manche, terrain, joueur ou rubrique) en cas d'écart.
+
+`streamlit-sortables` n'est pas construit en backend HTML, car les composants
+Streamlit nécessitent PyArrow. Les boutons Monter/Descendre restent disponibles
+et leur logique, leurs identifiants et leur propagation YAML/Excel sont testés.
 
 ## Ajouter une fonctionnalité
 

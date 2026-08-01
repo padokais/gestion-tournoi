@@ -57,7 +57,7 @@ from unusual_games_workflow import (
     tournament_state as unusual_games_tournament_state,
     validate_current_round as validate_unusual_games_round,
 )
-from table_rendering import render_ranking_table
+from table_rendering import render_ranking_table, table_backend
 
 
 SORTABLE_GAME_SEPARATOR = "\x1f"
@@ -132,7 +132,11 @@ def _render_state_resume_section(st) -> None:
                 key="state_file_selector",
             )
             _render_state_summary(st, selected_file)
-            if st.button("Reprendre cette sauvegarde", use_container_width=True):
+            if st.button(
+                "Reprendre cette sauvegarde",
+                key="resume_local_state",
+                use_container_width=True,
+            ):
                 try:
                     loaded_state = load_streamlit_state(selected_file)
                     _restore_streamlit_state(st, loaded_state, selected_file)
@@ -152,7 +156,11 @@ def _render_state_resume_section(st) -> None:
             try:
                 loaded_state = load_streamlit_state_bytes(content)
                 _render_loaded_state_summary(st, loaded_state)
-                if st.button("Reprendre le fichier importé", use_container_width=True):
+                if st.button(
+                    "Reprendre le fichier importé",
+                    key="resume_uploaded_state",
+                    use_container_width=True,
+                ):
                     _restore_streamlit_state(st, loaded_state, None)
                     _auto_save_streamlit_state(st)
                     st.rerun()
@@ -380,6 +388,7 @@ def _render_configuration_form(st) -> None:
     with action_column:
         if st.button(
             "Lancer le tournoi",
+            key="launch_tournament",
             type="primary",
             disabled=yaml_configuration is None,
             use_container_width=True,
@@ -629,6 +638,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
         )
         if st.button(
             "Générer la manche suivante",
+            key="generate_next_badminton_round",
             type="primary",
             disabled=round_limit_reached,
             use_container_width=True,
@@ -653,6 +663,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
     export_disabled = not st.session_state.played_rounds
     if st.button(
         "Exporter vers Excel",
+        key="export_badminton_excel",
         disabled=export_disabled,
         use_container_width=True,
     ):
@@ -720,7 +731,11 @@ def _render_unusual_games_app(st, tournament) -> None:
     st.subheader("Classement")
     render_ranking_table(st, st.session_state.ranking)
 
-    if st.button("Exporter vers Excel", use_container_width=True):
+    if st.button(
+        "Exporter vers Excel",
+        key="export_unusual_excel",
+        use_container_width=True,
+    ):
         try:
             export_directory = Path(tempfile.mkdtemp(prefix="tournoi-export-"))
             output_path = export_directory / streamlit_output_filename(
@@ -833,7 +848,12 @@ def _render_unusual_current_round(st, current_round, played_round_count: int) ->
 
     _render_round_inactive_players(st, current_round)
 
-    if st.button("Valider la manche", type="primary", use_container_width=True):
+    if st.button(
+        "Valider la manche",
+        key="validate_unusual_round",
+        type="primary",
+        use_container_width=True,
+    ):
         if any(winner is None for winner in winners):
             st.error("Renseignez le résultat de chaque match.")
             return
@@ -892,6 +912,7 @@ def _render_unusual_games_configuration(st) -> list[dict]:
     with add_columns[1]:
         if st.button(
             "Ajouter",
+            key="add_catalog_game",
             disabled=selected_catalog_game is None,
             use_container_width=True,
         ):
@@ -922,6 +943,7 @@ def _render_unusual_games_configuration(st) -> list[dict]:
             )
         if st.button(
             "Ajouter le jeu personnalisé",
+            key="add_custom_game",
             disabled=not custom_name.strip(),
             use_container_width=True,
         ):
@@ -1049,6 +1071,12 @@ def _render_game_catalog_details(st, selected_games: set[str]) -> None:
 
 def _render_sortable_games(st, ordered_games: list[dict]) -> list[dict]:
     if len(ordered_games) < 2:
+        return ordered_games
+
+    # Streamlit custom components serialize through PyArrow. On the legacy
+    # backend even constructing streamlit-sortables could therefore SIGILL.
+    if table_backend() == "html":
+        st.info("Glisser-déposer indisponible : utilisez Monter / Descendre.")
         return ordered_games
 
     try:
@@ -1437,6 +1465,7 @@ def _render_current_round(st, current_round, played_round_count: int) -> None:
 
     if st.button(
         "Valider la manche",
+        key="validate_badminton_round",
         type="primary",
         use_container_width=True,
     ):

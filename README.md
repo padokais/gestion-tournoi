@@ -164,9 +164,13 @@ Les captures seront ajoutées ici :
 
 ```bash
 pytest
+pytest -m "not slow"
+pytest -m e2e
 ```
 
-Le projet possède actuellement plus de 99 tests automatisés.
+Les scénarios `e2e` pilotent réellement l'interface avec `AppTest` de Streamlit :
+configuration, résultats, classement HTML sans PyArrow, sauvegarde/reprise JSON
+et export Excel. La CI les exécute sous Linux et Windows avec Python 3.12.
 
 ## Licence
 

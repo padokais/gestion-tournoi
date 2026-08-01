@@ -1,5 +1,13 @@
 # Changelog
 
+## v5.16
+
+- Ajout d'une recette AppTest pour les parcours badminton et jeux insolites.
+- Validation centralisée des exports Excel par rapport à l'état Python.
+- Tests de sauvegarde/reprise JSON, absences, classement et ordre des jeux.
+- Désactivation sûre de `streamlit-sortables` sur le backend HTML sans PyArrow.
+- Ajout des catégories `ui`, `e2e`, `slow` et d'une CI Linux/Windows Python 3.12.
+
 ## v5.15.1
 
 - Ajout d'un backend HTML responsive pour les classements sans import PyArrow.

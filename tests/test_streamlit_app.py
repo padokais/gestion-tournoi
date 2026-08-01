@@ -321,3 +321,19 @@ def test_streamlit_ranking_style_highlights_podium_and_last_rows():
         streamlit_app.RANKING_ROW_COLORS["bronze"],
         streamlit_app.RANKING_ROW_COLORS["last"],
     ]
+
+
+def test_html_backend_skips_sortable_component(monkeypatch):
+    messages = []
+    games = [
+        {"id": "catalog:one", "nom": "Un"},
+        {"id": "catalog:two", "nom": "Deux"},
+    ]
+    monkeypatch.setattr(streamlit_app, "table_backend", lambda: "html")
+
+    class FakeStreamlit:
+        def info(self, message):
+            messages.append(message)
+
+    assert streamlit_app._render_sortable_games(FakeStreamlit(), games) == games
+    assert messages == ["Glisser-déposer indisponible : utilisez Monter / Descendre."]
