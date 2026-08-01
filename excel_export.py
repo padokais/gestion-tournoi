@@ -10,7 +10,7 @@ from config import (
     TOURNAMENT_NAME,
     TOURNAMENT_OUTPUT,
 )
-from game_catalog import game_metadata_for
+from game_catalog import formatted_game_rule, game_metadata_for
 from models import Tournament
 from unusual_games_ranking import UNUSUAL_GAMES_RANKING_HEADERS, unusual_games_ranking_rows
 
@@ -697,12 +697,7 @@ class ExcelExporter:
         paragraphs = []
         for game in games:
             metadata = (tournament.game_rules or {}).get(game) or game_metadata_for(game)
-            rule = metadata.get("short_rule") or "Règle à compléter."
-            distance = metadata.get("distance") or "Distance à préciser."
-            victory_condition = metadata.get("victory_condition") or "Condition de victoire à préciser."
-            paragraphs.append(
-                f"{game} : {rule} Distance : {distance}. Victoire : {victory_condition}"
-            )
+            paragraphs.append(formatted_game_rule(game, metadata))
 
         return paragraphs or ["Aucun jeu sélectionné."]
 
@@ -961,6 +956,13 @@ class ExcelExporter:
             if match.game is not None
         ]
         used_game_set = set(used_games)
+
+        if tournament.game_order:
+            return [
+                game
+                for game in tournament.game_order
+                if game in used_game_set
+            ]
 
         if used_game_set and used_game_set <= set(GAMES):
             return [

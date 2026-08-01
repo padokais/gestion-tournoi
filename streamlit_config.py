@@ -42,6 +42,7 @@ def build_streamlit_config(
     games_text: str = "",
     selected_games: list[str] | None = None,
     custom_games: list[dict] | None = None,
+    ordered_games: list[dict] | None = None,
     courts: int | None = None,
     absences: list[dict] | None = None,
     badminton_round_strategy: str | None = None,
@@ -52,6 +53,7 @@ def build_streamlit_config(
         games_text=games_text,
         selected_games=selected_games,
         custom_games=custom_games,
+        ordered_games=ordered_games,
     )
     parsed_absences = _clean_absences(absences or [])
     round_count = _parse_round_count(rounds)
@@ -125,6 +127,7 @@ def generate_from_streamlit_config(
     tournament.name = configuration.name
     tournament.date = configuration.date
     tournament.match_counts_by_round = configuration.badminton_matches_by_round
+    tournament.game_order = list(configuration.games)
     tournament.game_rules = configuration.game_rules
     tournament.absences = configuration.absences
     return tournament
@@ -181,9 +184,13 @@ def _games_and_rules(
     games_text: str,
     selected_games: list[str] | None,
     custom_games: list[dict] | None,
+    ordered_games: list[dict] | None,
 ) -> tuple[list[str], dict[str, dict[str, str]]]:
     if mode != "jeux_insolites":
         return [], {}
+
+    if ordered_games is not None:
+        return _ordered_games_and_rules(ordered_games)
 
     games = (
         [game.strip() for game in selected_games or [] if game.strip()]
@@ -204,7 +211,9 @@ def _games_and_rules(
         games.append(name)
         rules[name] = {
             "name": name,
+            "icon": str(custom_game.get("icone", custom_game.get("icon", ""))).strip(),
             "short_rule": str(custom_game.get("regle", "")).strip(),
+            "flow": str(custom_game.get("deroulement", custom_game.get("flow", ""))).strip(),
             "distance": str(custom_game.get("distance", "")).strip(),
             "victory_condition": str(custom_game.get("condition_victoire", "")).strip(),
         }
@@ -212,15 +221,55 @@ def _games_and_rules(
     return games, rules
 
 
+def _ordered_games_and_rules(
+    ordered_games: list[dict],
+) -> tuple[list[str], dict[str, dict[str, str]]]:
+    games = []
+    rules = {}
+
+    for game in ordered_games:
+        name = str(game.get("nom", "")).strip()
+        if not name:
+            games.append("")
+            continue
+
+        games.append(name)
+        metadata = game_metadata_for(name).copy()
+        if game.get("type") == "custom" or any(
+            str(game.get(field, "")).strip()
+            for field in ("icone", "icon", "regle", "deroulement", "flow", "distance", "condition_victoire")
+        ):
+            metadata.update(
+                {
+                    "name": name,
+                    "icon": str(game.get("icone", game.get("icon", ""))).strip(),
+                    "short_rule": str(game.get("regle", "")).strip(),
+                    "flow": str(game.get("deroulement", game.get("flow", ""))).strip(),
+                    "distance": str(game.get("distance", "")).strip(),
+                    "victory_condition": str(game.get("condition_victoire", "")).strip(),
+                }
+            )
+
+        if metadata:
+            rules[name] = metadata
+
+    return games, rules
+
+
 def _game_yaml_entry(game: str, metadata: dict[str, str]) -> str | dict[str, str]:
     if not metadata:
         return game
-    return {
+    entry = {
         "nom": game,
         "regle": metadata.get("short_rule", ""),
         "distance": metadata.get("distance", ""),
         "condition_victoire": metadata.get("victory_condition", ""),
     }
+    if metadata.get("icon"):
+        entry["icone"] = metadata["icon"]
+    if metadata.get("flow"):
+        entry["deroulement"] = metadata["flow"]
+    return entry
 
 
 def _clean_absences(absences: list[dict]) -> list[dict]:

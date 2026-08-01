@@ -69,12 +69,47 @@ def test_builds_unusual_games_configuration_with_custom_game():
     )
 
     assert configuration.games == ["Cornhole", "Spikeball"]
-    assert configuration.game_rules["Spikeball"] == {
-        "name": "Spikeball",
-        "short_rule": "Faire rebondir la balle sur le filet.",
-        "distance": "Terrain libre",
-        "victory_condition": "Première équipe à 21 points.",
+    assert configuration.game_rules["Spikeball"]["name"] == "Spikeball"
+    assert configuration.game_rules["Spikeball"]["short_rule"] == (
+        "Faire rebondir la balle sur le filet."
+    )
+    assert configuration.game_rules["Spikeball"]["distance"] == "Terrain libre"
+    assert configuration.game_rules["Spikeball"]["victory_condition"] == (
+        "Première équipe à 21 points."
+    )
+
+
+def test_builds_unusual_games_configuration_from_ordered_mixed_games():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi test",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text=names(8),
+        ordered_games=[
+            {"id": "catalog:Kubb", "type": "catalog", "nom": "Kubb"},
+            {
+                "id": "custom:1",
+                "type": "custom",
+                "nom": "Spikeball",
+                "regle": "Faire rebondir la balle sur le filet.",
+                "distance": "Terrain libre",
+                "condition_victoire": "Première équipe à 21 points.",
+            },
+            {"id": "catalog:Cornhole", "type": "catalog", "nom": "Cornhole"},
+        ],
+    )
+
+    assert configuration.games == ["Kubb", "Spikeball", "Cornhole"]
+    assert list(configuration.game_match_counts) == ["Kubb", "Spikeball", "Cornhole"]
+    assert configuration.game_match_counts == {
+        "Kubb": 2,
+        "Spikeball": 1,
+        "Cornhole": 1,
     }
+    assert configuration.game_rules["Spikeball"]["short_rule"].startswith(
+        "Faire rebondir"
+    )
 
 
 def test_builds_badminton_configuration_without_games():
@@ -182,6 +217,7 @@ def test_generates_tournament_from_streamlit_configuration():
 
     assert tournament.name == "Tournoi personnalisé"
     assert tournament.date == "2026-08-15"
+    assert tournament.game_order == ["Kubb", "Cornhole"]
     assert len(tournament.rounds) == 2
     assert {
         match.game
@@ -280,3 +316,56 @@ def test_exports_unusual_games_configuration_with_rules_and_absences_as_yaml():
     assert "condition_victoire: Première équipe à 21 points." in yaml_content
     assert "contraintes:" in yaml_content
     assert "joueur: Joueur 2" in yaml_content
+
+
+def test_exports_unusual_games_yaml_preserves_ordered_games():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi test",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text=names(8),
+        ordered_games=[
+            {"id": "catalog:Kubb", "type": "catalog", "nom": "Kubb"},
+            {
+                "id": "custom:1",
+                "type": "custom",
+                "nom": "Spikeball",
+                "regle": "Faire rebondir la balle sur le filet.",
+            },
+            {"id": "catalog:Cornhole", "type": "catalog", "nom": "Cornhole"},
+        ],
+    )
+
+    yaml_content = configuration_to_yaml(configuration)
+
+    assert yaml_content.index("nom: Kubb") < yaml_content.index("nom: Spikeball")
+    assert yaml_content.index("nom: Spikeball") < yaml_content.index("nom: Cornhole")
+
+
+def test_exports_custom_game_icon_and_flow_as_yaml():
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi test",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text=names(8),
+        ordered_games=[
+            {
+                "id": "custom:1",
+                "type": "custom",
+                "icone": "⚪",
+                "nom": "Pétanque maison",
+                "regle": "Placer les boules au plus près.",
+                "deroulement": "Chaque équipe lance ses boules à tour de rôle.",
+                "distance": "Selon le terrain",
+                "condition_victoire": "Meilleur score.",
+            },
+        ],
+    )
+
+    yaml_content = configuration_to_yaml(configuration)
+
+    assert "icone: ⚪" in yaml_content
+    assert "deroulement: Chaque équipe lance ses boules à tour de rôle." in yaml_content
+    assert "condition_victoire: Meilleur score." in yaml_content

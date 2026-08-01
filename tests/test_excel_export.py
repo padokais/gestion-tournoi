@@ -114,6 +114,19 @@ def test_badminton_export_uses_specific_ranking_calculations_and_rules(tmp_path)
         expected_first_row[header]
         for header in BADMINTON_RANKING_HEADERS
     ]
+    assert {
+        cell.fill.fgColor.rgb for cell in ranking[2]
+    } == {"00FFD966"}
+    assert {
+        cell.fill.fgColor.rgb for cell in ranking[3]
+    } == {"00D9E1F2"}
+    assert {
+        cell.fill.fgColor.rgb for cell in ranking[4]
+    } == {"00F4B183"}
+    assert {
+        cell.fill.fgColor.rgb
+        for cell in ranking[ranking.max_row]
+    } == {"00F4CCCC"}
 
     rule_values = [
         cell.value
@@ -162,8 +175,63 @@ def test_unusual_games_rules_are_built_from_selected_games(tmp_path):
 
     assert any("Cornhole" in value for value in values)
     assert any("Spikeball" in value for value in values)
+    assert any("Objectif :" in value for value in values)
+    assert any("Déroulement :" in value for value in values)
+    assert any("Distance : Terrain libre" in value for value in values)
+    assert any("Victoire : Première équipe à 21 points." in value for value in values)
     assert any("Faire rebondir la balle" in value for value in values)
     assert not any("Mölkky" in value for value in values)
+
+
+def test_unusual_games_excel_keeps_ordered_games_in_parameters_and_rules(tmp_path):
+    configuration = build_streamlit_config(
+        mode="jeux_insolites",
+        name="Tournoi règles",
+        tournament_date="2026-08-15",
+        rounds=2,
+        players_text="\n".join(f"Joueur {index + 1}" for index in range(8)),
+        ordered_games=[
+            {"id": "catalog:Kubb", "type": "catalog", "nom": "Kubb"},
+            {
+                "id": "custom:1",
+                "type": "custom",
+                "nom": "Spikeball",
+                "regle": "Faire rebondir la balle sur le filet.",
+            },
+            {"id": "catalog:Cornhole", "type": "catalog", "nom": "Cornhole"},
+        ],
+    )
+    tournament = generate_from_streamlit_config(configuration)
+
+    output_path = ExcelExporter(tmp_path / "tournoi-ordre.xlsx").export(tournament)
+    workbook = load_workbook(output_path)
+
+    parameters = workbook["Paramètres"]
+    assert [parameters.cell(row=row, column=3).value for row in range(2, 5)] == [
+        "Kubb",
+        "Spikeball",
+        "Cornhole",
+    ]
+
+    rules = workbook["Règles"]
+    rule_values = [
+        cell.value
+        for row in rules.iter_rows()
+        for cell in row
+        if isinstance(cell.value, str)
+    ]
+    kubb_index = next(index for index, value in enumerate(rule_values) if "Kubb" in value)
+    spikeball_index = next(
+        index
+        for index, value in enumerate(rule_values)
+        if "Spikeball" in value
+    )
+    cornhole_index = next(
+        index
+        for index, value in enumerate(rule_values)
+        if "Cornhole" in value
+    )
+    assert kubb_index < spikeball_index < cornhole_index
 
 
 def test_default_excel_file_uses_tournament_name(tournament, monkeypatch, tmp_path):
@@ -370,10 +438,19 @@ def assert_dynamic_workbook(workbook, tournament, games, game_match_counts):
     assert f"Calculs!$F$2:$F${last_calculation_row},1" in ranking["B2"].value
     assert f"Calculs!$B$2:$B${last_calculation_row},-1" in ranking["B2"].value
     assert f"Calculs!$A$2:$A${last_calculation_row},1" in ranking["B2"].value
-    assert ranking["A2"].fill.fgColor.rgb == "00FFD966"
-    assert ranking["A3"].fill.fgColor.rgb == "00D9E1F2"
-    assert ranking["A4"].fill.fgColor.rgb == "00F4B183"
-    assert ranking.cell(row=last_calculation_row, column=1).fill.fgColor.rgb == "00F4CCCC"
+    assert {
+        cell.fill.fgColor.rgb for cell in ranking[2]
+    } == {"00FFD966"}
+    assert {
+        cell.fill.fgColor.rgb for cell in ranking[3]
+    } == {"00D9E1F2"}
+    assert {
+        cell.fill.fgColor.rgb for cell in ranking[4]
+    } == {"00F4B183"}
+    assert {
+        cell.fill.fgColor.rgb
+        for cell in ranking[last_calculation_row]
+    } == {"00F4CCCC"}
     assert ranking["F1"].alignment.wrap_text
     assert ranking["G1"].alignment.wrap_text
     assert ranking["F1"].alignment.vertical == "center"
