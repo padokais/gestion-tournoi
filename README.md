@@ -26,6 +26,25 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+### Compatibilité des anciens processeurs
+
+L'interface choisit automatiquement son rendu de classement. Elle conserve le
+tableau interactif Streamlit quand PyArrow peut être importé et utilise sinon un
+tableau HTML responsive, sans charger PyArrow dans le processus principal. Le
+test d'import est isolé dans un sous-processus afin qu'une instruction CPU non
+prise en charge ne fasse pas tomber l'application.
+
+Le choix peut être forcé pour diagnostiquer ou tester une installation :
+
+```bash
+TOURNOI_TABLE_BACKEND=html streamlit run streamlit_app.py
+TOURNOI_TABLE_BACKEND=dataframe streamlit run streamlit_app.py
+```
+
+Sous Windows (PowerShell), utiliser
+`$env:TOURNOI_TABLE_BACKEND = "html"`. Le mode `html` est recommandé sur un
+processeur sans SSE4.2. La borne `numpy<2.4` est intentionnelle.
+
 ## Configuration
 
 La configuration se fait dans `config_tournoi.yaml`.

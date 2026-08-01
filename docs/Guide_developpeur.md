@@ -72,6 +72,26 @@ Le mode `continue` utilise cet état pour conserver les manches jouées et recal
 
 ## Stratégie de tests
 
+### Backend des tableaux Streamlit
+
+`table_rendering.py` isole le rendu des classements. En mode automatique, un
+sous-processus tente uniquement `import pyarrow`. Un code de sortie non nul,
+y compris un arrêt par `SIGILL`, sélectionne le rendu HTML. Le processus du
+serveur n'importe donc jamais PyArrow sur ce chemin. Le HTML échappe les noms et
+les valeurs avant d'activer `unsafe_allow_html`.
+
+Ce choix évite de figer toutes les machines sur une vieille roue PyArrow : les
+PC compatibles gardent le rendu `st.dataframe`, tandis que Linux et Windows
+peuvent utiliser le repli. `TOURNOI_TABLE_BACKEND=html` rend les tests et le
+diagnostic reproductibles.
+
+Matrice de validation manuelle : dans un environnement virtuel neuf, tester
+`python -c "import numpy"`, `python -c "import streamlit_app"`, le démarrage du
+serveur, les deux modes, le classement, la génération, la sauvegarde JSON et
+l'export Excel. Répéter avec `TOURNOI_TABLE_BACKEND=html`, puis avec le backend
+automatique sur une machine moderne. Un test sur matériel/OS absent ne doit pas
+être annoncé comme exécuté.
+
 Les tests couvrent :
 
 - la configuration ;

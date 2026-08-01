@@ -1,5 +1,13 @@
 # Changelog
 
+## v5.15.1
+
+- Ajout d'un backend HTML responsive pour les classements sans import PyArrow.
+- Détection sûre de PyArrow dans un sous-processus et conservation de
+  `st.dataframe` sur les machines compatibles.
+- Conservation de `numpy<2.4` et de `streamlit-sortables` dans les dépendances.
+- Documentation de la compatibilité anciens processeurs et de la matrice de tests.
+
 ## v4.0.0
 
 - Ajout du mode dynamique de tournoi.

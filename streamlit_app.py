@@ -57,6 +57,7 @@ from unusual_games_workflow import (
     tournament_state as unusual_games_tournament_state,
     validate_current_round as validate_unusual_games_round,
 )
+from table_rendering import render_ranking_table
 
 
 SORTABLE_GAME_SEPARATOR = "\x1f"
@@ -647,11 +648,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
 
     st.subheader("Classement")
     _render_badminton_tiebreakers(st)
-    st.dataframe(
-        _styled_ranking_dataframe(st.session_state.ranking),
-        hide_index=True,
-        use_container_width=True,
-    )
+    render_ranking_table(st, st.session_state.ranking)
 
     export_disabled = not st.session_state.played_rounds
     if st.button(
@@ -721,11 +718,7 @@ def _render_unusual_games_app(st, tournament) -> None:
             st.rerun()
 
     st.subheader("Classement")
-    st.dataframe(
-        _styled_ranking_dataframe(st.session_state.ranking),
-        hide_index=True,
-        use_container_width=True,
-    )
+    render_ranking_table(st, st.session_state.ranking)
 
     if st.button("Exporter vers Excel", use_container_width=True):
         try:

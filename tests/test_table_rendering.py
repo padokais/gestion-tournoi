@@ -1,0 +1,96 @@
+import sys
+from pathlib import Path
+
+import table_rendering
+
+
+def setup_function():
+    table_rendering.pyarrow_is_usable.cache_clear()
+
+
+def test_backend_uses_html_when_isolated_import_fails(monkeypatch):
+    calls = []
+
+    class Result:
+        returncode = -4
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return Result()
+
+    monkeypatch.delenv(table_rendering.TABLE_BACKEND_ENV, raising=False)
+    monkeypatch.setattr(table_rendering.subprocess, "run", fake_run)
+
+    assert table_rendering.table_backend() == "html"
+    assert calls[0][0] == [sys.executable, "-c", "import pyarrow"]
+    assert "pyarrow" not in sys.modules
+
+
+def test_backend_uses_dataframe_when_isolated_import_succeeds(monkeypatch):
+    monkeypatch.delenv(table_rendering.TABLE_BACKEND_ENV, raising=False)
+    monkeypatch.setattr(
+        table_rendering.subprocess,
+        "run",
+        lambda *args, **kwargs: type("Result", (), {"returncode": 0})(),
+    )
+    assert table_rendering.table_backend() == "dataframe"
+
+
+def test_forced_html_backend_does_not_probe_pyarrow(monkeypatch):
+    monkeypatch.setenv(table_rendering.TABLE_BACKEND_ENV, "html")
+    monkeypatch.setattr(
+        table_rendering.subprocess,
+        "run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("probe")),
+    )
+    assert table_rendering.table_backend() == "html"
+
+
+def test_html_preserves_data_escapes_values_and_colors_rows():
+    rows = [
+        {"Rang": 1, "Joueur": "<Alice>", "Points": 9},
+        {"Rang": 2, "Joueur": "Bob", "Points": 6},
+        {"Rang": 3, "Joueur": "Claire", "Points": 3},
+        {"Rang": 4, "Joueur": "David", "Points": 0},
+    ]
+    rendered = table_rendering.ranking_table_html(rows)
+
+    assert "&lt;Alice&gt;" in rendered
+    assert "<Alice>" not in rendered
+    assert all(
+        table_rendering.escape(str(value)) in rendered
+        for row in rows
+        for value in row.values()
+    )
+    for css_class in ("ranking-gold", "ranking-silver", "ranking-bronze", "ranking-last"):
+        assert f'class="{css_class}"' in rendered
+    assert "overflow-x: auto" in rendered
+
+
+def test_html_renderer_never_calls_dataframe(monkeypatch):
+    monkeypatch.setenv(table_rendering.TABLE_BACKEND_ENV, "html")
+
+    class FakeStreamlit:
+        def __init__(self):
+            self.markdown_call = None
+
+        def markdown(self, content, **kwargs):
+            self.markdown_call = (content, kwargs)
+
+        def dataframe(self, *args, **kwargs):
+            raise AssertionError("dataframe must not be used")
+
+    st = FakeStreamlit()
+    assert table_rendering.render_ranking_table(st, [{"Rang": 1}]) == "html"
+    assert st.markdown_call[1] == {"unsafe_allow_html": True}
+
+
+def test_requirements_keep_legacy_numpy_bound_and_streamlit_sortables():
+    requirements = {
+        line.strip().lower()
+        for line in Path("requirements.txt").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+    assert "numpy<2.4" in requirements
+    assert "streamlit" in requirements
+    assert "streamlit-sortables" in requirements
