@@ -1,5 +1,28 @@
 # Guide utilisateur
 
+## Lancer l'application sans Python
+
+1. Télécharger l'archive correspondant à Linux ou Windows.
+2. Décompresser toute l'archive dans un dossier accessible en écriture.
+3. Double-cliquer sur `TournoiJeuxInsolites` sous Linux ou
+   `TournoiJeuxInsolites.exe` sous Windows.
+4. Attendre l'ouverture automatique du navigateur.
+
+Une seule instance est autorisée : un second lancement ouvre l'instance déjà
+active. Utilisez **Quitter l’application** dans la barre latérale ou fermez la
+fenêtre console pour arrêter le serveur.
+
+Les sauvegardes, exports, configuration et journaux sont conservés dans :
+
+- Linux : `~/.local/share/tournoi-jeux-insolites/` ;
+- Windows : `%APPDATA%\TournoiJeuxInsolites\`.
+
+En cas d'échec au démarrage, consulter `logs/application.log` dans ce dossier.
+Le bundle Linux de cette version a été construit et testé sur Ubuntu 24.04
+(glibc 2.39). Sa compatibilité avec une distribution Linux plus ancienne n'est
+pas garantie ; reconstruire sur la plus ancienne distribution ciblée réduit
+les exigences de glibc.
+
 Ce guide s'adresse à l'organisateur du tournoi.
 
 ## Présentation

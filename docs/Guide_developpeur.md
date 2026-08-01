@@ -10,6 +10,37 @@ Le projet est organisé autour de trois flux :
 2. Générer un tournoi 2 contre 2.
 3. Exporter, relire ou continuer le tournoi via Excel.
 
+## Construire l'application autonome
+
+Le lanceur `launcher.py` crée les dossiers persistants, réserve un port libre,
+empêche les doubles instances, lance Streamlit comme processus enfant et ouvre
+le navigateur. En bundle, il force le backend HTML sans PyArrow. Le bouton de
+fermeture dépose une demande dans le dossier utilisateur ; le lanceur arrête
+alors proprement le serveur. Une fermeture brutale de la console peut toutefois
+interrompre le processus avant son nettoyage normal.
+
+Sous Linux :
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+./build_linux.sh
+.venv/bin/python scripts/smoke_binary.py \
+  dist/TournoiJeuxInsolites/TournoiJeuxInsolites
+```
+
+Sous Windows, créer le venv, installer `requirements-dev.txt`, puis exécuter
+`build_windows.bat`. PyInstaller ne fait pas de compilation croisée : le bundle
+Windows doit être produit et validé sous Windows. Le workflow manuel
+`build-bundles.yml` construit et publie les deux dossiers comme artefacts.
+
+Le bundle est volontairement au format one-folder. Les ressources sous
+`sys._MEIPASS` restent en lecture seule ; `app_paths.py` redirige les états vers
+`state`, les exports vers `output`, la configuration et les journaux dans le
+dossier persistant de la plateforme. Le binaire Linux construit sur Ubuntu
+24.04 dépend potentiellement de glibc 2.39 : pour viser une distribution plus
+ancienne, construire sur cette distribution ou dans un conteneur compatible.
+
 La CLI `tournament.py` sert de point d'entrée unique.
 
 ## Rôle des modules

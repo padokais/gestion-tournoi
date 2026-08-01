@@ -6,6 +6,7 @@ from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
+import os
 from uuid import uuid4
 
 from badminton_rounds import (
@@ -58,6 +59,7 @@ from unusual_games_workflow import (
     validate_current_round as validate_unusual_games_round,
 )
 from table_rendering import render_ranking_table, table_backend
+from app_paths import application_paths, is_frozen
 
 
 SORTABLE_GAME_SEPARATOR = "\x1f"
@@ -234,6 +236,11 @@ def render_app() -> None:
     )
     _apply_global_style(st)
     st.title("Tournois 2 contre 2")
+    shutdown_file = os.environ.get("TOURNOI_SHUTDOWN_FILE")
+    if shutdown_file and st.sidebar.button("Quitter l’application", key="quit_application"):
+        Path(shutdown_file).touch()
+        st.info("Fermeture de l’application en cours…")
+        st.stop()
     st.write("Créez, suivez et sauvegardez un tournoi convivial sans perdre le fil.")
     _render_state_resume_section(st)
     _render_configuration_form(st)
@@ -668,7 +675,12 @@ def _render_badminton_app(st, tournament, configuration) -> None:
         use_container_width=True,
     ):
         try:
-            export_directory = Path(tempfile.mkdtemp(prefix="tournoi-export-"))
+            export_directory = (
+                application_paths().exports
+                if is_frozen()
+                else Path(tempfile.mkdtemp(prefix="tournoi-export-"))
+            )
+            export_directory.mkdir(parents=True, exist_ok=True)
             output_path = export_directory / streamlit_output_filename(configuration)
             export_played_tournament(
                 tournament,
@@ -737,7 +749,12 @@ def _render_unusual_games_app(st, tournament) -> None:
         use_container_width=True,
     ):
         try:
-            export_directory = Path(tempfile.mkdtemp(prefix="tournoi-export-"))
+            export_directory = (
+                application_paths().exports
+                if is_frozen()
+                else Path(tempfile.mkdtemp(prefix="tournoi-export-"))
+            )
+            export_directory.mkdir(parents=True, exist_ok=True)
             output_path = export_directory / streamlit_output_filename(
                 st.session_state.app_configuration
             )

@@ -20,6 +20,20 @@ Le logiciel crée automatiquement un tournoi équilibré, gère les repos, répa
 
 ## Installation
 
+### Application prête à l'emploi
+
+Téléchargez l'archive Linux ou Windows depuis les artefacts GitHub Actions,
+décompressez-la entièrement, puis double-cliquez sur `TournoiJeuxInsolites`
+(`TournoiJeuxInsolites.exe` sous Windows). Python n'est pas nécessaire. Le
+navigateur s'ouvre automatiquement ; le bouton **Quitter l’application** ferme
+le serveur.
+
+Les données restent dans `~/.local/share/tournoi-jeux-insolites/` sous Linux et
+`%APPDATA%\TournoiJeuxInsolites\` sous Windows. Le journal de diagnostic se
+trouve dans le sous-dossier `logs`.
+
+### Installation depuis les sources
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate

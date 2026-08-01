@@ -12,10 +12,11 @@ from uuid import uuid4
 from dynamic_tournament import TournamentState
 from models import Match, Player, Round, Team, Tournament
 from streamlit_config import StreamlitTournamentConfig
+from app_paths import application_paths, is_frozen
 
 
 STATE_SCHEMA_VERSION = 1
-STATE_DIRECTORY = Path("state")
+STATE_DIRECTORY = application_paths().states if is_frozen() else Path("state")
 
 
 class StatePersistenceError(ValueError):

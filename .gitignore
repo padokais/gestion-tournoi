@@ -6,5 +6,7 @@ output/
 state/
 ~$*.xlsx
 *.tmp
+build/
+dist/
 .idea/
 .vscode/

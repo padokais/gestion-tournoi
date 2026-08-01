@@ -1,5 +1,13 @@
 # Changelog
 
+## v6.0
+
+- Ajout d'un lanceur desktop avec port libre, navigateur, journal et verrou d'instance.
+- Stockage persistant des sauvegardes, exports et configurations hors du bundle.
+- Ajout du bundle PyInstaller one-folder Linux et de la recette Windows.
+- Ajout du bouton de fermeture, des tests du lanceur et du test de fumée HTTP.
+- Ajout d'un workflow manuel produisant les artefacts Linux et Windows.
+
 ## v5.16
 
 - Ajout d'une recette AppTest pour les parcours badminton et jeux insolites.

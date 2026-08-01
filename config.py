@@ -5,16 +5,18 @@ import unicodedata
 import yaml
 
 from game_catalog import game_metadata_for
+from app_paths import application_paths, is_frozen
 
 # ----------------------------
 # Répertoires
 # ----------------------------
 
 ROOT = Path(__file__).parent
+APP_PATHS = application_paths() if is_frozen() else None
 
 DATA = ROOT / "data"
-OUTPUT = ROOT / "output"
-CONFIG_FILE = ROOT / "config_tournoi.yaml"
+OUTPUT = APP_PATHS.exports if APP_PATHS else ROOT / "output"
+CONFIG_FILE = APP_PATHS.config if APP_PATHS else ROOT / "config_tournoi.yaml"
 
 # ----------------------------
 # Format du tournoi
