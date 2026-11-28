@@ -49,6 +49,7 @@ def test_unusual_games_results_save_resume_and_excel(monkeypatch, tmp_path):
     app.text_area("new_custom_game_flow").set_value("Une balle par équipe.")
     app.text_input("new_custom_game_distance").set_value("5 mètres")
     app.text_input("new_custom_game_victory").set_value("Premier à 5")
+    app.run()
     app.button("add_custom_game").click().run()
 
     custom_id = next(
