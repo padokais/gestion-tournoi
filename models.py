@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 class Player:
     id: int
     name: str
+    level: int | None = None
 
 
 @dataclass(frozen=True)

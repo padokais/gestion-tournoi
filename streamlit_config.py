@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 import unicodedata
 
@@ -16,6 +16,16 @@ from strategies import get_strategy
 from validation_config import ConfigurationError, validate_configuration
 
 
+PLAYER_LEVELS: dict[str, int] = {
+    "débutant": 1,
+    "debutant": 1,
+    "intermédiaire": 2,
+    "intermediaire": 2,
+    "confirmé": 3,
+    "confirme": 3,
+}
+
+
 @dataclass(frozen=True)
 class StreamlitTournamentConfig:
     mode: str
@@ -30,6 +40,8 @@ class StreamlitTournamentConfig:
     absences: list[dict]
     badminton_round_strategy: str | None = None
     badminton_matches_by_round: list[int] | None = None
+    player_levels: dict[str, int] = field(default_factory=dict)
+    seed_by_level: bool = False
 
 
 def build_streamlit_config(
@@ -46,8 +58,9 @@ def build_streamlit_config(
     courts: int | None = None,
     absences: list[dict] | None = None,
     badminton_round_strategy: str | None = None,
+    seed_by_level: bool = False,
 ) -> StreamlitTournamentConfig:
-    players = _lines_from_text(players_text)
+    players, player_levels = _parse_players_with_levels(players_text)
     games, game_rules = _games_and_rules(
         mode=mode,
         games_text=games_text,
@@ -101,6 +114,8 @@ def build_streamlit_config(
         absences=parsed_absences,
         badminton_round_strategy=strategy,
         badminton_matches_by_round=badminton_matches_by_round,
+        player_levels=player_levels,
+        seed_by_level=seed_by_level and bool(player_levels),
     )
 
 
@@ -108,9 +123,12 @@ def generate_from_streamlit_config(
     configuration: StreamlitTournamentConfig,
 ) -> Tournament:
     players = [
-        Player(id=index, name=name)
+        Player(id=index, name=name, level=configuration.player_levels.get(name))
         for index, name in enumerate(configuration.players)
     ]
+    extra_kwargs = {}
+    if configuration.mode == "badminton":
+        extra_kwargs["seed_by_level"] = configuration.seed_by_level
     tournament = get_strategy(configuration.mode).generate_tournament(
         players,
         round_count=configuration.round_count,
@@ -123,6 +141,7 @@ def generate_from_streamlit_config(
             if configuration.badminton_matches_by_round
             else None
         ),
+        **extra_kwargs,
     )
     tournament.name = configuration.name
     tournament.date = configuration.date
@@ -176,6 +195,36 @@ def streamlit_output_filename(configuration: StreamlitTournamentConfig) -> str:
 
 def _lines_from_text(value: str) -> list[str]:
     return [line.strip() for line in value.splitlines()]
+
+
+def _parse_players_with_levels(
+    players_text: str,
+) -> tuple[list[str], dict[str, int]]:
+    names: list[str] = []
+    levels: dict[str, int] = {}
+    for raw in players_text.splitlines():
+        line = raw.strip()
+        if not line:
+            names.append(line)
+            continue
+        if ";" in line:
+            name_part, level_part = line.split(";", 1)
+            name = name_part.strip()
+            level_key = level_part.strip().lower()
+            level_key_ascii = (
+                unicodedata.normalize("NFKD", level_key)
+                .encode("ascii", "ignore")
+                .decode("ascii")
+            )
+            level = PLAYER_LEVELS.get(level_key) or PLAYER_LEVELS.get(level_key_ascii)
+            if name and level is not None:
+                levels[name] = level
+                names.append(name)
+            else:
+                names.append(line)
+        else:
+            names.append(line)
+    return names, levels
 
 
 def _games_and_rules(

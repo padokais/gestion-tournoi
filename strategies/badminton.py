@@ -1,3 +1,4 @@
+import random
 from collections import Counter
 
 from models import Match, Player, Round, Team, Tournament
@@ -15,6 +16,7 @@ class BadmintonStrategy(TournamentStrategy):
         games: list[str] | None = None,
         game_match_counts: dict[str, int] | None = None,
         match_count: int | None = None,
+        seed_by_level: bool = False,
     ) -> Tournament:
         if type(courts) is not int or courts <= 0:
             raise ValueError(
@@ -43,7 +45,8 @@ class BadmintonStrategy(TournamentStrategy):
             match_count,
         )
         active_player_count = selected_match_count * 4
-        active_players = available_players[:active_player_count]
+        arranged = self._arrange_for_first_round(available_players, seed_by_level)
+        active_players = arranged[:active_player_count]
         active_player_ids = {player.id for player in active_players}
         resting_players = [
             player for player in available_players if player.id not in active_player_ids
@@ -152,6 +155,35 @@ class BadmintonStrategy(TournamentStrategy):
             resting_players=resting_players,
             absent_players=absent_players,
         )
+
+    @staticmethod
+    def _arrange_for_first_round(
+        players: list[Player],
+        seed_by_level: bool,
+    ) -> list[Player]:
+        if seed_by_level and any(p.level is not None for p in players):
+            by_level: dict[int, list[Player]] = {}
+            for p in players:
+                lvl = p.level if p.level is not None else 2
+                by_level.setdefault(lvl, []).append(p)
+            ordered: list[Player] = []
+            for lvl in sorted(by_level.keys()):
+                group = by_level[lvl]
+                random.shuffle(group)
+                ordered.extend(group)
+            # Serpentine interleave: pair weakest with strongest
+            result: list[Player] = []
+            lo, hi = 0, len(ordered) - 1
+            while lo <= hi:
+                result.append(ordered[lo])
+                if lo != hi:
+                    result.append(ordered[hi])
+                lo += 1
+                hi -= 1
+            return result
+        shuffled = list(players)
+        random.shuffle(shuffled)
+        return shuffled
 
     def _player_levels(self, rounds: list[Round]) -> Counter[int]:
         levels: Counter[int] = Counter()

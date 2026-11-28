@@ -303,7 +303,12 @@ def _render_configuration_form(st) -> None:
 
     st.divider()
     st.subheader(CONFIGURATION_STEPS[2])
-    st.caption("Saisissez un joueur par ligne. L'ordre est conservé pour le tirage initial.")
+    st.caption(
+        "Saisissez un joueur par ligne. "
+        "Le tirage du 1er tour est aléatoire. "
+        "Pour renseigner un niveau, ajoutez `;débutant`, `;intermédiaire` ou `;confirmé` "
+        "après le nom (ex : `Alice;confirmé`)."
+    )
     player_validation = player_list_validation(players_text := st.session_state.get("config_players", ""))
     players_text = st.text_area(
         "Liste des joueurs",
@@ -316,6 +321,14 @@ def _render_configuration_form(st) -> None:
         sorted_players = "\n".join(sorted(player_validation["players"]))
         st.session_state.config_players = sorted_players
         st.rerun()
+    seed_by_level = False
+    if mode == "badminton" and player_validation.get("has_levels"):
+        seed_by_level = st.checkbox(
+            "Équilibrer le tirage du 1er tour par niveau",
+            value=True,
+            key="config_seed_by_level",
+            help="Apparie un confirmé avec un débutant pour des équipes équilibrées.",
+        )
 
     st.divider()
     if mode == "jeux_insolites":
@@ -360,6 +373,7 @@ def _render_configuration_form(st) -> None:
             badminton_strategy,
         ),
         "badminton_round_strategy": badminton_strategy,
+        "seed_by_level": seed_by_level,
     }
 
     if mode == "badminton":
@@ -449,8 +463,28 @@ def _render_configuration_steps(st) -> None:
 
 
 def player_list_validation(players_text: str) -> dict:
+    from streamlit_config import PLAYER_LEVELS
+    import unicodedata as _ud
+
     raw_lines = players_text.splitlines()
-    players = [line.strip() for line in raw_lines if line.strip()]
+    players = []
+    has_levels = False
+    for line in raw_lines:
+        line = line.strip()
+        if not line:
+            continue
+        if ";" in line:
+            name_part, level_part = line.split(";", 1)
+            name = name_part.strip()
+            level_key = level_part.strip().lower()
+            level_key_ascii = (
+                _ud.normalize("NFKD", level_key).encode("ascii", "ignore").decode("ascii")
+            )
+            if (PLAYER_LEVELS.get(level_key) or PLAYER_LEVELS.get(level_key_ascii)) and name:
+                players.append(name)
+                has_levels = True
+                continue
+        players.append(line)
     empty_line_count = sum(1 for line in raw_lines if not line.strip())
     counts = Counter(players)
     duplicates = sorted(name for name, count in counts.items() if count > 1)
@@ -468,6 +502,7 @@ def player_list_validation(players_text: str) -> dict:
         "duplicates": duplicates,
         "messages": messages,
         "is_valid": not duplicates and len(players) >= 4,
+        "has_levels": has_levels,
     }
 
 
