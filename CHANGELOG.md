@@ -1,5 +1,13 @@
 # Changelog
 
+## Non publié
+
+- Badminton : nouveau mode « rotation continue » : chaque terrain libéré reçoit aussitôt un match avec les joueurs qui attendent le plus (pauses, correction de résultat, export Excel).
+- Rotation continue : indicateur d'équilibre des matchs joués et fin de tournoi « à égalité » sur un nombre de matchs choisi.
+- Les fichiers YAML sont lus à la racine du dépôt (et non plus dans `src/`) ; restauration de `config_tournoi.yaml`.
+- Les niveaux des joueurs sont conservés dans les sauvegardes JSON.
+- Exécutable : les fichiers YAML posés à côté de l'exécutable apparaissent dans « Fichier de configuration ».
+
 ## v6.0
 
 - Ajout d'un lanceur desktop avec port libre, navigateur, journal et verrou d'instance.

@@ -1,0 +1,272 @@
+from collections import Counter
+
+import pytest
+
+from badminton_continuous import (
+    CONTINUOUS_ROTATION,
+    cancel_match,
+    create_continuous_tournament,
+    extra_match_player_count,
+    finished_rounds,
+    free_courts,
+    ongoing_matches,
+    propose_match,
+    record_result,
+    remaining_matches_to_target,
+    set_target,
+    start_match,
+    started_match_counts,
+    suggested_target,
+    target_options,
+    target_reached,
+    waiting_players,
+)
+from badminton_workflow import continuous_ranking_rows, export_continuous_tournament
+from models import Match, Player, Team
+from state_persistence import tournament_from_dict, tournament_to_dict
+
+
+def _players(count: int) -> list[Player]:
+    return [
+        Player(id=index, name=f"Joueur {index + 1}", level=index % 3 + 1)
+        for index in range(count)
+    ]
+
+
+def _finish_and_replace(tournament, court: int, winner: int = 1) -> None:
+    record_result(tournament, ongoing_matches(tournament)[court].number, winner)
+    start_match(tournament, propose_match(tournament, court))
+
+
+def test_first_wave_fills_every_court_and_queues_the_others():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+
+    assert tournament.rotation == CONTINUOUS_ROTATION
+    assert len(tournament.rounds) == 5
+    assert sorted(ongoing_matches(tournament)) == [1, 2, 3, 4, 5]
+    assert free_courts(tournament) == []
+    assert len(waiting_players(tournament)) == 10
+
+
+def test_freed_court_gets_players_who_waited_and_finishers_go_last():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    waiting_ids = {player.id for player in waiting_players(tournament)}
+    first_match = ongoing_matches(tournament)[3]
+    finisher_ids = set(first_match.matches[0].team1.ids() + first_match.matches[0].team2.ids())
+
+    record_result(tournament, first_match.number, 2)
+    assert free_courts(tournament) == [3]
+    proposal = propose_match(tournament, 3)
+    proposed_ids = set(proposal.team1.ids() + proposal.team2.ids())
+
+    assert proposal.court == 3
+    assert proposed_ids <= waiting_ids
+    assert set(player.id for player in waiting_players(tournament)[-4:]) == finisher_ids
+
+
+def test_match_counts_stay_balanced_over_a_long_session():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    for step in range(60):
+        _finish_and_replace(tournament, step % 5 + 1, winner=step % 2 + 1)
+
+    counts = started_match_counts(tournament)
+    assert max(counts.values()) - min(counts[player.id] for player in tournament.players) <= 1
+
+
+def test_partners_are_not_repeated_while_avoidable():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    for step in range(25):
+        _finish_and_replace(tournament, step % 5 + 1)
+
+    partners = Counter(
+        team.ids()
+        for rnd in tournament.rounds
+        for team in (rnd.matches[0].team1, rnd.matches[0].team2)
+    )
+    assert max(partners.values()) == 1
+
+
+def test_paused_players_are_never_proposed():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    paused = [player.id for player in waiting_players(tournament)[:3]]
+    tournament.paused_players = paused
+
+    for step in range(10):
+        _finish_and_replace(tournament, step % 5 + 1)
+
+    played_ids = {
+        player_id
+        for rnd in tournament.rounds
+        for team in (rnd.matches[0].team1, rnd.matches[0].team2)
+        for player_id in team.ids()
+    }
+    assert not played_ids & set(paused)
+
+
+def test_free_courts_receive_disjoint_proposals():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    for court in (1, 2):
+        record_result(tournament, ongoing_matches(tournament)[court].number, 1)
+
+    first = propose_match(tournament, 1)
+    first_ids = set(first.team1.ids() + first.team2.ids())
+    second = propose_match(tournament, 2, excluded_ids=first_ids)
+
+    assert not first_ids & set(second.team1.ids() + second.team2.ids())
+
+
+def test_start_match_rejects_busy_court_and_busy_players():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    busy_match = ongoing_matches(tournament)[1].matches[0]
+    queue = waiting_players(tournament)
+
+    with pytest.raises(ValueError, match="n'est pas libre"):
+        start_match(tournament, Match(Team(queue[0], queue[1]), Team(queue[2], queue[3]), court=1))
+
+    record_result(tournament, ongoing_matches(tournament)[2].number, 1)
+    with pytest.raises(ValueError, match="déjà sur un terrain"):
+        start_match(
+            tournament,
+            Match(Team(busy_match.team1.player1, queue[1]), Team(queue[2], queue[3]), court=2),
+        )
+
+
+def test_cancel_returns_players_to_queue_and_keeps_numbers_unique():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    record_result(tournament, ongoing_matches(tournament)[1].number, 1)
+    cancelled = ongoing_matches(tournament)[2]
+    cancel_match(tournament, cancelled.number)
+
+    assert sorted(free_courts(tournament)) == [1, 2]
+    start_match(tournament, propose_match(tournament, 2))
+    numbers = [rnd.number for rnd in tournament.rounds]
+    assert len(numbers) == len(set(numbers))
+
+    with pytest.raises(ValueError, match="terminé"):
+        cancel_match(tournament, finished_rounds(tournament)[0].number)
+
+
+def test_ranking_counts_only_finished_matches(tmp_path):
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    record_result(tournament, ongoing_matches(tournament)[1].number, 1)
+
+    rows = continuous_ranking_rows(tournament)
+    assert sum(row["Matchs joués"] for row in rows) == 4
+    assert sum(row["Victoires"] for row in rows) == 2
+    assert "Repos" not in rows[0]
+
+    output_path = export_continuous_tournament(tournament, tmp_path / "continu.xlsx")
+    assert output_path.exists()
+
+
+def test_rotation_and_pauses_survive_a_save():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    tournament.paused_players = [4, 7]
+
+    restored = tournament_from_dict(tournament_to_dict(tournament))
+
+    assert restored.rotation == CONTINUOUS_ROTATION
+    assert restored.paused_players == [4, 7]
+    assert [player.level for player in restored.players] == [
+        player.level for player in tournament.players
+    ]
+
+
+def test_target_finishes_everyone_on_the_same_match_count():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    for step in range(17):
+        _finish_and_replace(tournament, step % 5 + 1, winner=step % 2 + 1)
+
+    target = suggested_target(tournament)
+    assert target % 2 == 0
+    set_target(tournament, target)
+    while not target_reached(tournament):
+        for court, rnd in list(ongoing_matches(tournament).items()):
+            record_result(tournament, rnd.number, 1)
+        for court in free_courts(tournament):
+            proposal = propose_match(tournament, court)
+            if proposal is not None:
+                start_match(tournament, proposal)
+
+    counts = started_match_counts(tournament)
+    assert {counts[player.id] for player in tournament.players} == {target}
+    assert remaining_matches_to_target(tournament) == 0
+
+
+def test_target_ignores_paused_players():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    tournament.paused_players = [player.id for player in waiting_players(tournament)[:2]]
+    set_target(tournament, 1)
+    assert remaining_matches_to_target(tournament) == 2
+    assert all(
+        player.id not in tournament.paused_players
+        for player in waiting_players(tournament)
+    )
+
+
+def test_target_survives_a_save():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    set_target(tournament, 2)
+
+    assert tournament_from_dict(tournament_to_dict(tournament)).target_matches == 2
+
+
+def test_odd_target_uses_the_fewest_extra_matches():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    for court in range(1, 6):
+        record_result(tournament, ongoing_matches(tournament)[court].number, 1)
+    set_target(tournament, 1)
+
+    assert extra_match_player_count(tournament) == 2
+    while not target_reached(tournament):
+        for court in free_courts(tournament):
+            proposal = propose_match(tournament, court)
+            if proposal is not None:
+                start_match(tournament, proposal)
+        for rnd in list(ongoing_matches(tournament).values()):
+            record_result(tournament, rnd.number, 1)
+
+    counts = Counter(started_match_counts(tournament)[player.id] for player in tournament.players)
+    assert counts == {1: 28, 2: 2}
+
+
+def test_target_rejects_a_value_below_matches_already_played():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    for step in range(15):
+        _finish_and_replace(tournament, step % 5 + 1)
+
+    with pytest.raises(ValueError, match="dépassé"):
+        set_target(tournament, 1)
+
+
+def test_target_options_only_offer_perfect_equality():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    for step in range(13):
+        _finish_and_replace(tournament, step % 5 + 1)
+
+    options = target_options(tournament)
+    counts = started_match_counts(tournament)
+    assert len(options) == 3
+    assert options[0]["target"] >= max(counts.values())
+    for option in options:
+        assert option["extra_players"] == 0
+        assert option["target"] % 2 == 0
+        missing = sum(option["target"] - counts[player.id] for player in tournament.players)
+        assert option["remaining_matches"] * 4 == missing
+
+
+def test_target_options_announce_extra_players_when_equality_is_impossible():
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    for court in range(1, 6):
+        record_result(tournament, ongoing_matches(tournament)[court].number, 1)
+    played = started_match_counts(tournament)
+    # 28 joueurs actifs : le total manquant reste impair de 2 pour tout objectif.
+    tournament.paused_players = [
+        player.id for player in tournament.players if played[player.id] == 1
+    ][:2]
+
+    options = target_options(tournament)
+
+    assert [option["target"] for option in options] == [1, 2, 3]
+    assert all(option["extra_players"] == 2 for option in options)
+    assert options[0]["remaining_matches"] == 3

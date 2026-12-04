@@ -337,3 +337,24 @@ def test_html_backend_skips_sortable_component(monkeypatch):
 
     assert streamlit_app._render_sortable_games(FakeStreamlit(), games) == games
     assert messages == ["Glisser-déposer indisponible : utilisez Monter / Descendre."]
+
+
+def test_bundle_lists_default_config_then_yaml_next_to_executable(monkeypatch, tmp_path):
+    import config
+    from app_paths import application_paths
+
+    bundle = tmp_path / "TournoiJeuxInsolites"
+    bundle.mkdir()
+    (bundle / "config_tournoi_13_12_26.yaml").write_text("tournoi: {}\n", encoding="utf-8")
+    (bundle / "config_tournoi.example.yaml").write_text("tournoi: {}\n", encoding="utf-8")
+    paths = application_paths(tmp_path / "data")
+    paths.data.mkdir()
+    paths.config.write_text("tournoi: {}\n", encoding="utf-8")
+    monkeypatch.setattr(config, "PROJECT_ROOT", bundle)
+    monkeypatch.setattr(config, "APP_PATHS", paths)
+    monkeypatch.setattr(config, "CONFIG_FILE", paths.config)
+
+    assert [path.name for path in streamlit_app._yaml_files()] == [
+        "config_tournoi.yaml",
+        "config_tournoi_13_12_26.yaml",
+    ]

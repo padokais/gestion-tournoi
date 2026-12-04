@@ -4,6 +4,7 @@ import unicodedata
 
 import yaml
 
+from badminton_continuous import CONTINUOUS_ROTATION, ROUND_ROTATION, create_continuous_tournament
 from badminton_rounds import (
     MAXIMUM_PLAY_TIME,
     MINIMAL_DURATION,
@@ -42,6 +43,7 @@ class StreamlitTournamentConfig:
     badminton_matches_by_round: list[int] | None = None
     player_levels: dict[str, int] = field(default_factory=dict)
     seed_by_level: bool = False
+    badminton_rotation: str = ROUND_ROTATION
 
 
 def build_streamlit_config(
@@ -60,6 +62,7 @@ def build_streamlit_config(
     badminton_round_strategy: str | None = None,
     seed_by_level: bool = False,
     player_levels: dict[str, int] | None = None,
+    badminton_rotation: str = ROUND_ROTATION,
 ) -> StreamlitTournamentConfig:
     players, text_levels = _parse_players_with_levels(players_text)
     player_levels = player_levels if player_levels is not None else text_levels
@@ -74,7 +77,10 @@ def build_streamlit_config(
     round_count = _parse_round_count(rounds)
     strategy = None
     badminton_matches_by_round = None
-    if mode == "badminton" and round_count is None:
+    continuous = mode == "badminton" and badminton_rotation == CONTINUOUS_ROTATION
+    if continuous:
+        round_count = None
+    elif mode == "badminton" and round_count is None:
         strategy = badminton_round_strategy or MAXIMUM_PLAY_TIME
         plan = badminton_round_plan(
             len(players),
@@ -118,6 +124,7 @@ def build_streamlit_config(
         badminton_matches_by_round=badminton_matches_by_round,
         player_levels=player_levels,
         seed_by_level=seed_by_level and bool(player_levels),
+        badminton_rotation=CONTINUOUS_ROTATION if continuous else ROUND_ROTATION,
     )
 
 
@@ -128,6 +135,19 @@ def generate_from_streamlit_config(
         Player(id=index, name=name, level=configuration.player_levels.get(name))
         for index, name in enumerate(configuration.players)
     ]
+    if (
+        configuration.mode == "badminton"
+        and configuration.badminton_rotation == CONTINUOUS_ROTATION
+    ):
+        tournament = create_continuous_tournament(
+            players,
+            configuration.courts,
+            seed_by_level=configuration.seed_by_level,
+        )
+        tournament.name = configuration.name
+        tournament.date = configuration.date
+        return tournament
+
     extra_kwargs = {}
     if configuration.mode == "badminton":
         extra_kwargs["seed_by_level"] = configuration.seed_by_level
@@ -163,6 +183,8 @@ def configuration_to_yaml(configuration: StreamlitTournamentConfig) -> str:
     }
     if configuration.mode == "badminton":
         tournament["terrains"] = configuration.courts
+        if configuration.badminton_rotation == CONTINUOUS_ROTATION:
+            tournament["rotation"] = CONTINUOUS_ROTATION
 
     _level_label = {1: "débutant", 2: "intermédiaire", 3: "confirmé"}
     players_yaml = [

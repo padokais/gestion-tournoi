@@ -74,3 +74,6 @@ class Tournament:
     game_order: list[str] = field(default_factory=list)
     game_rules: dict[str, dict[str, str]] = field(default_factory=dict)
     absences: list[dict] = field(default_factory=list)
+    rotation: str = "manches"
+    paused_players: list[int] = field(default_factory=list)
+    target_matches: int | None = None

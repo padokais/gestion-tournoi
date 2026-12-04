@@ -1,0 +1,423 @@
+"""Rotation continue : chaque terrain libéré reçoit immédiatement un nouveau match.
+
+Chaque match lancé est stocké comme une manche à un seul match ; une manche
+sans vainqueur correspond donc à un match en cours sur son terrain.
+"""
+
+from collections import Counter
+from dataclasses import replace
+from itertools import combinations
+
+from models import Match, Player, Round, Team, Tournament
+from strategies import get_strategy
+
+
+ROUND_ROTATION = "manches"
+CONTINUOUS_ROTATION = "continue"
+PROPOSAL_POOL_SIZE = 6
+DEFAULT_PLAYER_LEVEL = 2
+MAX_BALANCED_STRENGTH_GAP = 2
+
+
+def is_continuous(tournament: Tournament | None) -> bool:
+    return tournament is not None and tournament.rotation == CONTINUOUS_ROTATION
+
+
+def create_continuous_tournament(
+    players: list[Player],
+    courts: int,
+    seed_by_level: bool = False,
+) -> Tournament:
+    tournament = get_strategy("badminton").generate_tournament(
+        players,
+        courts=courts,
+        seed_by_level=seed_by_level,
+    )
+    tournament.rounds = [
+        Round(number=number, teams=[match.team1, match.team2], matches=[match])
+        for number, match in enumerate(tournament.rounds[0].matches, start=1)
+    ]
+    tournament.rotation = CONTINUOUS_ROTATION
+    return tournament
+
+
+def ongoing_matches(tournament: Tournament) -> dict[int, Round]:
+    return {
+        rnd.matches[0].court: rnd
+        for rnd in tournament.rounds
+        if rnd.matches[0].winner is None
+    }
+
+
+def free_courts(tournament: Tournament) -> list[int]:
+    busy_courts = ongoing_matches(tournament)
+    return [
+        court
+        for court in range(1, (tournament.courts or 0) + 1)
+        if court not in busy_courts
+    ]
+
+
+def finished_rounds(tournament: Tournament) -> list[Round]:
+    return [rnd for rnd in tournament.rounds if rnd.matches[0].winner in (1, 2)]
+
+
+def finished_tournament(tournament: Tournament) -> Tournament:
+    return replace(tournament, rounds=finished_rounds(tournament))
+
+
+def started_match_counts(tournament: Tournament) -> Counter[int]:
+    counts: Counter[int] = Counter()
+    for rnd in tournament.rounds:
+        for player in _round_players(rnd):
+            counts[player.id] += 1
+    return counts
+
+
+def active_players(tournament: Tournament) -> list[Player]:
+    paused_ids = set(tournament.paused_players)
+    return [player for player in tournament.players if player.id not in paused_ids]
+
+
+def suggested_target(tournament: Tournament) -> int:
+    return target_options(tournament, count=1)[0]["target"]
+
+
+def target_options(tournament: Tournament, count: int = 3) -> list[dict[str, int]]:
+    """Objectifs de fin les plus proches, du plus court au plus long.
+
+    Seuls les objectifs donnant une égalité parfaite sont retenus. Si aucun ne le
+    permet (joueurs en pause), les plus proches sont proposés avec le nombre de
+    joueurs qui devront jouer un match de plus.
+    """
+    counts = started_match_counts(tournament)
+    minimum = max(
+        [counts[player.id] for player in active_players(tournament)] + [1]
+    )
+    options = []
+    for target in range(minimum, minimum + 4 * count):
+        deficit, extras = _target_slots(tournament, target, counts)
+        if extras == 0:
+            options.append({"target": target, "remaining_matches": deficit // 4, "extra_players": 0})
+        if len(options) == count:
+            return options
+    return [
+        {
+            "target": target,
+            "remaining_matches": sum(_target_slots(tournament, target, counts)) // 4,
+            "extra_players": _target_slots(tournament, target, counts)[1],
+        }
+        for target in range(minimum, minimum + count)
+    ]
+
+
+def set_target(tournament: Tournament, target: int | None) -> None:
+    if target is not None:
+        if target < 1:
+            raise ValueError("L'objectif doit être d'au moins 1 match par joueur.")
+        counts = started_match_counts(tournament)
+        already_above = [
+            player.name
+            for player in active_players(tournament)
+            if counts[player.id] > target
+        ]
+        if already_above:
+            raise ValueError(
+                "Ces joueurs ont déjà dépassé l'objectif : " + ", ".join(already_above) + "."
+            )
+    tournament.target_matches = target
+
+
+def remaining_matches_to_target(tournament: Tournament) -> int:
+    if tournament.target_matches is None:
+        return 0
+    deficit, extras = _target_slots(
+        tournament,
+        tournament.target_matches,
+        started_match_counts(tournament),
+    )
+    return (deficit + extras) // 4
+
+
+def extra_match_player_count(tournament: Tournament) -> int:
+    """Joueurs qui finiront avec un match de plus pour compléter le dernier match."""
+    if tournament.target_matches is None:
+        return 0
+    counts = started_match_counts(tournament)
+    target = tournament.target_matches
+    already_extra = sum(
+        1 for player in active_players(tournament) if counts[player.id] > target
+    )
+    return already_extra + _target_slots(tournament, target, counts)[1]
+
+
+def target_reached(tournament: Tournament) -> bool:
+    if tournament.target_matches is None or ongoing_matches(tournament):
+        return False
+    counts = started_match_counts(tournament)
+    return _target_slots(tournament, tournament.target_matches, counts)[0] == 0
+
+
+def _target_slots(tournament: Tournament, target: int, counts: Counter[int]) -> tuple[int, int]:
+    """Places manquantes pour atteindre ``target`` et places supplémentaires.
+
+    Un match occupe 4 places : si le total manquant n'est pas un multiple de 4,
+    1 à 3 joueurs devront jouer un match de plus pour compléter le dernier.
+    """
+    deficit = sum(
+        max(0, target - counts[player.id]) for player in active_players(tournament)
+    )
+    return deficit, -deficit % 4
+
+
+def finished_match_counts(tournament: Tournament) -> Counter[int]:
+    counts: Counter[int] = Counter()
+    for rnd in finished_rounds(tournament):
+        for player in _round_players(rnd):
+            counts[player.id] += 1
+    return counts
+
+
+def waiting_players(tournament: Tournament) -> list[Player]:
+    """Joueurs disponibles, du plus prioritaire au moins prioritaire.
+
+    Avec un objectif de fin, les joueurs qui l'ont atteint ne restent proposables
+    que pour compléter le dernier match.
+    """
+    busy_ids = {
+        player.id
+        for rnd in ongoing_matches(tournament).values()
+        for player in _round_players(rnd)
+    }
+    paused_ids = set(tournament.paused_players)
+    counts = started_match_counts(tournament)
+    target = tournament.target_matches
+    last_match_numbers: dict[int, int] = {}
+    for rnd in tournament.rounds:
+        for player in _round_players(rnd):
+            last_match_numbers[player.id] = rnd.number
+
+    return sorted(
+        (
+            player
+            for player in tournament.players
+            if player.id not in busy_ids
+            and player.id not in paused_ids
+            and (target is None or counts[player.id] <= target)
+        ),
+        key=lambda player: (
+            counts[player.id],
+            last_match_numbers.get(player.id, 0),
+            player.id,
+        ),
+    )
+
+
+def propose_match(
+    tournament: Tournament,
+    court: int,
+    excluded_ids: set[int] | None = None,
+    skip: int = 0,
+) -> Match | None:
+    """Propose un match pour ``court`` parmi les joueurs qui attendent le plus.
+
+    Le premier joueur de la file joue toujours ; ses trois compagnons sont
+    choisis parmi les suivants pour limiter les partenaires et adversaires
+    répétés, puis pour équilibrer les équipes. ``skip`` donne l'option suivante.
+    """
+    queue = [
+        player
+        for player in waiting_players(tournament)
+        if player.id not in (excluded_ids or set())
+    ]
+    if len(queue) < 4:
+        return None
+
+    options = _ranked_match_options(tournament, queue, queue[:PROPOSAL_POOL_SIZE])
+    if tournament.target_matches is not None:
+        options = _options_keeping_target_reachable(tournament, options)
+        if not options:
+            options = _options_keeping_target_reachable(
+                tournament,
+                _ranked_match_options(tournament, queue, queue),
+            )
+    if not options:
+        return None
+    team1, team2 = options[skip % len(options)]
+    return Match(team1, team2, game="Badminton", court=court)
+
+
+def start_match(tournament: Tournament, match: Match) -> Round:
+    if match.court not in free_courts(tournament):
+        raise ValueError(f"Le terrain {match.court} n'est pas libre.")
+    player_ids = [player.id for player in match.team1.players() + match.team2.players()]
+    if len(set(player_ids)) != 4:
+        raise ValueError("Un joueur ne peut pas apparaître deux fois dans le même match.")
+    available_ids = {player.id for player in waiting_players(tournament)}
+    unavailable = [
+        player.name
+        for player in match.team1.players() + match.team2.players()
+        if player.id not in available_ids
+    ]
+    if unavailable:
+        raise ValueError(
+            "Joueur(s) déjà sur un terrain ou en pause : " + ", ".join(unavailable) + "."
+        )
+
+    new_round = Round(
+        number=max((rnd.number for rnd in tournament.rounds), default=0) + 1,
+        teams=[match.team1, match.team2],
+        matches=[match],
+    )
+    tournament.rounds.append(new_round)
+    return new_round
+
+
+def record_result(tournament: Tournament, match_number: int, winner: int) -> None:
+    if winner not in (1, 2):
+        raise ValueError("Le gagnant doit être Équipe A ou Équipe B.")
+    _round_by_number(tournament, match_number).matches[0].winner = winner
+
+
+def cancel_match(tournament: Tournament, match_number: int) -> None:
+    rnd = _round_by_number(tournament, match_number)
+    if rnd.matches[0].winner is not None:
+        raise ValueError("Un match terminé ne peut pas être annulé.")
+    tournament.rounds.remove(rnd)
+
+
+def _options_keeping_target_reachable(
+    tournament: Tournament,
+    options: list[tuple[Team, Team]],
+) -> list[tuple[Team, Team]]:
+    """Garde les matchs après lesquels l'objectif reste atteignable.
+
+    Un joueur déjà à l'objectif ne joue que pour compléter le dernier match,
+    dans la limite des places supplémentaires nécessaires. Les places restantes
+    doivent pouvoir se répartir en matchs de 4 joueurs distincts : c'est
+    possible tant qu'aucun joueur ne manque plus de matchs qu'il n'en reste.
+    """
+    counts = started_match_counts(tournament)
+    missing = {
+        player.id: tournament.target_matches - counts[player.id]
+        for player in active_players(tournament)
+    }
+    extras = _target_slots(tournament, tournament.target_matches, counts)[1]
+    reachable = []
+    for team1, team2 in options:
+        player_ids = team1.ids() + team2.ids()
+        used_extras = sum(1 for player_id in player_ids if missing[player_id] == 0)
+        if used_extras > extras or any(missing[player_id] < 0 for player_id in player_ids):
+            continue
+        after = dict(missing)
+        for player_id in player_ids:
+            after[player_id] -= 1
+        eligible = sorted(value for value in after.values() if value >= 0)
+        remaining_extras = extras - used_extras
+        if len(eligible) < remaining_extras:
+            continue
+        for index in range(remaining_extras):
+            eligible[index] += 1
+        demands = [value for value in eligible if value > 0]
+        if max(demands, default=0) <= sum(demands) // 4:
+            reachable.append((team1, team2))
+    return reachable
+
+
+def _ranked_match_options(
+    tournament: Tournament,
+    queue: list[Player],
+    pool: list[Player],
+) -> list[tuple[Team, Team]]:
+    positions = {player.id: index for index, player in enumerate(queue)}
+    partner_counts, opponent_counts = _pair_counts(tournament)
+    strengths = _player_strengths(tournament)
+
+    scored = []
+    for companions in combinations(pool[1:], 3):
+        group = (pool[0], *companions)
+        position_sum = sum(positions[player.id] for player in group)
+        for team1, team2 in _team_splits(group):
+            partner_repeats = (
+                partner_counts[_pair_key(*team1.players())]
+                + partner_counts[_pair_key(*team2.players())]
+            )
+            opponent_repeats = [
+                opponent_counts[_pair_key(first, second)]
+                for first in team1.players()
+                for second in team2.players()
+            ]
+            strength_gap = abs(
+                sum(strengths[player.id] for player in team1.players())
+                - sum(strengths[player.id] for player in team2.players())
+            )
+            score = (
+                partner_repeats,
+                strength_gap > MAX_BALANCED_STRENGTH_GAP,
+                max(opponent_repeats),
+                position_sum,
+                strength_gap,
+                sum(opponent_repeats),
+                team1.ids() + team2.ids(),
+            )
+            scored.append((score, team1, team2))
+
+    scored.sort(key=lambda item: item[0])
+    return [(team1, team2) for _score, team1, team2 in scored]
+
+
+def _team_splits(group: tuple[Player, Player, Player, Player]) -> list[tuple[Team, Team]]:
+    first, second, third, fourth = group
+    return [
+        (Team(first, second), Team(third, fourth)),
+        (Team(first, third), Team(second, fourth)),
+        (Team(first, fourth), Team(second, third)),
+    ]
+
+
+def _pair_counts(tournament: Tournament) -> tuple[Counter, Counter]:
+    partner_counts: Counter = Counter()
+    opponent_counts: Counter = Counter()
+    for rnd in tournament.rounds:
+        for match in rnd.matches:
+            for team in (match.team1, match.team2):
+                partner_counts[_pair_key(*team.players())] += 1
+            for pair in match.opponent_pairs():
+                opponent_counts[pair] += 1
+    return partner_counts, opponent_counts
+
+
+def _player_strengths(tournament: Tournament) -> dict[int, int]:
+    """Niveau déclaré (pondéré) corrigé par le bilan victoires - défaites."""
+    strengths = {
+        player.id: 2 * (player.level or DEFAULT_PLAYER_LEVEL)
+        for player in tournament.players
+    }
+    for rnd in finished_rounds(tournament):
+        match = rnd.matches[0]
+        winning_team = match.team1 if match.winner == 1 else match.team2
+        losing_team = match.team2 if match.winner == 1 else match.team1
+        for player in winning_team.players():
+            strengths[player.id] += 1
+        for player in losing_team.players():
+            strengths[player.id] -= 1
+    return strengths
+
+
+def _pair_key(first: Player, second: Player) -> tuple[int, int]:
+    return tuple(sorted((first.id, second.id)))
+
+
+def _round_players(rnd: Round) -> list[Player]:
+    return [
+        player
+        for match in rnd.matches
+        for player in match.team1.players() + match.team2.players()
+    ]
+
+
+def _round_by_number(tournament: Tournament, match_number: int) -> Round:
+    for rnd in tournament.rounds:
+        if rnd.number == match_number:
+            return rnd
+    raise ValueError(f"Match {match_number} introuvable.")

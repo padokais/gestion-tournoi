@@ -9,6 +9,27 @@ import tempfile
 import os
 from uuid import uuid4
 
+from badminton_continuous import (
+    CONTINUOUS_ROTATION,
+    ROUND_ROTATION,
+    active_players,
+    cancel_match,
+    finished_match_counts,
+    extra_match_player_count,
+    remaining_matches_to_target,
+    set_target,
+    target_options,
+    target_reached,
+    finished_rounds,
+    finished_tournament,
+    is_continuous,
+    ongoing_matches,
+    propose_match,
+    record_result,
+    start_match,
+    started_match_counts,
+    waiting_players,
+)
 from badminton_rounds import (
     MAXIMUM_PLAY_TIME,
     MINIMAL_DURATION,
@@ -19,6 +40,8 @@ from badminton_rounds import (
     rests_per_player_plan,
 )
 from badminton_workflow import (
+    continuous_ranking_rows,
+    export_continuous_tournament,
     export_played_tournament,
     generate_next_round,
     ranking_rows,
@@ -36,7 +59,7 @@ from config import (
     manches_par_tournoi,
 )
 from dynamic_tournament import TournamentState
-from models import Player
+from models import Match, Player, Team
 from main import main as generate_tournament
 from tournament import command_continue
 from game_catalog import catalog_game_names, formatted_game_rule, game_metadata_for
@@ -67,6 +90,8 @@ from app_paths import application_paths, is_frozen
 
 
 SORTABLE_GAME_SEPARATOR = "\x1f"
+
+CONTINUOUS_COURTS_PER_ROW = 3
 
 USER_MODE_LABELS = {
     "jeux_insolites": "Jeux insolites",
@@ -227,6 +252,7 @@ def _restore_streamlit_state(st, loaded_state: dict, state_file: Path | None) ->
         st.session_state.state_file_path = str(state_file)
     st.session_state.pop("interactive_export", None)
     st.session_state.pop("generated_tournament", None)
+    _clear_continuous_widgets(st.session_state)
 
 
 def render_app() -> None:
@@ -259,10 +285,41 @@ def render_app() -> None:
             _render_state_resume_section(st)
         return
 
-    if tournament.mode == "badminton":
+    if is_continuous(tournament):
+        _render_continuous_badminton_app(st, tournament, configuration)
+    elif tournament.mode == "badminton":
         _render_badminton_app(st, tournament, configuration)
     else:
         _render_unusual_games_app(st, tournament)
+
+
+def _render_round_count_inputs(st, rounds_mode: str):
+    custom_rounds = st.number_input(
+        "Nombre de manches",
+        min_value=1,
+        step=1,
+        disabled=rounds_mode != "personnalise",
+        key="config_rounds",
+    )
+    _rests_player_count = len([
+        l for l in st.session_state.get("config_players", "").splitlines() if l.strip()
+    ])
+    _rests_courts = int(st.session_state.get("config_courts", 5) or 5)
+    try:
+        _rests_step = balanced_rests_step(_rests_player_count, _rests_courts) if _rests_player_count >= 4 else 1
+    except Exception:
+        _rests_step = 1
+    _cur = int(st.session_state.get("config_target_rests", _rests_step))
+    if _cur < _rests_step or (_rests_step > 1 and _cur % _rests_step != 0):
+        st.session_state["config_target_rests"] = _rests_step
+    target_rests = st.number_input(
+        "Repos par joueur",
+        min_value=_rests_step,
+        step=_rests_step,
+        disabled=rounds_mode != RESTS_PER_PLAYER,
+        key="config_target_rests",
+    )
+    return custom_rounds, target_rests
 
 
 def _render_configuration_form(st) -> None:
@@ -282,7 +339,24 @@ def _render_configuration_form(st) -> None:
         name = st.text_input("Nom du tournoi", key="config_name")
         tournament_date = st.date_input("Date", key="config_date", format="DD/MM/YYYY")
     with second_column:
+        rotation = ROUND_ROTATION
         if mode == "badminton":
+            rotation = st.radio(
+                "Organisation des matchs",
+                options=[ROUND_ROTATION, CONTINUOUS_ROTATION],
+                format_func=_badminton_rotation_label,
+                help=_badminton_rotation_help(),
+                horizontal=True,
+                key="config_badminton_rotation",
+            )
+        continuous = mode == "badminton" and rotation == CONTINUOUS_ROTATION
+        if continuous:
+            st.caption(
+                "Pas de nombre de manches : les matchs s'enchaînent sur chaque "
+                "terrain libéré jusqu'à ce que vous arrêtiez le tournoi."
+            )
+            rounds_mode = "auto"
+        elif mode == "badminton":
             rounds_mode = st.radio(
                 "Nombre de manches",
                 options=[MINIMAL_DURATION, MAXIMUM_PLAY_TIME, RESTS_PER_PLAYER, "personnalise"],
@@ -301,31 +375,11 @@ def _render_configuration_form(st) -> None:
                 horizontal=True,
                 key="config_rounds_mode",
             )
-        custom_rounds = st.number_input(
-            "Nombre de manches",
-            min_value=1,
-            step=1,
-            disabled=rounds_mode != "personnalise",
-            key="config_rounds",
-        )
-        _rests_player_count = len([
-            l for l in st.session_state.get("config_players", "").splitlines() if l.strip()
-        ])
-        _rests_courts = int(st.session_state.get("config_courts", 5) or 5)
-        try:
-            _rests_step = balanced_rests_step(_rests_player_count, _rests_courts) if _rests_player_count >= 4 else 1
-        except Exception:
-            _rests_step = 1
-        _cur = int(st.session_state.get("config_target_rests", _rests_step))
-        if _cur < _rests_step or (_rests_step > 1 and _cur % _rests_step != 0):
-            st.session_state["config_target_rests"] = _rests_step
-        target_rests = st.number_input(
-            "Repos par joueur",
-            min_value=_rests_step,
-            step=_rests_step,
-            disabled=rounds_mode != RESTS_PER_PLAYER,
-            key="config_target_rests",
-        )
+        if continuous:
+            custom_rounds = 1
+            target_rests = 1
+        else:
+            custom_rounds, target_rests = _render_round_count_inputs(st, rounds_mode)
 
     st.divider()
     st.subheader(CONFIGURATION_STEPS[2])
@@ -378,7 +432,10 @@ def _render_configuration_form(st) -> None:
             key="config_courts",
         )
 
-    if rounds_mode == "personnalise":
+    if continuous:
+        rounds = "auto"
+        badminton_strategy = None
+    elif rounds_mode == "personnalise":
         rounds = int(custom_rounds)
         badminton_strategy = None
     elif mode == "badminton" and rounds_mode == RESTS_PER_PLAYER:
@@ -407,7 +464,7 @@ def _render_configuration_form(st) -> None:
         "custom_games": custom_games,
         "ordered_games": ordered_games,
         "courts": int(courts) if courts is not None else None,
-        "absences": _render_absences_expander(
+        "absences": [] if continuous else _render_absences_expander(
             st,
             players_text,
             rounds,
@@ -418,9 +475,16 @@ def _render_configuration_form(st) -> None:
         "badminton_round_strategy": badminton_strategy,
         "seed_by_level": seed_by_level,
         "player_levels": player_levels,
+        "badminton_rotation": rotation,
     }
 
-    if mode == "badminton":
+    if continuous:
+        st.divider()
+        st.caption(
+            "En rotation continue, les absences se gèrent pendant le tournoi : "
+            "mettez un joueur en pause puis réintégrez-le quand il revient."
+        )
+    elif mode == "badminton":
         _render_badminton_plan_preview(
             st,
             players_text,
@@ -486,12 +550,15 @@ def _store_new_tournament(st, tournament, configuration) -> None:
     st.session_state.played_rounds = []
     st.session_state.results = {}
     st.session_state.ranking = (
-        ranking_rows(tournament, 0)
+        continuous_ranking_rows(tournament)
+        if is_continuous(tournament)
+        else ranking_rows(tournament, 0)
         if tournament.mode == "badminton"
         else unusual_games_ranking_rows(tournament, 0)
     )
     st.session_state.pop("interactive_export", None)
     st.session_state.pop("generated_tournament", None)
+    _clear_continuous_widgets(st.session_state)
     st.session_state.pop("state_file_path", None)
     st.session_state.state_id = uuid4().hex
 
@@ -591,6 +658,13 @@ def configuration_summary(arguments: dict, configuration, error: str | None) -> 
             "Ordre de priorité": " → ".join(configuration.games),
             "Matchs estimés": round_count * match_count_per_round,
             "Repos prévus par manche": len(players) - match_count_per_round * 4,
+        }
+    elif mode == "badminton" and configuration.badminton_rotation == CONTINUOUS_ROTATION:
+        summary["common"]["Manches"] = "Libre"
+        summary["details"] = {
+            "Terrains": configuration.courts,
+            "Format": _badminton_rotation_label(CONTINUOUS_ROTATION),
+            "Joueurs en attente": max(0, len(players) - 4 * (configuration.courts or 0)),
         }
     elif mode == "badminton":
         if configuration.badminton_matches_by_round:
@@ -754,11 +828,23 @@ def _render_badminton_app(st, tournament, configuration) -> None:
     _render_badminton_tiebreakers(st)
     render_ranking_table(st, st.session_state.ranking)
 
-    export_disabled = not st.session_state.played_rounds
+    _render_badminton_export(
+        st,
+        configuration,
+        disabled=not st.session_state.played_rounds,
+        export=lambda output_path: export_played_tournament(
+            tournament,
+            played_round_count,
+            output_path,
+        ),
+    )
+
+
+def _render_badminton_export(st, configuration, *, disabled: bool, export) -> None:
     if st.button(
         "Exporter vers Excel",
         key="export_badminton_excel",
-        disabled=export_disabled,
+        disabled=disabled,
         use_container_width=True,
     ):
         try:
@@ -769,11 +855,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
             )
             export_directory.mkdir(parents=True, exist_ok=True)
             output_path = export_directory / streamlit_output_filename(configuration)
-            export_played_tournament(
-                tournament,
-                played_round_count,
-                output_path,
-            )
+            export(output_path)
             _store_generated_file(st, output_path, key="interactive_export")
             _auto_save_streamlit_state(st)
             st.success(f"Fichier créé : {output_path}")
@@ -786,6 +868,400 @@ def _render_badminton_app(st, tournament, configuration) -> None:
         "Télécharger l'export Excel",
     )
     _render_state_download(st)
+
+
+def _render_continuous_badminton_app(st, tournament, configuration) -> None:
+    st.header("Tournoi badminton · rotation continue")
+    ongoing = ongoing_matches(tournament)
+    queue = waiting_players(tournament)
+    match_counts = started_match_counts(tournament)
+    finished_count = len(finished_rounds(tournament))
+
+    metric_columns = st.columns(4)
+    metric_columns[0].metric("Matchs terminés", finished_count)
+    metric_columns[1].metric("Matchs en cours", len(ongoing))
+    metric_columns[2].metric("Joueurs en attente", len(queue))
+    metric_columns[3].metric("Joueurs en pause", len(tournament.paused_players))
+    _render_continuous_balance(st, tournament, ongoing)
+
+    notice = st.session_state.pop("continuous_notice", None)
+    if notice:
+        st.success(notice)
+
+    st.subheader("Terrains")
+    st.caption(
+        "Quand un match se termine, choisissez l'équipe gagnante puis « Match terminé » : "
+        "le match suivant démarre aussitôt sur ce terrain avec les joueurs qui attendent "
+        "le plus. Vous n'avez qu'à les appeler."
+    )
+    courts = list(range(1, (tournament.courts or 0) + 1))
+    proposed_ids: set[int] = set()
+    for row_start in range(0, len(courts), CONTINUOUS_COURTS_PER_ROW):
+        columns = st.columns(CONTINUOUS_COURTS_PER_ROW)
+        for column, court in zip(columns, courts[row_start:row_start + CONTINUOUS_COURTS_PER_ROW]):
+            with column:
+                if court in ongoing:
+                    _render_continuous_ongoing_match(st, tournament, ongoing[court])
+                else:
+                    proposed_ids |= _render_continuous_free_court(
+                        st,
+                        tournament,
+                        court,
+                        queue,
+                        proposed_ids,
+                        match_counts,
+                    )
+
+    _render_continuous_queue(st, queue, match_counts)
+    _render_continuous_pauses(st, tournament)
+    _render_continuous_corrections(st, tournament)
+
+    st.subheader("Classement")
+    _render_badminton_tiebreakers(st)
+    render_ranking_table(st, st.session_state.ranking)
+    _render_badminton_export(
+        st,
+        configuration,
+        disabled=finished_count == 0,
+        export=lambda output_path: export_continuous_tournament(tournament, output_path),
+    )
+
+
+def _render_continuous_ongoing_match(st, tournament, rnd) -> None:
+    match = rnd.matches[0]
+    winner = _render_match_card(
+        st,
+        f"Terrain {match.court} · match n°{rnd.number}",
+        match.team1,
+        match.team2,
+        result_key=f"continuous_winner_{rnd.number}",
+    )
+    validate_column, cancel_column = st.columns(2)
+    if validate_column.button(
+        "Match terminé",
+        key=f"continuous_validate_{rnd.number}",
+        type="primary",
+        disabled=winner is None,
+        use_container_width=True,
+    ):
+        record_result(tournament, rnd.number, winner)
+        _start_next_continuous_match(st, tournament, match.court)
+        _refresh_continuous_state(st)
+        st.rerun()
+    if cancel_column.button(
+        "Annuler le match",
+        key=f"continuous_cancel_{rnd.number}",
+        use_container_width=True,
+    ):
+        cancel_match(tournament, rnd.number)
+        _refresh_continuous_state(st)
+        st.rerun()
+
+
+def _start_next_continuous_match(st, tournament, court: int) -> None:
+    proposal = propose_match(tournament, court)
+    if proposal is None:
+        st.session_state.continuous_notice = f"Terrain {court} libéré : aucun match à lancer."
+        return
+    start_match(tournament, proposal)
+    st.session_state.continuous_notice = (
+        f"Terrain {court} : appelez {proposal.team1} contre {proposal.team2}."
+    )
+
+
+def _render_continuous_free_court(
+    st,
+    tournament,
+    court: int,
+    queue: list[Player],
+    excluded_ids: set[int],
+    match_counts: Counter,
+) -> set[int]:
+    skips = st.session_state.setdefault("continuous_skips", {})
+    proposal = propose_match(tournament, court, excluded_ids, skips.get(court, 0))
+    with st.container(border=True):
+        st.markdown(f"**Terrain {court}** · libre")
+        if proposal is None:
+            if tournament.target_matches is not None:
+                st.info("Rien à lancer ici : l'objectif se termine sur les autres terrains.")
+            else:
+                st.info("Pas assez de joueurs disponibles pour lancer un match.")
+            return set()
+
+        players_by_id = {player.id: player for player in tournament.players}
+        options = [player.id for player in queue]
+        proposed_ids = list(proposal.team1.ids() + proposal.team2.ids())
+        signature_key = f"continuous_proposal_{court}"
+        slot_keys = [f"continuous_slot_{court}_{slot}" for slot in range(4)]
+        if st.session_state.get(signature_key) != proposed_ids:
+            st.session_state[signature_key] = proposed_ids
+            for slot_key, player_id in zip(slot_keys, proposed_ids):
+                st.session_state[slot_key] = player_id
+        for slot_key, player_id in zip(slot_keys, proposed_ids):
+            if st.session_state.get(slot_key) not in options:
+                st.session_state[slot_key] = player_id
+
+        selected_ids = [st.session_state[slot_key] for slot_key in slot_keys]
+        team_columns = st.columns(2)
+        team_columns[0].markdown(
+            "**Équipe A**  \n"
+            + " + ".join(players_by_id[player_id].name for player_id in selected_ids[:2])
+        )
+        team_columns[1].markdown(
+            "**Équipe B**  \n"
+            + " + ".join(players_by_id[player_id].name for player_id in selected_ids[2:])
+        )
+        start_column, change_column = st.columns(2)
+        start_clicked = start_column.button(
+            "Lancer le match",
+            key=f"continuous_start_{court}",
+            type="primary",
+            use_container_width=True,
+        )
+        with change_column.popover("Changer", use_container_width=True):
+            selected_ids = _render_continuous_player_choices(
+                st, options, slot_keys, players_by_id, match_counts
+            )
+            if st.button(
+                "Autre proposition",
+                key=f"continuous_reroll_{court}",
+                use_container_width=True,
+            ):
+                skips[court] = skips.get(court, 0) + 1
+                st.rerun()
+
+        if start_clicked:
+            chosen = [players_by_id[player_id] for player_id in selected_ids]
+            try:
+                start_match(
+                    tournament,
+                    Match(
+                        Team(chosen[0], chosen[1]),
+                        Team(chosen[2], chosen[3]),
+                        game="Badminton",
+                        court=court,
+                    ),
+                )
+            except ValueError as error:
+                st.error(str(error))
+            else:
+                skips.pop(court, None)
+                st.session_state.continuous_notice = (
+                    f"Terrain {court} : appelez {chosen[0].name} + {chosen[1].name} "
+                    f"contre {chosen[2].name} + {chosen[3].name}."
+                )
+                _refresh_continuous_state(st)
+                st.rerun()
+    return set(selected_ids)
+
+
+def _render_continuous_player_choices(
+    st,
+    options: list[int],
+    slot_keys: list[str],
+    players_by_id: dict,
+    match_counts: Counter,
+) -> list[int]:
+    st.caption("Remplacez un joueur absent ou indisponible. (n) = matchs joués.")
+    selected_ids = []
+    for team_index in range(2):
+        team_label = "Équipe A" if team_index == 0 else "Équipe B"
+        for slot in range(2):
+            selected_ids.append(st.selectbox(
+                f"{team_label} · joueur {slot + 1}",
+                options=options,
+                format_func=lambda player_id: (
+                    f"{players_by_id[player_id].name} ({match_counts[player_id]})"
+                ),
+                key=slot_keys[team_index * 2 + slot],
+            ))
+    return selected_ids
+
+
+def _render_continuous_balance(st, tournament, ongoing: dict) -> None:
+    players = active_players(tournament)
+    if not players:
+        return
+    finished = finished_match_counts(tournament)
+    lowest = min(finished[player.id] for player in players)
+    highest = max(finished[player.id] for player in players)
+    target = tournament.target_matches
+
+    extra_players = extra_match_player_count(tournament)
+    if target is not None and target_reached(tournament):
+        extra_text = (
+            f" {extra_players} joueur(s) en ont joué {target + 1} pour compléter le dernier match."
+            if extra_players
+            else ""
+        )
+        st.success(
+            f"Objectif atteint : tous les joueurs ont joué {target} matchs.{extra_text} "
+            "Vous pouvez arrêter le tournoi."
+        )
+    elif target is not None:
+        extra_text = (
+            f" {extra_players} joueur(s) en joueront {target + 1} pour compléter le "
+            "dernier match (un match occupe 4 places)."
+            if extra_players
+            else ""
+        )
+        st.info(
+            f"Fin à égalité en cours : {target} matchs par joueur. "
+            f"Encore {remaining_matches_to_target(tournament)} match(s) à lancer.{extra_text}"
+        )
+    elif lowest == highest and not ongoing:
+        st.success(f"Équilibre : tous les joueurs ont joué {lowest} match(s).")
+    else:
+        behind = [player.name for player in players if finished[player.id] == lowest]
+        behind_text = ", ".join(behind) if len(behind) <= 10 else f"{len(behind)} joueurs"
+        st.info(
+            f"Matchs terminés par joueur : de {lowest} à {highest}. "
+            f"À {lowest} match(s) : {behind_text}."
+        )
+
+    with st.expander("Terminer le tournoi à égalité", expanded=target is not None):
+        if target is not None:
+            if st.button("Annuler l'objectif", key="continuous_target_clear"):
+                set_target(tournament, None)
+                _refresh_continuous_state(st)
+                st.rerun()
+            return
+        _render_continuous_target_choices(st, tournament)
+
+
+def _render_continuous_target_choices(st, tournament) -> None:
+    options = target_options(tournament)
+    st.caption(
+        "Choisissez combien de matchs chaque joueur aura joués à la fin. Seuls les "
+        "nombres donnant une égalité parfaite sont proposés. L'application ne lance "
+        "plus que les matchs nécessaires, puis laisse les terrains libres."
+    )
+    if options[0]["extra_players"]:
+        st.warning(
+            "Égalité parfaite impossible avec les joueurs en pause : quelques joueurs "
+            "feront un match de plus pour compléter le dernier match."
+        )
+    courts = tournament.courts or 1
+    columns = st.columns(len(options))
+    for index, (column, option) in enumerate(zip(columns, options)):
+        if column.button(
+            f"Tous à {option['target']} matchs",
+            key=f"continuous_target_{option['target']}",
+            type="primary" if index == 0 else "secondary",
+            use_container_width=True,
+        ):
+            _set_continuous_target(st, tournament, option["target"])
+        remaining = option["remaining_matches"]
+        detail = (
+            f"Encore {remaining} match(s) à lancer, environ {-(-remaining // courts)} "
+            "par terrain."
+        )
+        if option["extra_players"]:
+            detail += f" {option['extra_players']} joueur(s) avec un match de plus."
+        column.caption(detail)
+
+    with st.popover("Autre nombre"):
+        first_target = options[0]["target"]
+        target_value = st.number_input(
+            "Matchs par joueur",
+            min_value=1,
+            step=1,
+            value=first_target,
+            key=f"continuous_target_value_{first_target}",
+        )
+        if st.button("Valider", key="continuous_target_set"):
+            _set_continuous_target(st, tournament, int(target_value))
+
+
+def _set_continuous_target(st, tournament, target: int) -> None:
+    try:
+        set_target(tournament, target)
+    except ValueError as error:
+        st.error(str(error))
+        return
+    _refresh_continuous_state(st)
+    st.rerun()
+
+
+def _render_continuous_queue(st, queue: list[Player], match_counts: Counter) -> None:
+    st.subheader("File d'attente")
+    if not queue:
+        st.caption("Tous les joueurs disponibles sont sur un terrain.")
+        return
+    st.caption("Priorité : le moins de matchs joués, puis l'attente la plus longue.")
+    st.markdown("\n".join(
+        f"{position}. {player.name} ({match_counts[player.id]})"
+        for position, player in enumerate(queue, start=1)
+    ))
+
+
+def _render_continuous_pauses(st, tournament) -> None:
+    players_by_id = {player.id: player for player in tournament.players}
+    if "continuous_paused" not in st.session_state:
+        st.session_state.continuous_paused = list(tournament.paused_players)
+
+    def update_paused_players() -> None:
+        tournament.paused_players = list(st.session_state.continuous_paused)
+        _refresh_continuous_state(st)
+
+    with st.expander("Absences, blessures, retards : mettre des joueurs en pause"):
+        st.caption(
+            "Un joueur en pause n'est plus proposé. S'il est sur un terrain, "
+            "il termine d'abord son match. Retirez-le de la liste quand il revient."
+        )
+        st.multiselect(
+            "Joueurs en pause",
+            options=list(players_by_id),
+            format_func=lambda player_id: players_by_id[player_id].name,
+            key="continuous_paused",
+            on_change=update_paused_players,
+        )
+
+
+def _render_continuous_corrections(st, tournament) -> None:
+    done = finished_rounds(tournament)
+    if not done:
+        return
+    rounds_by_number = {rnd.number: rnd for rnd in done}
+    with st.expander("Corriger un résultat"):
+        number = st.selectbox(
+            "Match",
+            options=[rnd.number for rnd in reversed(done)],
+            format_func=lambda value: (
+                f"n°{value} · Terrain {rounds_by_number[value].matches[0].court} · "
+                f"{rounds_by_number[value].matches[0]}"
+            ),
+            key="continuous_fix_match",
+        )
+        match = rounds_by_number[number].matches[0]
+        winner = st.radio(
+            "Gagnant",
+            options=[1, 2],
+            format_func=lambda value: (
+                f"Équipe A ({match.team1})" if value == 1 else f"Équipe B ({match.team2})"
+            ),
+            index=match.winner - 1,
+            key=f"continuous_fix_winner_{number}",
+        )
+        if st.button("Enregistrer la correction", key="continuous_fix_save"):
+            record_result(tournament, number, winner)
+            _refresh_continuous_state(st)
+            st.rerun()
+
+
+def _refresh_continuous_state(st) -> None:
+    tournament = st.session_state.tournament
+    state = TournamentState.from_tournament(finished_tournament(tournament))
+    st.session_state.tournament_state = state
+    st.session_state.results = dict(state.known_results)
+    st.session_state.ranking = continuous_ranking_rows(tournament)
+    _auto_save_streamlit_state(st)
+
+
+def _clear_continuous_widgets(session_state) -> None:
+    for key in list(session_state.keys()):
+        if str(key).startswith("continuous_"):
+            del session_state[key]
 
 
 def _render_reconfigure_section(st, tournament, configuration) -> None:
@@ -1844,7 +2320,18 @@ def _initialize_badminton_session(session_state) -> None:
 
 
 def _yaml_files() -> list[Path]:
-    return sorted(Path(__file__).parent.glob("*.yaml"))
+    # La configuration par défaut d'abord, puis les yaml posés à côté du
+    # projet ou de l'exécutable (et dans le dossier de données en bundle).
+    from config import APP_PATHS, CONFIG_FILE, PROJECT_ROOT
+    folders = [PROJECT_ROOT] + ([APP_PATHS.data] if APP_PATHS else [])
+    others = sorted(
+        path.resolve()
+        for folder in folders
+        for path in folder.glob("*.yaml")
+        if not path.name.endswith(".example.yaml")
+    )
+    default = [CONFIG_FILE.resolve()] if CONFIG_FILE.exists() else []
+    return list(dict.fromkeys(default + others))
 
 
 def _load_yaml_config(session_state) -> dict:
@@ -1905,6 +2392,11 @@ def _initialize_configuration_session(session_state) -> None:
         "config_custom_game_count": 0,
         "config_absence_count": len(absences),
         "config_courts": cfg["tournament_courts"] or 5,
+        "config_badminton_rotation": (
+            CONTINUOUS_ROTATION
+            if cfg.get("tournament_rotation") == CONTINUOUS_ROTATION
+            else ROUND_ROTATION
+        ),
     }
     for key, value in defaults.items():
         if key not in session_state:
@@ -1931,6 +2423,22 @@ def _badminton_round_strategy_label(value: str) -> str:
         "personnalise": "Personnalisé",
     }
     return labels[value]
+
+
+def _badminton_rotation_label(value: str) -> str:
+    return {
+        ROUND_ROTATION: "Par manches",
+        CONTINUOUS_ROTATION: "Rotation continue",
+    }[value]
+
+
+def _badminton_rotation_help() -> str:
+    return (
+        "Par manches : tous les terrains démarrent ensemble et la manche suivante "
+        "est générée quand tous les résultats sont saisis.\n\n"
+        "Rotation continue : dès qu'un terrain se libère, l'application propose un "
+        "nouveau match avec les joueurs qui attendent depuis le plus longtemps."
+    )
 
 
 def _badminton_round_strategy_help() -> str:

@@ -94,7 +94,12 @@ class ExcelExporter:
         self._fill_parameters(parameters_sheet, tournament, games, game_match_counts)
 
         tournament_sheet = workbook.create_sheet("Tournoi")
-        self._fill_tournament(tournament_sheet, planning_rows, tournament.mode)
+        self._fill_tournament(
+            tournament_sheet,
+            planning_rows,
+            tournament.mode,
+            continuous=tournament.rotation == "continue",
+        )
 
         calculations_sheet = workbook.create_sheet("Calculs")
         self._fill_calculations(calculations_sheet, tournament, len(planning_rows))
@@ -203,6 +208,14 @@ class ExcelExporter:
                 len(tournament.rounds[0].resting_players) if tournament.rounds else 0,
             ),
         ]
+        if tournament.rotation == "continue":
+            metadata = [
+                ("Tournoi", tournament.name or TOURNAMENT_NAME),
+                ("Date", tournament.date or TOURNAMENT_DATE),
+                ("Nombre de joueurs", len(tournament.players)),
+                ("Nombre de matchs", len(tournament.rounds)),
+                ("Organisation", "Rotation continue"),
+            ]
         if tournament.mode == "badminton":
             metadata.extend([
                 ("Mode", tournament.mode),
@@ -222,9 +235,10 @@ class ExcelExporter:
         sheet,
         rows: list[list[str | int]],
         tournament_mode: str,
+        continuous: bool = False,
     ) -> None:
         headers = [
-            "Manche",
+            "Match" if continuous else "Manche",
             "Terrain" if tournament_mode == "badminton" else "Jeu",
             "Equipe A - Joueur 1",
             "Equipe A - Joueur 2",
