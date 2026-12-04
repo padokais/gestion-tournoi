@@ -28,7 +28,7 @@ def _validate_current_round(app: AppTest, winner: int) -> AppTest:
 def test_unusual_games_results_save_resume_and_excel(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
-    app_path = Path(__file__).parents[2] / "streamlit_app.py"
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
     app = AppTest.from_file(str(app_path), default_timeout=60).run()
     # Start from an empty choice even when config_tournoi.yaml contains games.
     app.session_state["config_ordered_games"] = []

@@ -115,9 +115,14 @@ class BadmintonStrategy(TournamentStrategy):
         )
         active_player_count = selected_match_count * 4
         played_counts = self._player_match_counts(state.played_rounds)
+        last_resting_ids = {
+            player.id
+            for player in (state.played_rounds[-1].resting_players if state.played_rounds else [])
+        }
         ordered_players = sorted(
             available_players,
             key=lambda player: (
+                0 if player.id in last_resting_ids else 1,
                 played_counts[player.id],
                 -state.rest_counts[player.id],
                 player.id,

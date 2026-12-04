@@ -14,7 +14,7 @@ PLAYERS = [f"Joueur {index}" for index in range(1, 13)]
 def _configured_badminton_app(monkeypatch, tmp_path) -> AppTest:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
-    app_path = Path(__file__).parents[2] / "streamlit_app.py"
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
     app = AppTest.from_file(str(app_path), default_timeout=60).run()
     app.selectbox("config_mode").set_value("badminton").run()
     app.text_input("config_name").set_value("Recette badminton")
@@ -88,7 +88,7 @@ def test_complete_badminton_html_flow_and_excel(monkeypatch, tmp_path):
 def test_badminton_absences_and_unused_courts(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
-    app_path = Path(__file__).parents[2] / "streamlit_app.py"
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
     app = AppTest.from_file(str(app_path), default_timeout=60).run()
     app.selectbox("config_mode").set_value("badminton").run()
     app.text_input("config_name").set_value("Badminton absences")

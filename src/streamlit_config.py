@@ -59,8 +59,10 @@ def build_streamlit_config(
     absences: list[dict] | None = None,
     badminton_round_strategy: str | None = None,
     seed_by_level: bool = False,
+    player_levels: dict[str, int] | None = None,
 ) -> StreamlitTournamentConfig:
-    players, player_levels = _parse_players_with_levels(players_text)
+    players, text_levels = _parse_players_with_levels(players_text)
+    player_levels = player_levels if player_levels is not None else text_levels
     games, game_rules = _games_and_rules(
         mode=mode,
         games_text=games_text,
@@ -162,9 +164,16 @@ def configuration_to_yaml(configuration: StreamlitTournamentConfig) -> str:
     if configuration.mode == "badminton":
         tournament["terrains"] = configuration.courts
 
+    _level_label = {1: "débutant", 2: "intermédiaire", 3: "confirmé"}
+    players_yaml = [
+        f"{name};{_level_label[configuration.player_levels[name]]}"
+        if name in configuration.player_levels
+        else name
+        for name in configuration.players
+    ]
     data = {
         "tournoi": tournament,
-        "joueurs": configuration.players,
+        "joueurs": players_yaml,
     }
     if configuration.mode == "jeux_insolites":
         data["jeux"] = [

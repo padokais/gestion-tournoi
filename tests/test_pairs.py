@@ -1,6 +1,3 @@
-from config import NB_PLAYERS
-
-
 def test_all_pairs_are_unique(tournament):
     pairs = []
 
@@ -8,7 +5,8 @@ def test_all_pairs_are_unique(tournament):
         for team in rnd.teams:
             pairs.append(team.ids())
 
-    expected = NB_PLAYERS * (NB_PLAYERS - 1) // 2
+    player_count = len(tournament.players)
+    expected = player_count * (player_count - 1) // 2
 
     assert len(pairs) == expected
     assert len(set(pairs)) == expected

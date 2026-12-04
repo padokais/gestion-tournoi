@@ -76,13 +76,13 @@ def test_badminton_strategy_labels_and_help_are_explicit():
 def test_badminton_plan_summary_contains_calculated_values():
     plan = badminton_round_plan(22, 5, MINIMAL_DURATION)
 
-    assert streamlit_app._badminton_plan_summary(plan) == {
-        "Manches": 3,
-        "Matchs / joueur": 2,
-        "Repos / joueur": 1,
-        "Matchs totaux": 11,
-        "Terrains inutilisés": 4,
-    }
+    summary = streamlit_app._badminton_plan_summary(plan)
+    assert summary["Manches"] == 3
+    assert summary["Matchs / joueur"] == 2
+    assert summary["Repos / joueur"] == 1
+    assert summary["Matchs totaux"] == 11
+    assert summary["Terrains inutilisés"] == 4
+    assert "Équilibre repos" in summary
 
 
 def test_user_labels_and_steps_do_not_expose_internal_mode_names():

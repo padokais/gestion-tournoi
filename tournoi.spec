@@ -11,20 +11,20 @@ streamlit_hidden = [
 
 datas = streamlit_datas + sortables_datas + copy_metadata("streamlit") + copy_metadata("streamlit-sortables")
 datas += [
-    ("streamlit_app.py", "."),
+    ("src/streamlit_app.py", "."),
     ("config_tournoi.example.yaml", "."),
     ("docs", "docs"),
 ]
 project_hidden = [
     path.stem
-    for path in Path(".").glob("*.py")
+    for path in Path("src").glob("*.py")
     if path.stem not in {"launcher"}
 ]
 project_hidden += ["strategies", "strategies.base", "strategies.badminton", "strategies.jeux_insolites"]
 
 a = Analysis(
-    ["launcher.py"],
-    pathex=["."],
+    ["src/launcher.py"],
+    pathex=[".", "src"],
     binaries=streamlit_binaries + sortables_binaries,
     datas=datas,
     hiddenimports=streamlit_hidden + sortables_hidden + project_hidden,
