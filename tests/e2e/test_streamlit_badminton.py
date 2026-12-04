@@ -135,7 +135,7 @@ def test_continuous_rotation_refills_a_freed_court(monkeypatch, tmp_path):
     assert len(tournament.rounds) == 5
     third_court = next(rnd for rnd in tournament.rounds if rnd.matches[0].court == 3)
 
-    app.radio(f"continuous_winner_{third_court.number}").set_value(2)
+    app.radio(f"continuous_winner_{third_court.number}").set_value(2).run()
     app = app.button(f"continuous_validate_{third_court.number}").click().run(timeout=60)
     assert not list(app.exception)
     assert third_court.matches[0].winner == 2
