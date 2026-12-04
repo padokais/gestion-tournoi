@@ -23,8 +23,8 @@ Le logiciel crée automatiquement un tournoi équilibré, gère les repos, répa
 ### Application prête à l'emploi
 
 Téléchargez l'archive Linux ou Windows depuis les artefacts GitHub Actions,
-décompressez-la entièrement, puis double-cliquez sur `TournoiJeuxInsolites`
-(`TournoiJeuxInsolites.exe` sous Windows). Python n'est pas nécessaire. Le
+décompressez-la entièrement, puis double-cliquez sur `Tournoi`
+(`Tournoi.exe` sous Windows). Python n'est pas nécessaire. Le
 navigateur s'ouvre automatiquement ; le bouton **Quitter l’application** ferme
 le serveur.
 

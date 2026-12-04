@@ -7,6 +7,8 @@
 - Les fichiers YAML sont lus à la racine du dépôt (et non plus dans `src/`) ; restauration de `config_tournoi.yaml`.
 - Les niveaux des joueurs sont conservés dans les sauvegardes JSON.
 - Exécutable : les fichiers YAML posés à côté de l'exécutable apparaissent dans « Fichier de configuration ».
+- Exécutable renommé `Tournoi` (`Tournoi.exe` sous Windows).
+- Écran plus compact : terrains sur une seule ligne, file d'attente repliable, classement en deux colonnes au-delà de 12 joueurs.
 
 ## v6.0
 

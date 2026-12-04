@@ -94,3 +94,24 @@ def test_requirements_keep_legacy_numpy_bound_and_streamlit_sortables():
     assert "numpy<2.4" in requirements
     assert "streamlit" in requirements
     assert "streamlit-sortables" in requirements
+
+
+def test_long_ranking_is_split_in_two_tables_keeping_last_place_color(monkeypatch):
+    monkeypatch.setenv(table_rendering.TABLE_BACKEND_ENV, "html")
+    rows = [{"Rang": rank, "Joueur": f"J{rank}"} for rank in range(1, 31)]
+    rendered = []
+
+    class Column:
+        def markdown(self, content, **kwargs):
+            rendered.append(content)
+
+    class FakeStreamlit:
+        def columns(self, count):
+            return [Column() for _ in range(count)]
+
+    table_rendering.render_ranking_table(FakeStreamlit(), rows)
+
+    assert len(rendered) == 2
+    assert "J15<" in rendered[0] and "J16<" in rendered[1]
+    assert 'class="ranking-last"' in rendered[1]
+    assert 'class="ranking-last"' not in rendered[0]

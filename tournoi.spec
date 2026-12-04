@@ -37,7 +37,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="TournoiJeuxInsolites",
+    name="Tournoi",
     console=True,
 )
 coll = COLLECT(
@@ -46,5 +46,5 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    name="TournoiJeuxInsolites",
+    name="Tournoi",
 )

@@ -4,8 +4,8 @@
 
 1. Télécharger l'archive correspondant à Linux ou Windows.
 2. Décompresser toute l'archive dans un dossier accessible en écriture.
-3. Double-cliquer sur `TournoiJeuxInsolites` sous Linux ou
-   `TournoiJeuxInsolites.exe` sous Windows.
+3. Double-cliquer sur `Tournoi` sous Linux ou
+   `Tournoi.exe` sous Windows.
 4. Attendre l'ouverture automatique du navigateur.
 
 Une seule instance est autorisée : un second lancement ouvre l'instance déjà

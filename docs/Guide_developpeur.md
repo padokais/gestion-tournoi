@@ -26,7 +26,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
 ./build_linux.sh
 .venv/bin/python scripts/smoke_binary.py \
-  dist/TournoiJeuxInsolites/TournoiJeuxInsolites
+  dist/Tournoi/Tournoi
 ```
 
 Sous Windows, créer le venv, installer `requirements-dev.txt`, puis exécuter

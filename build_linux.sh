@@ -8,4 +8,4 @@ if [[ -x .venv/bin/python && -z "${PYTHON_BIN_EXPLICIT:-}" ]]; then
 fi
 "$PYTHON_BIN" -m PyInstaller --noconfirm --clean tournoi.spec
 
-echo "Bundle créé : dist/TournoiJeuxInsolites/TournoiJeuxInsolites"
+echo "Bundle créé : dist/Tournoi/Tournoi"

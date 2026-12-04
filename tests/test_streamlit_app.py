@@ -343,7 +343,7 @@ def test_bundle_lists_default_config_then_yaml_next_to_executable(monkeypatch, t
     import config
     from app_paths import application_paths
 
-    bundle = tmp_path / "TournoiJeuxInsolites"
+    bundle = tmp_path / "Tournoi"
     bundle.mkdir()
     (bundle / "config_tournoi_13_12_26.yaml").write_text("tournoi: {}\n", encoding="utf-8")
     (bundle / "config_tournoi.example.yaml").write_text("tournoi: {}\n", encoding="utf-8")

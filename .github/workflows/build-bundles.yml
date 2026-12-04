@@ -32,13 +32,13 @@ jobs:
         run: .\build_windows.bat
       - name: Test de fumée Linux
         if: runner.os == 'Linux'
-        run: python scripts/smoke_binary.py dist/TournoiJeuxInsolites/TournoiJeuxInsolites
+        run: python scripts/smoke_binary.py dist/Tournoi/Tournoi
       - name: Test de fumée Windows
         if: runner.os == 'Windows'
-        run: python scripts/smoke_binary.py dist/TournoiJeuxInsolites/TournoiJeuxInsolites.exe
+        run: python scripts/smoke_binary.py dist/Tournoi/Tournoi.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: TournoiJeuxInsolites-${{ runner.os }}-Python312
-          path: dist/TournoiJeuxInsolites/
+          name: Tournoi-${{ runner.os }}-Python312
+          path: dist/Tournoi/
           if-no-files-found: error
 

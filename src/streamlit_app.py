@@ -91,7 +91,7 @@ from app_paths import application_paths, is_frozen
 
 SORTABLE_GAME_SEPARATOR = "\x1f"
 
-CONTINUOUS_COURTS_PER_ROW = 3
+CONTINUOUS_MAX_COURTS_PER_ROW = 6
 
 USER_MODE_LABELS = {
     "jeux_insolites": "Jeux insolites",
@@ -271,13 +271,12 @@ def render_app() -> None:
         Path(shutdown_file).touch()
         st.info("Fermeture de l’application en cours…")
         st.stop()
-    st.write("Créez, suivez et sauvegardez un tournoi convivial sans perdre le fil.")
-    _render_yaml_selector(st)
-
     tournament = st.session_state.tournament
     configuration = st.session_state.app_configuration
 
     if tournament is None or configuration is None:
+        st.write("Créez, suivez et sauvegardez un tournoi convivial sans perdre le fil.")
+        _render_yaml_selector(st)
         tab_create, tab_resume = st.tabs(["Créer un tournoi", "Reprendre un tournoi"])
         with tab_create:
             _render_configuration_form(st)
@@ -877,11 +876,10 @@ def _render_continuous_badminton_app(st, tournament, configuration) -> None:
     match_counts = started_match_counts(tournament)
     finished_count = len(finished_rounds(tournament))
 
-    metric_columns = st.columns(4)
-    metric_columns[0].metric("Matchs terminés", finished_count)
-    metric_columns[1].metric("Matchs en cours", len(ongoing))
-    metric_columns[2].metric("Joueurs en attente", len(queue))
-    metric_columns[3].metric("Joueurs en pause", len(tournament.paused_players))
+    st.markdown(
+        f"**{finished_count}** matchs terminés · **{len(ongoing)}** en cours · "
+        f"**{len(queue)}** joueurs en attente · **{len(tournament.paused_players)}** en pause"
+    )
     _render_continuous_balance(st, tournament, ongoing)
 
     notice = st.session_state.pop("continuous_notice", None)
@@ -890,15 +888,17 @@ def _render_continuous_badminton_app(st, tournament, configuration) -> None:
 
     st.subheader("Terrains")
     st.caption(
-        "Quand un match se termine, choisissez l'équipe gagnante puis « Match terminé » : "
-        "le match suivant démarre aussitôt sur ce terrain avec les joueurs qui attendent "
-        "le plus. Vous n'avez qu'à les appeler."
+        "Choisissez l'équipe gagnante puis « Match terminé » : le match suivant "
+        "démarre aussitôt sur ce terrain."
     )
     courts = list(range(1, (tournament.courts or 0) + 1))
+    # Tous les terrains sur une ligne tant que possible, sinon deux lignes égales.
+    rows_needed = -(-len(courts) // CONTINUOUS_MAX_COURTS_PER_ROW)
+    per_row = max(1, -(-len(courts) // max(rows_needed, 1)))
     proposed_ids: set[int] = set()
-    for row_start in range(0, len(courts), CONTINUOUS_COURTS_PER_ROW):
-        columns = st.columns(CONTINUOUS_COURTS_PER_ROW)
-        for column, court in zip(columns, courts[row_start:row_start + CONTINUOUS_COURTS_PER_ROW]):
+    for row_start in range(0, len(courts), per_row):
+        columns = st.columns(per_row)
+        for column, court in zip(columns, courts[row_start:row_start + per_row]):
             with column:
                 if court in ongoing:
                     _render_continuous_ongoing_match(st, tournament, ongoing[court])
@@ -935,8 +935,9 @@ def _render_continuous_ongoing_match(st, tournament, rnd) -> None:
         match.team1,
         match.team2,
         result_key=f"continuous_winner_{rnd.number}",
+        compact=True,
     )
-    validate_column, cancel_column = st.columns(2)
+    validate_column, cancel_column = st.columns([3, 2])
     if validate_column.button(
         "Match terminé",
         key=f"continuous_validate_{rnd.number}",
@@ -949,7 +950,8 @@ def _render_continuous_ongoing_match(st, tournament, rnd) -> None:
         _refresh_continuous_state(st)
         st.rerun()
     if cancel_column.button(
-        "Annuler le match",
+        "Annuler",
+        help="Annuler ce match : les joueurs retournent dans la file d'attente.",
         key=f"continuous_cancel_{rnd.number}",
         use_container_width=True,
     ):
@@ -1002,18 +1004,15 @@ def _render_continuous_free_court(
                 st.session_state[slot_key] = player_id
 
         selected_ids = [st.session_state[slot_key] for slot_key in slot_keys]
-        team_columns = st.columns(2)
-        team_columns[0].markdown(
-            "**Équipe A**  \n"
+        st.markdown(
+            "**A** · "
             + " + ".join(players_by_id[player_id].name for player_id in selected_ids[:2])
-        )
-        team_columns[1].markdown(
-            "**Équipe B**  \n"
+            + "  \n**B** · "
             + " + ".join(players_by_id[player_id].name for player_id in selected_ids[2:])
         )
-        start_column, change_column = st.columns(2)
+        start_column, change_column = st.columns([3, 2])
         start_clicked = start_column.button(
-            "Lancer le match",
+            "Lancer",
             key=f"continuous_start_{court}",
             type="primary",
             use_container_width=True,
@@ -1184,15 +1183,18 @@ def _set_continuous_target(st, tournament, target: int) -> None:
 
 
 def _render_continuous_queue(st, queue: list[Player], match_counts: Counter) -> None:
-    st.subheader("File d'attente")
-    if not queue:
-        st.caption("Tous les joueurs disponibles sont sur un terrain.")
-        return
-    st.caption("Priorité : le moins de matchs joués, puis l'attente la plus longue.")
-    st.markdown("\n".join(
-        f"{position}. {player.name} ({match_counts[player.id]})"
-        for position, player in enumerate(queue, start=1)
-    ))
+    with st.expander(f"File d'attente ({len(queue)} joueurs)"):
+        if not queue:
+            st.caption("Tous les joueurs disponibles sont sur un terrain.")
+            return
+        st.caption(
+            "Priorité : le moins de matchs joués, puis l'attente la plus longue. "
+            "Entre parenthèses : matchs joués."
+        )
+        st.markdown(" · ".join(
+            f"{position}. {player.name} ({match_counts[player.id]})"
+            for position, player in enumerate(queue, start=1)
+        ))
 
 
 def _render_continuous_pauses(st, tournament) -> None:
@@ -2277,24 +2279,31 @@ def _render_match_card(
     *,
     result_key: str | None = None,
     winner_label: str | None = None,
+    compact: bool = False,
 ):
     with st.container(border=True):
         st.markdown(f"**{title}**")
-        first_column, second_column = st.columns(2)
-        first_column.markdown(f"**Équipe A**  \n{team1}")
-        second_column.markdown(f"**Équipe B**  \n{team2}")
+        if compact:
+            st.markdown(f"**A** · {team1}  \n**B** · {team2}")
+        else:
+            first_column, second_column = st.columns(2)
+            first_column.markdown(f"**Équipe A**  \n{team1}")
+            second_column.markdown(f"**Équipe B**  \n{team2}")
         if winner_label:
             st.success(winner_label)
             return None
         return st.radio(
-            "Résultat",
+            "Gagnant" if compact else "Résultat",
             options=[1, 2],
             format_func=lambda value: (
-                "Équipe A gagne" if value == 1 else "Équipe B gagne"
+                ("A gagne" if value == 1 else "B gagne")
+                if compact
+                else ("Équipe A gagne" if value == 1 else "Équipe B gagne")
             ),
             index=None,
             horizontal=True,
             key=result_key,
+            label_visibility="collapsed" if compact else "visible",
         )
 
 
@@ -2476,14 +2485,14 @@ def _ranking_row_style(row, total_rows: int) -> list[str]:
     return [style] * len(row)
 
 
-def _styled_ranking_dataframe(rows):
+def _styled_ranking_dataframe(rows, total_rows: int | None = None):
     import pandas as pd
 
     dataframe = pd.DataFrame(rows)
     return dataframe.style.apply(
         _ranking_row_style,
         axis=1,
-        total_rows=len(dataframe),
+        total_rows=total_rows or len(dataframe),
     )
 
 
@@ -2491,11 +2500,30 @@ def _apply_global_style(st) -> None:
     st.markdown(
         """
 <style>
+    html {
+        font-size: 14px !important;
+    }
     .block-container {
-        max-width: 1220px;
-        padding-left: clamp(1rem, 4vw, 3rem);
-        padding-right: clamp(1rem, 4vw, 3rem);
-        padding-top: 2rem;
+        max-width: 1800px;
+        padding-left: clamp(.75rem, 2vw, 2rem);
+        padding-right: clamp(.75rem, 2vw, 2rem);
+        padding-top: 3.5rem;
+        padding-bottom: 2rem;
+    }
+    h1 {
+        font-size: 1.8rem !important;
+        padding: .25rem 0 !important;
+    }
+    h2 {
+        font-size: 1.4rem !important;
+        padding: .25rem 0 !important;
+    }
+    h3 {
+        font-size: 1.15rem !important;
+        padding: .2rem 0 !important;
+    }
+    div[data-testid="stVerticalBlock"] {
+        gap: .6rem;
     }
     div[data-testid="stTextInput"],
     div[data-testid="stDateInput"],
@@ -2516,7 +2544,7 @@ def _apply_global_style(st) -> None:
     }
     div[data-testid="stButton"] button,
     div[data-testid="stDownloadButton"] button {
-        min-height: 2.75rem;
+        min-height: 2.25rem;
         font-weight: 650;
     }
     div[data-testid="stVerticalBlockBorderWrapper"] {
