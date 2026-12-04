@@ -1,6 +1,6 @@
-# Tournoi de jeux insolites
+# Gestionnaire de tournois
 
-Générateur de tournois 2 contre 2 avec export Excel dynamique.
+Gestionnaire de tournois 2 contre 2 (badminton ou jeux insolites) avec export Excel dynamique.
 
 Le logiciel crée automatiquement un tournoi équilibré, gère les repos, répartit les jeux, calcule le classement et peut reprendre un tournoi déjà commencé depuis le fichier Excel.
 
@@ -28,8 +28,8 @@ décompressez-la entièrement, puis double-cliquez sur `Tournoi`
 navigateur s'ouvre automatiquement ; le bouton **Quitter l’application** ferme
 le serveur.
 
-Les données restent dans `~/.local/share/tournoi-jeux-insolites/` sous Linux et
-`%APPDATA%\TournoiJeuxInsolites\` sous Windows. Le journal de diagnostic se
+Les données restent dans `~/.local/share/gestion-tournois/` sous Linux et
+`%APPDATA%\GestionTournois\` sous Windows. Le journal de diagnostic se
 trouve dans le sous-dossier `logs`.
 
 ### Installation depuis les sources

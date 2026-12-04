@@ -45,3 +45,18 @@ def test_windows_data_directory(monkeypatch, tmp_path):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     assert app_paths.default_user_data_dir() == tmp_path / app_paths.APP_NAME
 
+
+
+def test_legacy_data_directory_is_moved_to_the_new_name(monkeypatch, tmp_path):
+    monkeypatch.delenv(app_paths.DATA_DIR_ENV, raising=False)
+    monkeypatch.setattr(app_paths.sys, "platform", "linux")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    legacy_state = tmp_path / app_paths.LEGACY_LINUX_DATA_NAME / "state" / "tournoi.json"
+    legacy_state.parent.mkdir(parents=True)
+    legacy_state.write_text("{}", encoding="utf-8")
+
+    paths = app_paths.ensure_user_directories(app_paths.application_paths())
+
+    assert paths.data == tmp_path / app_paths.LINUX_DATA_NAME
+    assert (paths.states / "tournoi.json").read_text(encoding="utf-8") == "{}"
+    assert not legacy_state.parent.parent.exists()

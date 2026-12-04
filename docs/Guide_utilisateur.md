@@ -14,8 +14,11 @@ fenêtre console pour arrêter le serveur.
 
 Les sauvegardes, exports, configuration et journaux sont conservés dans :
 
-- Linux : `~/.local/share/tournoi-jeux-insolites/` ;
-- Windows : `%APPDATA%\TournoiJeuxInsolites\`.
+- Linux : `~/.local/share/gestion-tournois/` ;
+- Windows : `%APPDATA%\GestionTournois\`.
+
+Au premier lancement, l'ancien dossier (`tournoi-jeux-insolites` ou
+`TournoiJeuxInsolites`) est déplacé automatiquement vers ce nouveau dossier.
 
 En cas d'échec au démarrage, consulter `logs/application.log` dans ce dossier.
 Le bundle Linux de cette version a été construit et testé sur Ubuntu 24.04
@@ -27,7 +30,7 @@ Ce guide s'adresse à l'organisateur du tournoi.
 
 ## Présentation
 
-Tournoi de jeux insolites génère un tournoi 2 contre 2 prêt à utiliser dans Excel.
+Le gestionnaire de tournois génère un tournoi 2 contre 2 (badminton ou jeux insolites) prêt à utiliser dans Excel.
 
 Le logiciel répartit les joueurs, les repos et les jeux, puis produit un classeur dans lequel il suffit de saisir les résultats. Si le tournoi change en cours de route, le logiciel peut relire le fichier Excel et recalculer les manches restantes.
 

@@ -9,6 +9,7 @@
 - Exécutable : les fichiers YAML posés à côté de l'exécutable apparaissent dans « Fichier de configuration ».
 - Exécutable renommé `Tournoi` (`Tournoi.exe` sous Windows).
 - Écran plus compact : terrains sur une seule ligne, file d'attente repliable, classement en deux colonnes au-delà de 12 joueurs.
+- Le logiciel devient « Gestionnaire de tournois » : dossier de données `GestionTournois` (Windows) / `gestion-tournois` (Linux), l'ancien dossier est déplacé automatiquement ; nom par défaut « Tournoi ».
 
 ## v6.0
 

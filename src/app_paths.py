@@ -7,7 +7,11 @@ import shutil
 import sys
 
 
-APP_NAME = "TournoiJeuxInsolites"
+APP_NAME = "GestionTournois"
+LINUX_DATA_NAME = "gestion-tournois"
+# Anciens noms du dossier de données, repris automatiquement au premier lancement.
+LEGACY_APP_NAME = "TournoiJeuxInsolites"
+LEGACY_LINUX_DATA_NAME = "tournoi-jeux-insolites"
 DATA_DIR_ENV = "TOURNOI_DATA_DIR"
 
 
@@ -21,14 +25,22 @@ def resource_root() -> Path:
     return Path(__file__).resolve().parent
 
 
+def _platform_data_dir(windows_name: str, linux_name: str) -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+        return base / windows_name
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / linux_name
+
+
 def default_user_data_dir() -> Path:
     override = os.environ.get(DATA_DIR_ENV)
     if override:
         return Path(override).expanduser().resolve()
-    if sys.platform == "win32":
-        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
-        return base / APP_NAME
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "tournoi-jeux-insolites"
+    return _platform_data_dir(APP_NAME, LINUX_DATA_NAME)
+
+
+def legacy_user_data_dir() -> Path:
+    return _platform_data_dir(LEGACY_APP_NAME, LEGACY_LINUX_DATA_NAME)
 
 
 @dataclass(frozen=True)
@@ -55,6 +67,15 @@ def application_paths(data_dir: str | Path | None = None) -> ApplicationPaths:
 
 def ensure_user_directories(paths: ApplicationPaths | None = None) -> ApplicationPaths:
     paths = paths or application_paths()
+    legacy = legacy_user_data_dir()
+    if (
+        not paths.data.exists()
+        and legacy.is_dir()
+        and not os.environ.get(DATA_DIR_ENV)
+        and paths.data == default_user_data_dir()
+    ):
+        paths.data.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(legacy), str(paths.data))
     for directory in (paths.data, paths.states, paths.exports, paths.logs):
         directory.mkdir(parents=True, exist_ok=True)
     if not paths.config.exists():
