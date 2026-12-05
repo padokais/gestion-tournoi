@@ -12,10 +12,11 @@ from uuid import uuid4
 from dynamic_tournament import TournamentState
 from models import Match, Player, Round, Team, Tournament
 from streamlit_config import StreamlitTournamentConfig
+from app_paths import application_paths, is_frozen
 
 
 STATE_SCHEMA_VERSION = 1
-STATE_DIRECTORY = Path("state")
+STATE_DIRECTORY = application_paths().states if is_frozen() else Path("state")
 
 
 class StatePersistenceError(ValueError):
@@ -223,6 +224,12 @@ def configuration_from_dict(data: dict) -> StreamlitTournamentConfig:
         absences=list(data.get("absences") or []),
         badminton_round_strategy=data.get("badminton_round_strategy"),
         badminton_matches_by_round=data.get("badminton_matches_by_round"),
+        player_levels={
+            str(name): int(level)
+            for name, level in (data.get("player_levels") or {}).items()
+        },
+        seed_by_level=bool(data.get("seed_by_level", False)),
+        badminton_rotation=str(data.get("badminton_rotation") or "manches"),
     )
 
 
@@ -238,6 +245,9 @@ def tournament_to_dict(tournament: Tournament) -> dict:
         "game_order": list(tournament.game_order),
         "game_rules": dict(tournament.game_rules),
         "absences": list(tournament.absences),
+        "rotation": tournament.rotation,
+        "paused_players": list(tournament.paused_players),
+        "target_matches": tournament.target_matches,
     }
 
 
@@ -261,16 +271,26 @@ def tournament_from_dict(data: dict) -> Tournament:
         game_order=[str(game) for game in data.get("game_order") or []],
         game_rules=dict(data.get("game_rules") or {}),
         absences=list(data.get("absences") or []),
+        rotation=str(data.get("rotation") or "manches"),
+        paused_players=[int(player_id) for player_id in data.get("paused_players") or []],
+        target_matches=(
+            int(data["target_matches"]) if data.get("target_matches") is not None else None
+        ),
     )
     return tournament
 
 
 def player_to_dict(player: Player) -> dict:
-    return {"id": player.id, "name": player.name}
+    return {"id": player.id, "name": player.name, "level": player.level}
 
 
 def player_from_dict(data: dict) -> Player:
-    return Player(id=int(data["id"]), name=str(data["name"]))
+    level = data.get("level")
+    return Player(
+        id=int(data["id"]),
+        name=str(data["name"]),
+        level=int(level) if level is not None else None,
+    )
 
 
 def team_to_dict(team: Team) -> dict:

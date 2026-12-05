@@ -1,3 +1,3 @@
 @echo off
 cd /d "%~dp0"
-streamlit run streamlit_app.py
+streamlit run src/streamlit_app.py

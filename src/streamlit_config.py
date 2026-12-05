@@ -1,9 +1,10 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 import unicodedata
 
 import yaml
 
+from badminton_continuous import CONTINUOUS_ROTATION, ROUND_ROTATION, create_continuous_tournament
 from badminton_rounds import (
     MAXIMUM_PLAY_TIME,
     MINIMAL_DURATION,
@@ -14,6 +15,16 @@ from game_catalog import game_metadata_for
 from models import Player, Tournament
 from strategies import get_strategy
 from validation_config import ConfigurationError, validate_configuration
+
+
+PLAYER_LEVELS: dict[str, int] = {
+    "débutant": 1,
+    "debutant": 1,
+    "intermédiaire": 2,
+    "intermediaire": 2,
+    "confirmé": 3,
+    "confirme": 3,
+}
 
 
 @dataclass(frozen=True)
@@ -30,6 +41,9 @@ class StreamlitTournamentConfig:
     absences: list[dict]
     badminton_round_strategy: str | None = None
     badminton_matches_by_round: list[int] | None = None
+    player_levels: dict[str, int] = field(default_factory=dict)
+    seed_by_level: bool = False
+    badminton_rotation: str = ROUND_ROTATION
 
 
 def build_streamlit_config(
@@ -46,8 +60,12 @@ def build_streamlit_config(
     courts: int | None = None,
     absences: list[dict] | None = None,
     badminton_round_strategy: str | None = None,
+    seed_by_level: bool = False,
+    player_levels: dict[str, int] | None = None,
+    badminton_rotation: str = ROUND_ROTATION,
 ) -> StreamlitTournamentConfig:
-    players = _lines_from_text(players_text)
+    players, text_levels = _parse_players_with_levels(players_text)
+    player_levels = player_levels if player_levels is not None else text_levels
     games, game_rules = _games_and_rules(
         mode=mode,
         games_text=games_text,
@@ -59,7 +77,10 @@ def build_streamlit_config(
     round_count = _parse_round_count(rounds)
     strategy = None
     badminton_matches_by_round = None
-    if mode == "badminton" and round_count is None:
+    continuous = mode == "badminton" and badminton_rotation == CONTINUOUS_ROTATION
+    if continuous:
+        round_count = None
+    elif mode == "badminton" and round_count is None:
         strategy = badminton_round_strategy or MAXIMUM_PLAY_TIME
         plan = badminton_round_plan(
             len(players),
@@ -101,6 +122,9 @@ def build_streamlit_config(
         absences=parsed_absences,
         badminton_round_strategy=strategy,
         badminton_matches_by_round=badminton_matches_by_round,
+        player_levels=player_levels,
+        seed_by_level=seed_by_level and bool(player_levels),
+        badminton_rotation=CONTINUOUS_ROTATION if continuous else ROUND_ROTATION,
     )
 
 
@@ -108,9 +132,25 @@ def generate_from_streamlit_config(
     configuration: StreamlitTournamentConfig,
 ) -> Tournament:
     players = [
-        Player(id=index, name=name)
+        Player(id=index, name=name, level=configuration.player_levels.get(name))
         for index, name in enumerate(configuration.players)
     ]
+    if (
+        configuration.mode == "badminton"
+        and configuration.badminton_rotation == CONTINUOUS_ROTATION
+    ):
+        tournament = create_continuous_tournament(
+            players,
+            configuration.courts,
+            seed_by_level=configuration.seed_by_level,
+        )
+        tournament.name = configuration.name
+        tournament.date = configuration.date
+        return tournament
+
+    extra_kwargs = {}
+    if configuration.mode == "badminton":
+        extra_kwargs["seed_by_level"] = configuration.seed_by_level
     tournament = get_strategy(configuration.mode).generate_tournament(
         players,
         round_count=configuration.round_count,
@@ -123,6 +163,7 @@ def generate_from_streamlit_config(
             if configuration.badminton_matches_by_round
             else None
         ),
+        **extra_kwargs,
     )
     tournament.name = configuration.name
     tournament.date = configuration.date
@@ -142,10 +183,19 @@ def configuration_to_yaml(configuration: StreamlitTournamentConfig) -> str:
     }
     if configuration.mode == "badminton":
         tournament["terrains"] = configuration.courts
+        if configuration.badminton_rotation == CONTINUOUS_ROTATION:
+            tournament["rotation"] = CONTINUOUS_ROTATION
 
+    _level_label = {1: "débutant", 2: "intermédiaire", 3: "confirmé"}
+    players_yaml = [
+        f"{name};{_level_label[configuration.player_levels[name]]}"
+        if name in configuration.player_levels
+        else name
+        for name in configuration.players
+    ]
     data = {
         "tournoi": tournament,
-        "joueurs": configuration.players,
+        "joueurs": players_yaml,
     }
     if configuration.mode == "jeux_insolites":
         data["jeux"] = [
@@ -176,6 +226,36 @@ def streamlit_output_filename(configuration: StreamlitTournamentConfig) -> str:
 
 def _lines_from_text(value: str) -> list[str]:
     return [line.strip() for line in value.splitlines()]
+
+
+def _parse_players_with_levels(
+    players_text: str,
+) -> tuple[list[str], dict[str, int]]:
+    names: list[str] = []
+    levels: dict[str, int] = {}
+    for raw in players_text.splitlines():
+        line = raw.strip()
+        if not line:
+            names.append(line)
+            continue
+        if ";" in line:
+            name_part, level_part = line.split(";", 1)
+            name = name_part.strip()
+            level_key = level_part.strip().lower()
+            level_key_ascii = (
+                unicodedata.normalize("NFKD", level_key)
+                .encode("ascii", "ignore")
+                .decode("ascii")
+            )
+            level = PLAYER_LEVELS.get(level_key) or PLAYER_LEVELS.get(level_key_ascii)
+            if name and level is not None:
+                levels[name] = level
+                names.append(name)
+            else:
+                names.append(line)
+        else:
+            names.append(line)
+    return names, levels
 
 
 def _games_and_rules(

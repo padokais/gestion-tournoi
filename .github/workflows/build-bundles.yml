@@ -1,0 +1,44 @@
+name: Construire les exécutables
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      TOURNOI_TABLE_BACKEND: html
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Installer les dépendances de développement
+        run: python -m pip install -r requirements-dev.txt
+      - name: Exécuter les tests rapides
+        run: python -m pytest -m "not slow"
+      - name: Construire sous Linux
+        if: runner.os == 'Linux'
+        run: ./build_linux.sh
+      - name: Construire sous Windows
+        if: runner.os == 'Windows'
+        run: .\build_windows.bat
+      - name: Test de fumée Linux
+        if: runner.os == 'Linux'
+        run: python scripts/smoke_binary.py dist/Tournoi/Tournoi
+      - name: Test de fumée Windows
+        if: runner.os == 'Windows'
+        run: python scripts/smoke_binary.py dist/Tournoi/Tournoi.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tournoi-${{ runner.os }}-Python312
+          path: dist/Tournoi/
+          if-no-files-found: error
+

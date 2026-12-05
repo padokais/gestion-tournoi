@@ -3,7 +3,6 @@ from collections import Counter
 import pytest
 
 from config import (
-    NB_PLAYERS,
     joueurs_actifs_par_manche,
     joueurs_au_repos_par_manche,
     manches_par_tournoi,
@@ -14,16 +13,19 @@ from planning_generator import PlanningGenerator
 
 
 def test_number_of_rounds(tournament):
-    assert len(tournament.rounds) == manches_par_tournoi(NB_PLAYERS)
+    player_count = len(tournament.players)
+    assert len(tournament.rounds) == manches_par_tournoi(player_count)
 
 
 def test_teams_per_round(tournament):
+    player_count = len(tournament.players)
     for rnd in tournament.rounds:
-        assert len(rnd.teams) == matchs_par_manche(NB_PLAYERS) * 2
+        assert len(rnd.teams) == matchs_par_manche(player_count) * 2
 
 
 def test_each_player_once_per_round(tournament):
-    expected = set(range(NB_PLAYERS))
+    player_count = len(tournament.players)
+    expected = set(range(player_count))
 
     for rnd in tournament.rounds:
         seen = []

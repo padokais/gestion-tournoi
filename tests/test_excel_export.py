@@ -68,7 +68,8 @@ def test_badminton_export_displays_courts_instead_of_games(tmp_path):
     )
 
 
-def test_badminton_export_uses_specific_ranking_calculations_and_rules(tmp_path):
+def test_badminton_export_uses_specific_ranking_calculations_and_rules(tmp_path, monkeypatch):
+    monkeypatch.setattr("strategies.badminton.random.shuffle", lambda x: None)
     players = [
         Player(id=index, name=f"Joueur {index + 1}")
         for index in range(10)

@@ -1,10 +1,36 @@
 # Guide utilisateur
 
+## Lancer l'application sans Python
+
+1. Télécharger l'archive correspondant à Linux ou Windows.
+2. Décompresser toute l'archive dans un dossier accessible en écriture.
+3. Double-cliquer sur `Tournoi` sous Linux ou
+   `Tournoi.exe` sous Windows.
+4. Attendre l'ouverture automatique du navigateur.
+
+Une seule instance est autorisée : un second lancement ouvre l'instance déjà
+active. Utilisez **Quitter l’application** dans la barre latérale ou fermez la
+fenêtre console pour arrêter le serveur.
+
+Les sauvegardes, exports, configuration et journaux sont conservés dans :
+
+- Linux : `~/.local/share/gestion-tournois/` ;
+- Windows : `%APPDATA%\GestionTournois\`.
+
+Au premier lancement, l'ancien dossier (`tournoi-jeux-insolites` ou
+`TournoiJeuxInsolites`) est déplacé automatiquement vers ce nouveau dossier.
+
+En cas d'échec au démarrage, consulter `logs/application.log` dans ce dossier.
+Le bundle Linux de cette version a été construit et testé sur Ubuntu 24.04
+(glibc 2.39). Sa compatibilité avec une distribution Linux plus ancienne n'est
+pas garantie ; reconstruire sur la plus ancienne distribution ciblée réduit
+les exigences de glibc.
+
 Ce guide s'adresse à l'organisateur du tournoi.
 
 ## Présentation
 
-Tournoi de jeux insolites génère un tournoi 2 contre 2 prêt à utiliser dans Excel.
+Le gestionnaire de tournois génère un tournoi 2 contre 2 (badminton ou jeux insolites) prêt à utiliser dans Excel.
 
 Le logiciel répartit les joueurs, les repos et les jeux, puis produit un classeur dans lequel il suffit de saisir les résultats. Si le tournoi change en cours de route, le logiciel peut relire le fichier Excel et recalculer les manches restantes.
 
@@ -74,6 +100,39 @@ Exemple :
 ```yaml
 tournoi:
   manches: 8
+```
+
+## Badminton : rotation continue
+
+En mode badminton, l'option « Organisation des matchs » propose deux formats :
+
+- **Par manches** : tous les terrains démarrent ensemble ; la manche suivante est générée quand tous les résultats sont saisis.
+- **Rotation continue** : dès qu'un match est saisi comme terminé, l'application propose un nouveau match pour ce terrain avec les joueurs qui attendent depuis le plus longtemps. Personne n'attend la fin des autres terrains.
+
+En rotation continue :
+
+- la file d'attente est triée par nombre de matchs joués, puis par temps d'attente ; les joueurs qui sortent du terrain passent en fin de file ;
+- la proposition évite de répéter les mêmes partenaires et adversaires et équilibre les équipes selon les niveaux déclarés et les résultats ;
+- après « Match terminé », le match suivant démarre automatiquement sur ce terrain : il suffit d'appeler les joueurs affichés ;
+- si un joueur appelé n'est pas là, « Annuler le match » libère le terrain ; « Changer » permet alors de remplacer un joueur ou d'obtenir une autre proposition avant « Lancer le match » ;
+- les absences se gèrent en mettant un joueur en pause, puis en le retirant de la pause à son retour ;
+- un résultat erroné se corrige dans « Corriger un résultat ».
+
+### Finir avec le même nombre de matchs pour tous
+
+En rotation continue, l'équité se mesure au nombre de matchs joués (et non plus au nombre de repos). Un bandeau indique en permanence l'écart entre joueurs (« de 5 à 6 matchs ») et qui est en retard.
+
+Pour terminer, ouvrez « Terminer le tournoi à égalité » : l'application propose les trois prochains nombres de matchs par joueur qui donnent une égalité parfaite, avec pour chacun le nombre de matchs restant à lancer. Cliquez sur celui qui convient au temps disponible (« Autre nombre » permet une valeur libre). L'application ne propose plus que les matchs nécessaires, laisse les autres terrains libres et annonce quand l'objectif est atteint.
+
+Un match occupe 4 places : si le total des matchs manquants n'est pas un multiple de 4 (par exemple à cause d'un joueur parti en cours de tournoi), 1 à 3 joueurs — le minimum possible — jouent un match de plus pour compléter le dernier match. L'application l'annonce à l'avance.
+
+Dans le YAML :
+
+```yaml
+tournoi:
+  mode: badminton
+  terrains: 5
+  rotation: continue
 ```
 
 ## Générer un tournoi

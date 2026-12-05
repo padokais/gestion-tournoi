@@ -10,6 +10,37 @@ Le projet est organisé autour de trois flux :
 2. Générer un tournoi 2 contre 2.
 3. Exporter, relire ou continuer le tournoi via Excel.
 
+## Construire l'application autonome
+
+Le lanceur `launcher.py` crée les dossiers persistants, réserve un port libre,
+empêche les doubles instances, lance Streamlit comme processus enfant et ouvre
+le navigateur. En bundle, il force le backend HTML sans PyArrow. Le bouton de
+fermeture dépose une demande dans le dossier utilisateur ; le lanceur arrête
+alors proprement le serveur. Une fermeture brutale de la console peut toutefois
+interrompre le processus avant son nettoyage normal.
+
+Sous Linux :
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+./build_linux.sh
+.venv/bin/python scripts/smoke_binary.py \
+  dist/Tournoi/Tournoi
+```
+
+Sous Windows, créer le venv, installer `requirements-dev.txt`, puis exécuter
+`build_windows.bat`. PyInstaller ne fait pas de compilation croisée : le bundle
+Windows doit être produit et validé sous Windows. Le workflow manuel
+`build-bundles.yml` construit et publie les deux dossiers comme artefacts.
+
+Le bundle est volontairement au format one-folder. Les ressources sous
+`sys._MEIPASS` restent en lecture seule ; `app_paths.py` redirige les états vers
+`state`, les exports vers `output`, la configuration et les journaux dans le
+dossier persistant de la plateforme. Le binaire Linux construit sur Ubuntu
+24.04 dépend potentiellement de glibc 2.39 : pour viser une distribution plus
+ancienne, construire sur cette distribution ou dans un conteneur compatible.
+
 La CLI `tournament.py` sert de point d'entrée unique.
 
 ## Rôle des modules
@@ -72,6 +103,26 @@ Le mode `continue` utilise cet état pour conserver les manches jouées et recal
 
 ## Stratégie de tests
 
+### Backend des tableaux Streamlit
+
+`table_rendering.py` isole le rendu des classements. En mode automatique, un
+sous-processus tente uniquement `import pyarrow`. Un code de sortie non nul,
+y compris un arrêt par `SIGILL`, sélectionne le rendu HTML. Le processus du
+serveur n'importe donc jamais PyArrow sur ce chemin. Le HTML échappe les noms et
+les valeurs avant d'activer `unsafe_allow_html`.
+
+Ce choix évite de figer toutes les machines sur une vieille roue PyArrow : les
+PC compatibles gardent le rendu `st.dataframe`, tandis que Linux et Windows
+peuvent utiliser le repli. `TOURNOI_TABLE_BACKEND=html` rend les tests et le
+diagnostic reproductibles.
+
+Matrice de validation manuelle : dans un environnement virtuel neuf, tester
+`python -c "import numpy"`, `python -c "import streamlit_app"`, le démarrage du
+serveur, les deux modes, le classement, la génération, la sauvegarde JSON et
+l'export Excel. Répéter avec `TOURNOI_TABLE_BACKEND=html`, puis avec le backend
+automatique sur une machine moderne. Un test sur matériel/OS absent ne doit pas
+être annoncé comme exécuté.
+
 Les tests couvrent :
 
 - la configuration ;
@@ -89,7 +140,19 @@ La suite complète se lance avec :
 
 ```bash
 pytest
+pytest -m "not slow"  # boucle de développement
+pytest -m e2e         # recette fonctionnelle Streamlit et Excel
 ```
+
+Les tests de `tests/e2e/` utilisent `streamlit.testing.v1.AppTest`. Ils isolent
+les sauvegardes dans un répertoire temporaire et forcent le backend HTML pour
+simuler l'ancien processeur sans importer PyArrow. Le comparateur
+`assert_excel_matches_tournament` valide le classeur contre l'état Python et
+signale le contexte métier (manche, terrain, joueur ou rubrique) en cas d'écart.
+
+`streamlit-sortables` n'est pas construit en backend HTML, car les composants
+Streamlit nécessitent PyArrow. Les boutons Monter/Descendre restent disponibles
+et leur logique, leurs identifiants et leur propagation YAML/Excel sont testés.
 
 ## Ajouter une fonctionnalité
 

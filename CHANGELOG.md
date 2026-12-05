@@ -1,5 +1,40 @@
 # Changelog
 
+## Non publié
+
+- Badminton : nouveau mode « rotation continue » : chaque terrain libéré reçoit aussitôt un match avec les joueurs qui attendent le plus (pauses, correction de résultat, export Excel).
+- Rotation continue : indicateur d'équilibre des matchs joués et fin de tournoi « à égalité » sur un nombre de matchs choisi.
+- Les fichiers YAML sont lus à la racine du dépôt (et non plus dans `src/`) ; restauration de `config_tournoi.yaml`.
+- Les niveaux des joueurs sont conservés dans les sauvegardes JSON.
+- Exécutable : les fichiers YAML posés à côté de l'exécutable apparaissent dans « Fichier de configuration ».
+- Exécutable renommé `Tournoi` (`Tournoi.exe` sous Windows).
+- Écran plus compact : terrains sur une seule ligne, file d'attente repliable, classement en deux colonnes au-delà de 12 joueurs.
+- Le logiciel devient « Gestionnaire de tournois » : dossier de données `GestionTournois` (Windows) / `gestion-tournois` (Linux), l'ancien dossier est déplacé automatiquement ; nom par défaut « Tournoi ».
+
+## v6.0
+
+- Ajout d'un lanceur desktop avec port libre, navigateur, journal et verrou d'instance.
+- Stockage persistant des sauvegardes, exports et configurations hors du bundle.
+- Ajout du bundle PyInstaller one-folder Linux et de la recette Windows.
+- Ajout du bouton de fermeture, des tests du lanceur et du test de fumée HTTP.
+- Ajout d'un workflow manuel produisant les artefacts Linux et Windows.
+
+## v5.16
+
+- Ajout d'une recette AppTest pour les parcours badminton et jeux insolites.
+- Validation centralisée des exports Excel par rapport à l'état Python.
+- Tests de sauvegarde/reprise JSON, absences, classement et ordre des jeux.
+- Désactivation sûre de `streamlit-sortables` sur le backend HTML sans PyArrow.
+- Ajout des catégories `ui`, `e2e`, `slow` et d'une CI Linux/Windows Python 3.12.
+
+## v5.15.1
+
+- Ajout d'un backend HTML responsive pour les classements sans import PyArrow.
+- Détection sûre de PyArrow dans un sous-processus et conservation de
+  `st.dataframe` sur les machines compatibles.
+- Conservation de `numpy<2.4` et de `streamlit-sortables` dans les dépendances.
+- Documentation de la compatibilité anciens processeurs et de la matrice de tests.
+
 ## v4.0.0
 
 - Ajout du mode dynamique de tournoi.

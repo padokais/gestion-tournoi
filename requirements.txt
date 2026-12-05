@@ -1,7 +1,7 @@
 ortools
 pandas
 openpyxl
-numpy
+numpy<2.4
 networkx
 rich
 pytest

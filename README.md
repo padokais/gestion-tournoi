@@ -1,6 +1,6 @@
-# Tournoi de jeux insolites
+# Gestionnaire de tournois
 
-Générateur de tournois 2 contre 2 avec export Excel dynamique.
+Gestionnaire de tournois 2 contre 2 (badminton ou jeux insolites) avec export Excel dynamique.
 
 Le logiciel crée automatiquement un tournoi équilibré, gère les repos, répartit les jeux, calcule le classement et peut reprendre un tournoi déjà commencé depuis le fichier Excel.
 
@@ -20,11 +20,44 @@ Le logiciel crée automatiquement un tournoi équilibré, gère les repos, répa
 
 ## Installation
 
+### Application prête à l'emploi
+
+Téléchargez l'archive Linux ou Windows depuis les artefacts GitHub Actions,
+décompressez-la entièrement, puis double-cliquez sur `Tournoi`
+(`Tournoi.exe` sous Windows). Python n'est pas nécessaire. Le
+navigateur s'ouvre automatiquement ; le bouton **Quitter l’application** ferme
+le serveur.
+
+Les données restent dans `~/.local/share/gestion-tournois/` sous Linux et
+`%APPDATA%\GestionTournois\` sous Windows. Le journal de diagnostic se
+trouve dans le sous-dossier `logs`.
+
+### Installation depuis les sources
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
+### Compatibilité des anciens processeurs
+
+L'interface choisit automatiquement son rendu de classement. Elle conserve le
+tableau interactif Streamlit quand PyArrow peut être importé et utilise sinon un
+tableau HTML responsive, sans charger PyArrow dans le processus principal. Le
+test d'import est isolé dans un sous-processus afin qu'une instruction CPU non
+prise en charge ne fasse pas tomber l'application.
+
+Le choix peut être forcé pour diagnostiquer ou tester une installation :
+
+```bash
+TOURNOI_TABLE_BACKEND=html streamlit run streamlit_app.py
+TOURNOI_TABLE_BACKEND=dataframe streamlit run streamlit_app.py
+```
+
+Sous Windows (PowerShell), utiliser
+`$env:TOURNOI_TABLE_BACKEND = "html"`. Le mode `html` est recommandé sur un
+processeur sans SSE4.2. La borne `numpy<2.4` est intentionnelle.
 
 ## Configuration
 
@@ -145,9 +178,13 @@ Les captures seront ajoutées ici :
 
 ```bash
 pytest
+pytest -m "not slow"
+pytest -m e2e
 ```
 
-Le projet possède actuellement plus de 99 tests automatisés.
+Les scénarios `e2e` pilotent réellement l'interface avec `AppTest` de Streamlit :
+configuration, résultats, classement HTML sans PyArrow, sauvegarde/reprise JSON
+et export Excel. La CI les exécute sous Linux et Windows avec Python 3.12.
 
 ## Licence
 

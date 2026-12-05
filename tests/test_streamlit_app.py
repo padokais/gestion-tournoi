@@ -76,13 +76,13 @@ def test_badminton_strategy_labels_and_help_are_explicit():
 def test_badminton_plan_summary_contains_calculated_values():
     plan = badminton_round_plan(22, 5, MINIMAL_DURATION)
 
-    assert streamlit_app._badminton_plan_summary(plan) == {
-        "Manches": 3,
-        "Matchs / joueur": 2,
-        "Repos / joueur": 1,
-        "Matchs totaux": 11,
-        "Terrains inutilisés": 4,
-    }
+    summary = streamlit_app._badminton_plan_summary(plan)
+    assert summary["Manches"] == 3
+    assert summary["Matchs / joueur"] == 2
+    assert summary["Repos / joueur"] == 1
+    assert summary["Matchs totaux"] == 11
+    assert summary["Terrains inutilisés"] == 4
+    assert "Équilibre repos" in summary
 
 
 def test_user_labels_and_steps_do_not_expose_internal_mode_names():
@@ -320,4 +320,41 @@ def test_streamlit_ranking_style_highlights_podium_and_last_rows():
         streamlit_app.RANKING_ROW_COLORS["silver"],
         streamlit_app.RANKING_ROW_COLORS["bronze"],
         streamlit_app.RANKING_ROW_COLORS["last"],
+    ]
+
+
+def test_html_backend_skips_sortable_component(monkeypatch):
+    messages = []
+    games = [
+        {"id": "catalog:one", "nom": "Un"},
+        {"id": "catalog:two", "nom": "Deux"},
+    ]
+    monkeypatch.setattr(streamlit_app, "table_backend", lambda: "html")
+
+    class FakeStreamlit:
+        def info(self, message):
+            messages.append(message)
+
+    assert streamlit_app._render_sortable_games(FakeStreamlit(), games) == games
+    assert messages == ["Glisser-déposer indisponible : utilisez Monter / Descendre."]
+
+
+def test_bundle_lists_default_config_then_yaml_next_to_executable(monkeypatch, tmp_path):
+    import config
+    from app_paths import application_paths
+
+    bundle = tmp_path / "Tournoi"
+    bundle.mkdir()
+    (bundle / "config_tournoi_13_12_26.yaml").write_text("tournoi: {}\n", encoding="utf-8")
+    (bundle / "config_tournoi.example.yaml").write_text("tournoi: {}\n", encoding="utf-8")
+    paths = application_paths(tmp_path / "data")
+    paths.data.mkdir()
+    paths.config.write_text("tournoi: {}\n", encoding="utf-8")
+    monkeypatch.setattr(config, "PROJECT_ROOT", bundle)
+    monkeypatch.setattr(config, "APP_PATHS", paths)
+    monkeypatch.setattr(config, "CONFIG_FILE", paths.config)
+
+    assert [path.name for path in streamlit_app._yaml_files()] == [
+        "config_tournoi.yaml",
+        "config_tournoi_13_12_26.yaml",
     ]

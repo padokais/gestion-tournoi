@@ -5,16 +5,19 @@ import unicodedata
 import yaml
 
 from game_catalog import game_metadata_for
+from app_paths import application_paths, is_frozen
 
 # ----------------------------
 # Répertoires
 # ----------------------------
 
 ROOT = Path(__file__).parent
+PROJECT_ROOT = ROOT.parent
+APP_PATHS = application_paths() if is_frozen() else None
 
 DATA = ROOT / "data"
-OUTPUT = ROOT / "output"
-CONFIG_FILE = ROOT / "config_tournoi.yaml"
+OUTPUT = APP_PATHS.exports if APP_PATHS else ROOT / "output"
+CONFIG_FILE = APP_PATHS.config if APP_PATHS else PROJECT_ROOT / "config_tournoi.yaml"
 
 # ----------------------------
 # Format du tournoi
@@ -63,7 +66,7 @@ DEFAULT_PLAYERS = [
     "Joueur 12",
 ]
 
-DEFAULT_TOURNAMENT_NAME = "Tournoi jeux insolites"
+DEFAULT_TOURNAMENT_NAME = "Tournoi"
 DEFAULT_TOURNAMENT_DATE = "2026-07-04"
 DEFAULT_TOURNAMENT_ROUNDS = None
 DEFAULT_TOURNAMENT_MODE = "jeux_insolites"
@@ -117,6 +120,7 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
         "tournament_name": _as_string(tournament.get("nom", "")),
         "tournament_date": _as_string(tournament.get("date", "")),
         "tournament_rounds": _parse_tournament_rounds(tournament.get("manches", "auto")),
+        "tournament_rotation": _as_string(tournament.get("rotation", "manches")).strip(),
         "absences": _parse_absences(constraints.get("absences") or []),
         "players": parsed_players,
         "games": parsed_game_names,
@@ -137,6 +141,7 @@ def _default_config() -> dict:
         "tournament_name": DEFAULT_TOURNAMENT_NAME,
         "tournament_date": DEFAULT_TOURNAMENT_DATE,
         "tournament_rounds": DEFAULT_TOURNAMENT_ROUNDS,
+        "tournament_rotation": "manches",
         "absences": DEFAULT_ABSENCES,
         "players": DEFAULT_PLAYERS,
         "games": DEFAULT_GAMES,

@@ -2,4 +2,4 @@
 set -e
 
 cd "$(dirname "$0")"
-streamlit run streamlit_app.py
+streamlit run src/streamlit_app.py

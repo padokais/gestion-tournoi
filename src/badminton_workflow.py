@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from badminton_continuous import finished_tournament
 from badminton_ranking import badminton_ranking_rows
 from dynamic_tournament import TournamentState
 from excel_export import ExcelExporter
@@ -102,3 +103,17 @@ def export_played_tournament(
     return ExcelExporter(Path(output_path)).export(
         played_tournament(tournament, played_round_count)
     )
+
+
+def continuous_ranking_rows(tournament: Tournament) -> list[dict[str, str | int]]:
+    rows = badminton_ranking_rows(finished_tournament(tournament))
+    for row in rows:
+        row.pop("Repos", None)
+    return rows
+
+
+def export_continuous_tournament(
+    tournament: Tournament,
+    output_path: str | Path,
+) -> Path:
+    return ExcelExporter(Path(output_path)).export(finished_tournament(tournament))
