@@ -17,6 +17,10 @@ class ConfigurationError(ValueError):
     pass
 
 
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def validate_configuration(
     *,
     players: list[str],
@@ -84,7 +88,7 @@ def _validate_tournament_courts(
         return
 
     if tournament_courts is not None and (
-        type(tournament_courts) is not int or tournament_courts <= 0
+        not _is_int(tournament_courts) or tournament_courts <= 0
     ):
         errors.append("le nombre de terrains doit être un entier strictement positif.")
 
@@ -162,7 +166,7 @@ def _validate_games(
         errors.append(f'le quota "{game}" ne correspond à aucun jeu.')
 
     for game, quota in game_match_counts.items():
-        if not isinstance(quota, int) or quota <= 0:
+        if not _is_int(quota) or quota <= 0:
             errors.append(f'le quota du jeu "{game}" doit être un entier strictement positif.')
 
     max_players = (
@@ -173,7 +177,7 @@ def _validate_games(
     if players and MIN_PLAYERS <= len(players) <= max_players:
         round_count = (
             tournament_rounds
-            if isinstance(tournament_rounds, int) and tournament_rounds > 0
+            if _is_int(tournament_rounds) and tournament_rounds > 0
             else manches_par_tournoi(len(players))
         )
         required_matches = _required_match_count(
@@ -190,13 +194,13 @@ def _validate_games(
             {
                 game: quota
                 for game, quota in game_match_counts.items()
-                if isinstance(quota, int)
+                if _is_int(quota)
             },
         )
         requested_matches = sum(
             quota
             for quota in effective_game_match_counts.values()
-            if isinstance(quota, int)
+            if _is_int(quota)
         )
         if requested_matches != required_matches and not absences:
             errors.append(
@@ -215,7 +219,7 @@ def _required_match_count(
     for absence in absences:
         player_name = str(absence.get("joueur", "")).strip()
         for round_number in absence.get("manches") or []:
-            if isinstance(round_number, int):
+            if _is_int(round_number):
                 absent_players_by_round[round_number].add(player_name)
 
     total_matches = 0
@@ -224,7 +228,7 @@ def _required_match_count(
         match_count = available_count // 4
         if (
             tournament_mode == "badminton"
-            and type(tournament_courts) is int
+            and _is_int(tournament_courts)
             and tournament_courts > 0
         ):
             match_count = min(tournament_courts, match_count)
@@ -240,7 +244,7 @@ def _validate_tournament_rounds(
     if tournament_rounds is None:
         return
 
-    if not isinstance(tournament_rounds, int):
+    if not _is_int(tournament_rounds):
         errors.append('le nombre de manches doit être "auto" ou un entier positif.')
         return
 
@@ -262,7 +266,7 @@ def _validate_absences(
     player_names = set(players)
     round_count = (
         tournament_rounds
-        if isinstance(tournament_rounds, int) and tournament_rounds > 0
+        if _is_int(tournament_rounds) and tournament_rounds > 0
         else manches_par_tournoi(len(players))
     )
     absent_players_by_round = defaultdict(set)
@@ -277,7 +281,7 @@ def _validate_absences(
             continue
 
         for round_number in rounds:
-            if not isinstance(round_number, int):
+            if not _is_int(round_number):
                 errors.append(f'la manche "{round_number}" de {player_name} doit être un entier.')
                 continue
 

@@ -45,4 +45,8 @@ def played_tournament(
         match_counts_by_round=tournament.match_counts_by_round,
         game_rules=tournament.game_rules,
         absences=tournament.absences,
+        game_order=list(tournament.game_order),
+        rotation=tournament.rotation,
+        paused_players=list(tournament.paused_players),
+        target_matches=tournament.target_matches,
     )

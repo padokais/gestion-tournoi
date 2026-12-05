@@ -51,7 +51,6 @@ def ranking_rows(
 
 def export_played_tournament(
     tournament: Tournament,
-    played_round_count: int,
     output_path: str | Path,
 ) -> Path:
     # Exporte toutes les manches (planning complet) ; le classement Excel utilise

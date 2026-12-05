@@ -67,7 +67,6 @@ def test_interactive_export_contains_all_rounds_with_partial_results(tmp_path):
 
     output_path = export_played_tournament(
         tournament,
-        played_round_count=1,
         output_path=tmp_path / "badminton.xlsx",
     )
     sheet = load_workbook(output_path, data_only=False)["Tournoi"]
@@ -100,7 +99,6 @@ def test_interactive_ranking_matches_excel_export(tmp_path):
 
     output_path = export_played_tournament(
         tournament,
-        played_round_count=1,
         output_path=tmp_path / "badminton.xlsx",
     )
     ranking_sheet = load_workbook(output_path, data_only=False)["Classement"]
