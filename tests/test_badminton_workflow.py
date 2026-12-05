@@ -25,7 +25,7 @@ def test_interactive_workflow_validates_round_and_updates_ranking():
     assert state.known_results == {(1, 1): 1, (1, 2): 2}
     assert sum(row["Victoires"] for row in ranking) == 4
     assert sum(row["Défaites"] for row in ranking) == 4
-    assert sum(row["Points"] for row in ranking) == 4
+    assert sum(row["Victoires"] for row in ranking) == 4
     assert sum(row["Matchs joués"] for row in ranking) == 8
 
 
@@ -82,7 +82,6 @@ def test_interactive_export_contains_only_played_rounds_and_results(tmp_path):
         "Matchs joués",
         "Victoires",
         "Défaites",
-        "Points",
         "Difficulté du parcours",
         "Force des partenaires",
         "Repos",

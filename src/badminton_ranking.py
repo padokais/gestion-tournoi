@@ -9,7 +9,6 @@ BADMINTON_RANKING_HEADERS = [
     "Matchs joués",
     "Victoires",
     "Défaites",
-    "Points",
     "Difficulté du parcours",
     "Force des partenaires",
     "Repos",
@@ -33,7 +32,6 @@ def badminton_ranking_rows(
             "Matchs joués": stats[player.id]["matches"],
             "Victoires": stats[player.id]["victories"],
             "Défaites": stats[player.id]["defeats"],
-            "Points": stats[player.id]["points"],
             "Difficulté du parcours": 0,
             "Force des partenaires": 0,
             "Repos": stats[player.id]["rests"],
@@ -73,7 +71,7 @@ def badminton_ranking_rows(
     ranked_rows = sorted(
         rows,
         key=lambda row: (
-            -int(row["Points"]),
+            -int(row["Victoires"]),
             -int(row["Difficulté du parcours"]),
             int(row["Force des partenaires"]),
             int(row["Défaites"]),

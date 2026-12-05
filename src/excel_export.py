@@ -386,7 +386,6 @@ class ExcelExporter:
                 row["Matchs joués"],
                 row["Victoires"],
                 row["Défaites"],
-                row["Points"],
                 row["Difficulté du parcours"],
                 row["Force des partenaires"],
                 row["Repos"],
@@ -442,10 +441,9 @@ class ExcelExporter:
             "C": 12,
             "D": 10,
             "E": 10,
-            "F": 10,
+            "F": 16,
             "G": 16,
-            "H": 16,
-            "I": 10,
+            "H": 10,
         }
 
         for column, width in widths.items():
@@ -536,7 +534,6 @@ class ExcelExporter:
             "Matchs joués",
             "Victoires",
             "Défaites",
-            "Points",
             "Difficulté du parcours",
             "Force des partenaires",
             "Repos",
@@ -553,7 +550,6 @@ class ExcelExporter:
                 player_stats["Matchs joués"],
                 player_stats["Victoires"],
                 player_stats["Défaites"],
-                player_stats["Points"],
                 player_stats["Difficulté du parcours"],
                 player_stats["Force des partenaires"],
                 player_stats["Repos"],
@@ -682,7 +678,7 @@ class ExcelExporter:
                 ],
             ),
             (
-                "Points",
+                "Victoires",
                 [
                     "Une victoire rapporte 1 point. Une défaite rapporte 0 point.",
                     "Le classement est calculé automatiquement à partir des résultats saisis dans la feuille Tournoi.",
@@ -772,10 +768,9 @@ class ExcelExporter:
             "B": 12,
             "C": 10,
             "D": 10,
-            "E": 10,
+            "E": 16,
             "F": 16,
-            "G": 16,
-            "H": 10,
+            "G": 10,
         }
 
         for column, width in widths.items():

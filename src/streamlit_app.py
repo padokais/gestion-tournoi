@@ -1118,7 +1118,7 @@ def _render_continuous_balance(st, tournament, ongoing: dict) -> None:
             f"À {lowest} match(s) : {behind_text}."
         )
 
-    with st.expander("Terminer le tournoi à égalité", expanded=target is not None):
+    with st.expander("Terminer le tournoi à égalité de matchs", expanded=target is not None):
         if target is not None:
             if st.button("Annuler l'objectif", key="continuous_target_clear"):
                 set_target(tournament, None)
@@ -2204,8 +2204,8 @@ def _render_badminton_tiebreakers(st) -> None:
         st.markdown(
             """
 1. Nombre de victoires
-2. Difficulté du parcours : somme des points des adversaires rencontrés ; une valeur élevée signifie que le joueur a affronté des adversaires performants.
-3. Force des partenaires : somme des points des partenaires rencontrés ; à résultats égaux, une valeur plus faible signifie que la performance a été obtenue avec des partenaires globalement moins bien classés.
+2. Difficulté du parcours : somme des victoires de tous les adversaires rencontrés. Une valeur élevée indique que le joueur a joué contre des joueurs qui gagnent beaucoup.
+3. Force des partenaires : somme des victoires de tous les partenaires de jeu. À victoires égales, une valeur plus faible signifie que le joueur a performé avec des partenaires moins bien classés — ce qui valorise sa performance.
 4. Défaites
 5. Ordre alphabétique
 """
@@ -2284,7 +2284,7 @@ def _render_match_card(
     with st.container(border=True):
         st.markdown(f"**{title}**")
         if compact:
-            st.markdown(f"**A** · {team1}  \n**B** · {team2}")
+            st.markdown(f"**Éq. A** · {team1}  \n**Éq. B** · {team2}")
         else:
             first_column, second_column = st.columns(2)
             first_column.markdown(f"**Équipe A**  \n{team1}")
@@ -2296,7 +2296,7 @@ def _render_match_card(
             "Gagnant" if compact else "Résultat",
             options=[1, 2],
             format_func=lambda value: (
-                ("A gagne" if value == 1 else "B gagne")
+                ("Éq. A gagne" if value == 1 else "Éq. B gagne")
                 if compact
                 else ("Équipe A gagne" if value == 1 else "Équipe B gagne")
             ),
