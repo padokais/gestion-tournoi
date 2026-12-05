@@ -1,0 +1,52 @@
+tournoi:
+  mode: poules
+  nom: Tournoi poules — 40 joueurs
+  date: 2026-12-05
+  terrains: 8
+  poules: 4
+  equipes_qualifiees: 2
+  score_cible: 15
+  ecart_min: 2
+  score_max: 21
+
+equipes:
+  - joueur1: Alice
+    joueur2: Bob
+  - joueur1: Claire
+    joueur2: David
+  - joueur1: Emma
+    joueur2: Farid
+  - joueur1: Gina
+    joueur2: Hugo
+  - joueur1: Inès
+    joueur2: Julien
+  - joueur1: Karim
+    joueur2: Laura
+  - joueur1: Marc
+    joueur2: Nadia
+  - joueur1: Oscar
+    joueur2: Pauline
+  - joueur1: Quentin
+    joueur2: Rose
+  - joueur1: Samuel
+    joueur2: Tina
+  - joueur1: Ugo
+    joueur2: Véra
+  - joueur1: William
+    joueur2: Xena
+  - joueur1: Yann
+    joueur2: Zoé
+  - joueur1: Antoine
+    joueur2: Béatrice
+  - joueur1: Cédric
+    joueur2: Diane
+  - joueur1: Éric
+    joueur2: Fatou
+  - joueur1: Gabriel
+    joueur2: Hélène
+  - joueur1: Ivan
+    joueur2: Julie
+  - joueur1: Kevin
+    joueur2: Léa
+  - joueur1: Mohamed
+    joueur2: Nina

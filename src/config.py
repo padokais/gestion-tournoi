@@ -101,6 +101,7 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
     constraints = data.get("contraintes") or {}
     players = data.get("joueurs") or []
     games = data.get("jeux") or []
+    teams_raw = data.get("equipes") or []
 
     parsed_games = _parse_games(games)
     parsed_players = [_as_string(player) for player in players]
@@ -111,6 +112,16 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
         for game in parsed_games
         if game.get("matchs") is not None
     }
+
+    parsed_teams = [
+        {
+            "player1": _as_string(t.get("joueur1", "")),
+            "player2": _as_string(t.get("joueur2", "")),
+            "name": _as_string(t["nom"]) if t.get("nom") else None,
+        }
+        for t in teams_raw
+        if isinstance(t, dict)
+    ]
 
     return {
         "tournament_mode": _as_string(
@@ -131,6 +142,13 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
             _parse_tournament_rounds(tournament.get("manches", "auto")),
             explicit_game_match_counts,
         ),
+        # Champs spécifiques au mode poules
+        "pool_teams": parsed_teams,
+        "pool_count": tournament.get("poules"),
+        "pool_teams_advancing": tournament.get("equipes_qualifiees", 2),
+        "pool_score_target": tournament.get("score_cible", 15),
+        "pool_score_min_lead": tournament.get("ecart_min", 2),
+        "pool_score_max": tournament.get("score_max", 21),
     }
 
 

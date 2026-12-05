@@ -2491,6 +2491,30 @@ def _initialize_configuration_session(session_state) -> None:
         if rounds_key not in session_state:
             session_state[rounds_key] = absence.get("manches", [])
 
+    # Pré-remplissage du formulaire poules depuis YAML
+    pool_teams = cfg.get("pool_teams") or []
+    if pool_teams and cfg["tournament_mode"] == "poules":
+        pool_courts = cfg.get("tournament_courts") or 2
+        pool_defaults = {
+            "pool_config_courts": pool_courts,
+            "pool_config_pool_count": cfg.get("pool_count") or 1,
+            "pool_config_team_count": len(pool_teams),
+            "pool_config_advancing": cfg.get("pool_teams_advancing", 2),
+            "pool_score_target": cfg.get("pool_score_target", 15),
+            "pool_score_lead": cfg.get("pool_score_min_lead", 2),
+            "pool_score_max": cfg.get("pool_score_max", 21),
+        }
+        for key, value in pool_defaults.items():
+            if key not in session_state:
+                session_state[key] = value
+        for i, team in enumerate(pool_teams):
+            if f"pool_p1_{i}" not in session_state:
+                session_state[f"pool_p1_{i}"] = team.get("player1", "")
+            if f"pool_p2_{i}" not in session_state:
+                session_state[f"pool_p2_{i}"] = team.get("player2", "")
+            if f"pool_tname_{i}" not in session_state:
+                session_state[f"pool_tname_{i}"] = team.get("name") or ""
+
 
 def _badminton_round_strategy_label(value: str) -> str:
     labels = {
