@@ -1,0 +1,20 @@
+tournoi:
+  mode: badminton
+  nom: Démo badminton
+  date: 2026-07-09
+  manches: 10
+  terrains: 5
+
+joueurs:
+  - Alice
+  - Bob
+  - Claire
+  - David
+  - Emma
+  - Farid
+  - Gina
+  - Hugo
+  - Inès
+  - Julien
+  - Karim
+  - Laura
