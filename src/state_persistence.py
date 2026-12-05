@@ -526,6 +526,7 @@ def pool_tournament_to_dict(tournament) -> dict:
                                 "team1_id": m.team1.id,
                                 "team2_id": m.team2.id,
                                 "court": m.court,
+                                "round_number": m.round_number,
                                 "score1": m.score1,
                                 "score2": m.score2,
                             }
@@ -570,6 +571,7 @@ def pool_tournament_from_dict(data: dict):
                     team1=teams_by_id[md["team1_id"]],
                     team2=teams_by_id[md["team2_id"]],
                     court=md.get("court"),
+                    round_number=md.get("round_number"),
                     score1=md.get("score1"),
                     score2=md.get("score2"),
                 )

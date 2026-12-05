@@ -2850,17 +2850,20 @@ def _render_pool_app(st, tournament) -> None:
 
     # Tournoi clos : classement final uniquement
     if tournament.is_complete:
-        tabs = st.tabs(["Classement final", "Classement par poule"])
+        tabs = st.tabs(["Classement final", "Classements par poule"])
         with tabs[0]:
             _render_final_standings(st, tournament)
         with tabs[1]:
             _render_pool_standings_all(st, phase_number, tournament)
         return
 
-    tabs = st.tabs(["Matchs", "Classements par poule"])
-    with tabs[0]:
-        _render_pool_matches(st, tournament)
-    with tabs[1]:
+    pool_names = [pool.name for pool in tournament.phases[phase_number - 1].pools]
+    tabs = st.tabs(pool_names + ["Classements"])
+    phase = tournament.current_phase or tournament.phases[phase_number - 1]
+    for pool_idx, pool in enumerate(phase.pools):
+        with tabs[pool_idx]:
+            _render_pool_tab(st, tournament, pool)
+    with tabs[-1]:
         _render_pool_standings_all(st, phase_number, tournament)
 
     # Boutons de fin de phase
@@ -2889,55 +2892,89 @@ def _render_pool_app(st, tournament) -> None:
                     st.rerun()
 
 
-def _render_pool_matches(st, tournament) -> None:
-    """Affiche les matchs à saisir pour la phase courante."""
-    phase = tournament.current_phase
-    if phase is None:
-        return
-
+def _render_pool_tab(st, tournament, pool) -> None:
+    """Onglet d'une poule : matchs groupés par tour + classement."""
     hint = tournament.score_config.validation_hint()
     st.caption(hint)
 
-    for pool in phase.pools:
-        st.subheader(pool.name)
-        for match in pool.matches:
-            if match.is_played:
-                col1, col2, col3 = st.columns([4, 1, 1])
-                with col1:
-                    winner_label = match.team1.label() if match.winner == 1 else match.team2.label()
-                    st.write(
-                        f"✅ **{match.team1.label()}** {match.score1} — "
-                        f"{match.score2} **{match.team2.label()}**"
-                        f"  _(Terrain {match.court})_"
-                    )
-                with col2:
-                    if st.button("✏️", key=f"pool_edit_{match.id}", help="Modifier"):
-                        reset_match_score(tournament, match.id)
-                        st.rerun()
-            else:
-                st.write(
-                    f"🏸 **{match.team1.label()}** vs **{match.team2.label()}** "
-                    f"— Terrain {match.court}"
-                )
-                col1, col2, col3 = st.columns([3, 3, 2])
-                with col1:
-                    s1 = st.number_input(
-                        match.team1.label(), min_value=0, step=1,
-                        key=f"pool_s1_{match.id}",
-                    )
-                with col2:
-                    s2 = st.number_input(
-                        match.team2.label(), min_value=0, step=1,
-                        key=f"pool_s2_{match.id}",
-                    )
-                with col3:
-                    st.write("")
-                    if st.button("Valider", key=f"pool_submit_{match.id}", type="primary"):
-                        error = submit_match_score(tournament, match.id, int(s1), int(s2))
-                        if error:
-                            st.error(error)
-                        else:
-                            st.rerun()
+    # Groupe les matchs par numéro de tour
+    from collections import defaultdict
+    rounds: dict[int, list] = defaultdict(list)
+    for match in pool.matches:
+        key = match.round_number if match.round_number is not None else 0
+        rounds[key].append(match)
+
+    for round_num in sorted(rounds):
+        round_matches = rounds[round_num]
+        all_played = all(m.is_played for m in round_matches)
+        label = f"Tour {round_num}" if round_num > 0 else "Matchs"
+        courts_str = ", ".join(f"T{m.court}" for m in round_matches)
+        icon = "✅" if all_played else ("🔜" if any(m.is_played for m in round_matches) else "⏳")
+        with st.expander(f"{icon} {label} — {courts_str}", expanded=not all_played):
+            for match in round_matches:
+                _render_single_match(st, tournament, match)
+
+    st.divider()
+    # Classement de la poule en bas de l'onglet
+    st.markdown("**Classement**")
+    standings = rank_pool(pool)
+    _render_standings_table(st, standings)
+
+
+def _render_single_match(st, tournament, match) -> None:
+    """Affiche un match unique avec saisie ou résultat."""
+    if match.is_played:
+        col1, col2 = st.columns([6, 1])
+        with col1:
+            winner = match.team1.label() if match.winner == 1 else match.team2.label()
+            st.write(
+                f"✅ **{match.team1.label()}** {match.score1} — "
+                f"{match.score2} **{match.team2.label()}**"
+                f" &nbsp; _(Terrain {match.court})_"
+            )
+        with col2:
+            if st.button("✏️", key=f"pool_edit_{match.id}", help="Modifier le score"):
+                reset_match_score(tournament, match.id)
+                st.rerun()
+    else:
+        st.markdown(
+            f"🏸 **{match.team1.label()}** vs **{match.team2.label()}**"
+            f" &nbsp; — &nbsp; Terrain {match.court}"
+        )
+        col1, col2, col3 = st.columns([3, 3, 2])
+        with col1:
+            s1 = st.number_input(
+                match.team1.label(), min_value=0, step=1,
+                key=f"pool_s1_{match.id}",
+            )
+        with col2:
+            s2 = st.number_input(
+                match.team2.label(), min_value=0, step=1,
+                key=f"pool_s2_{match.id}",
+            )
+        with col3:
+            st.write("")
+            if st.button("Valider", key=f"pool_submit_{match.id}", type="primary"):
+                error = submit_match_score(tournament, match.id, int(s1), int(s2))
+                if error:
+                    st.error(error)
+                else:
+                    st.rerun()
+
+
+def _render_standings_table(st, standings) -> None:
+    """Affiche un classement sous forme de tableau HTML simple (sans pyarrow)."""
+    headers = ["Rang", "Équipe", "V", "D", "+/-", "Pts +", "Pts -"]
+    rows = [
+        [i + 1, s.team.label(), s.wins, s.losses, s.point_diff, s.points_for, s.points_against]
+        for i, s in enumerate(standings)
+    ]
+    html = "<table style='width:100%;border-collapse:collapse'>"
+    html += "<tr>" + "".join(f"<th style='border:1px solid #ddd;padding:6px;background:#f0f2f6'>{h}</th>" for h in headers) + "</tr>"
+    for row in rows:
+        html += "<tr>" + "".join(f"<td style='border:1px solid #ddd;padding:6px;text-align:center'>{v}</td>" for v in row) + "</tr>"
+    html += "</table>"
+    st.html(html)
 
 
 def _render_pool_standings_all(st, phase_number: int, tournament) -> None:
@@ -2952,37 +2989,24 @@ def _render_pool_standings_all(st, phase_number: int, tournament) -> None:
 
     for pool in phase.pools:
         st.subheader(pool.name)
-        standings = rank_pool(pool)
-        rows = []
-        for rank, s in enumerate(standings, 1):
-            rows.append({
-                "Rang": rank,
-                "Équipe": s.team.label(),
-                "V": s.wins,
-                "D": s.losses,
-                "+/-": s.point_diff,
-                "Pts marqués": s.points_for,
-                "Pts encaissés": s.points_against,
-            })
-        st.dataframe(rows, use_container_width=True, hide_index=True)
+        _render_standings_table(st, rank_pool(pool))
 
 
 def _render_final_standings(st, tournament) -> None:
     """Affiche le classement final du tournoi."""
     st.subheader("Classement final")
     standings = final_rankings(tournament)
+    headers = ["Rang", "Équipe", "Poule finale", "V", "D", "+/-"]
     rows = [
-        {
-            "Rang": s.rank,
-            "Équipe": s.team.label(),
-            "Poule finale": s.pool_name,
-            "V": s.wins,
-            "D": s.losses,
-            "+/-": s.point_diff,
-        }
+        [s.rank, s.team.label(), s.pool_name, s.wins, s.losses, s.point_diff]
         for s in standings
     ]
-    st.dataframe(rows, use_container_width=True, hide_index=True)
+    html = "<table style='width:100%;border-collapse:collapse'>"
+    html += "<tr>" + "".join(f"<th style='border:1px solid #ddd;padding:6px;background:#f0f2f6'>{h}</th>" for h in headers) + "</tr>"
+    for row in rows:
+        html += "<tr>" + "".join(f"<td style='border:1px solid #ddd;padding:6px;text-align:center'>{v}</td>" for v in row) + "</tr>"
+    html += "</table>"
+    st.html(html)
 
 
 if __name__ == "__main__":

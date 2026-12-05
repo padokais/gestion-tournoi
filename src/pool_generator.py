@@ -77,9 +77,11 @@ def schedule_phase(phase: PoolPhase, courts: int) -> list[list[PoolMatch]]:
             busy.add(match.team1.id)
             busy.add(match.team2.id)
 
+        round_number = len(rounds) + 1
         for match in round_matches:
             pending.remove(match)
             match.court = round_matches.index(match) + 1
+            match.round_number = round_number
 
         # Mise à jour des temps d'attente
         for team_id in wait:

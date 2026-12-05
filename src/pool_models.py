@@ -29,6 +29,7 @@ class PoolMatch:
     team1: FixedTeam
     team2: FixedTeam
     court: int | None = None
+    round_number: int | None = None
     score1: int | None = None  # points marqués par team1
     score2: int | None = None  # points marqués par team2
 
