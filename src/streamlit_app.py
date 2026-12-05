@@ -2881,14 +2881,12 @@ def _render_pool_app(st, tournament) -> None:
             _render_pool_standings_all(st, phase_number, tournament)
         return
 
-    pool_names = [pool.name for pool in tournament.phases[phase_number - 1].pools]
-    tabs = st.tabs(pool_names + ["Classements"])
     phase = tournament.current_phase or tournament.phases[phase_number - 1]
-    for pool_idx, pool in enumerate(phase.pools):
-        with tabs[pool_idx]:
+    cols = st.columns(len(phase.pools))
+    for col, pool in zip(cols, phase.pools):
+        with col:
+            st.subheader(pool.name)
             _render_pool_tab(st, tournament, pool)
-    with tabs[-1]:
-        _render_pool_standings_all(st, phase_number, tournament)
 
     # Boutons de fin de phase
     if can_advance(tournament):
@@ -2917,9 +2915,8 @@ def _render_pool_app(st, tournament) -> None:
 
 
 def _render_pool_tab(st, tournament, pool) -> None:
-    """Onglet d'une poule : matchs groupés par tour + classement."""
-    hint = tournament.score_config.validation_hint()
-    st.caption(hint)
+    """Colonne d'une poule : matchs groupés par tour + classement."""
+    st.caption(tournament.score_config.validation_hint())
 
     # Groupe les matchs par numéro de tour
     from collections import defaultdict
