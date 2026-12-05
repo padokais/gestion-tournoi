@@ -2898,10 +2898,16 @@ def _render_pool_app(st, tournament) -> None:
     phase = tournament.current_phase
     phase_number = phase.number if phase else len(tournament.phases)
 
+    # Bandeau de progression
+    active_phase = tournament.current_phase or tournament.phases[phase_number - 1]
+    total_matches = sum(len(pool.matches) for pool in active_phase.pools)
+    played_matches = sum(1 for pool in active_phase.pools for m in pool.matches if m.is_played)
+    pct = int(played_matches / total_matches * 100) if total_matches else 0
     st.success(
         f"Phase {phase_number} · "
         f"{len(tournament.teams)} équipes · "
-        f"{tournament.courts} terrain(s)"
+        f"{tournament.courts} terrain(s) · "
+        f"{played_matches}/{total_matches} matchs ({pct} %)"
     )
 
     # Tournoi clos : classement final uniquement
@@ -2912,6 +2918,9 @@ def _render_pool_app(st, tournament) -> None:
         with tabs[1]:
             _render_pool_standings_all(st, phase_number, tournament)
         return
+
+    # Vue organisateur : prochains matchs par terrain
+    _render_organizer_view(st, tournament)
 
     phase = tournament.current_phase or tournament.phases[phase_number - 1]
     if len(phase.pools) <= 4:
@@ -2950,6 +2959,53 @@ def _render_pool_app(st, tournament) -> None:
                 if st.button("Passer à la phase suivante", type="primary", key="pool_advance"):
                     advance_to_next_phase(tournament, phase2_pool_count=p2_pool_count)
                     st.rerun()
+
+    # Résultats des phases précédentes
+    if len(tournament.phases) > 1:
+        for prev_phase in tournament.phases[:-1]:
+            with st.expander(f"Résultats Phase {prev_phase.number}", expanded=False):
+                _render_pool_standings_all(st, prev_phase.number, tournament)
+
+
+def _render_organizer_view(st, tournament) -> None:
+    """Bandeau compact : terrains en cours et prochains matchs à appeler."""
+    phase = tournament.current_phase
+    if phase is None:
+        return
+
+    all_matches = [m for pool in phase.pools for m in pool.matches]
+    pending = [m for m in all_matches if not m.is_played]
+    if not pending:
+        return
+
+    # Round actif = round_number le plus bas parmi les matchs non joués
+    min_round = min((m.round_number or 0) for m in pending)
+    current_round = [m for m in pending if (m.round_number or 0) == min_round]
+    next_round_num = min_round + 1
+    next_round = [m for m in pending if (m.round_number or 0) == next_round_num]
+
+    with st.expander(f"🎯 Organisateur — Tour {min_round} en cours ({len(current_round)} match(s))", expanded=True):
+        # Matchs en cours, triés par terrain
+        cols = st.columns(min(len(current_round), 4))
+        for col, match in zip(cols, sorted(current_round, key=lambda m: m.court or 0)):
+            with col:
+                pool_name = next(
+                    (pool.name for pool in phase.pools if match in pool.matches), ""
+                )
+                st.markdown(
+                    f"**T{match.court}** · *{pool_name}*  \n"
+                    f"{match.team1.label()}  \n"
+                    f"vs  \n"
+                    f"{match.team2.label()}"
+                )
+        if next_round:
+            st.caption(
+                f"Prochains (tour {next_round_num}) : "
+                + " · ".join(
+                    f"T{m.court} {m.team1.label()} / {m.team2.label()}"
+                    for m in sorted(next_round, key=lambda m: m.court or 0)
+                )
+            )
 
 
 def _render_pool_tab(st, tournament, pool) -> None:
