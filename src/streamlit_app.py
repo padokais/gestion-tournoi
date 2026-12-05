@@ -2791,8 +2791,8 @@ def _render_pool_configuration_form(st) -> None:
     teams_advancing = st.number_input(
         "Équipes qualifiées par poule",
         min_value=1,
-        max_value=max(1, int(team_count) // int(pool_count) - 1),
-        value=min(2, max(1, int(team_count) // int(pool_count) - 1)),
+        max_value=max(1, int(team_count) // int(pool_count)),
+        value=min(2, max(1, int(team_count) // int(pool_count))),
         step=1,
         key="pool_config_advancing",
     )

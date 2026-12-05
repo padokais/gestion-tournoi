@@ -130,23 +130,21 @@ def generate_phase2(
     standings_fn,
 ) -> PoolPhase:
     """
-    Construit les poules de la phase 2.
+    Construit les poules de la phase suivante.
 
-    - Prend les `teams_advancing_per_pool` premières équipes de chaque poule.
-    - Regroupe les équipes de même rang dans des «brackets» (toutes les 1ères,
-      toutes les 2èmes, …).
-    - Divise chaque bracket en `phase2_pool_count // len(phase1.pools)` poules
-      (ou 1 poule si indivisible) avec cross-seeding pour éviter les rematches.
+    Deux stratégies de regroupement selon phase2_pool_count :
+    - phase2_pool_count >= nb brackets → montée/descente : 1 poule par rang
+      (toutes les 1ères ensemble, toutes les 2èmes ensemble, …)
+    - phase2_pool_count < nb brackets  → fusion par paires de rangs
+      (1ères+2èmes → poule forte, 3èmes+4èmes → poule moyenne, …)
     """
     from pool_ranking import rank_pool  # import local pour éviter la circularité
 
-    # Récupère le classement de chaque poule de la phase 1
     ranked_per_pool: list[list[FixedTeam]] = [
         [standing.team for standing in rank_pool(pool)]
         for pool in phase1.pools
     ]
 
-    # Regroupe par rang : bracket[0] = toutes les 1ères, bracket[1] = toutes les 2èmes…
     brackets: list[list[FixedTeam]] = []
     for rank in range(teams_advancing_per_pool):
         bracket = [
@@ -154,26 +152,30 @@ def generate_phase2(
             for pool_index in range(len(phase1.pools))
             if rank < len(ranked_per_pool[pool_index])
         ]
-        brackets.append(bracket)
+        if bracket:
+            brackets.append(bracket)
 
-    # Fusionne les brackets par paires pour former les poules de phase 2
-    # Ex : bracket 0 (1ères) + bracket 1 (2èmes) → «poule forte»
-    merged_groups: list[list[FixedTeam]] = []
-    i = 0
-    while i < len(brackets):
-        group = brackets[i]
-        if i + 1 < len(brackets):
-            group = group + brackets[i + 1]
-        merged_groups.append(group)
-        i += 2
+    n_brackets = len(brackets)
 
-    # Cross-seeding au sein de chaque groupe : divise en phase2_pool_count poules
+    if phase2_pool_count >= n_brackets:
+        # Montée/descente : chaque rang forme une poule distincte
+        merged_groups = brackets
+    else:
+        # Fusion par paires : 1ères+2èmes, 3èmes+4èmes, derniers seuls si impair
+        merged_groups = []
+        i = 0
+        while i < n_brackets:
+            group = brackets[i]
+            if i + 1 < n_brackets:
+                group = group + brackets[i + 1]
+            merged_groups.append(group)
+            i += 2
+
     pools_per_group = max(1, phase2_pool_count // len(merged_groups))
     pools: list[Pool] = []
     pool_number = 1
 
     for group in merged_groups:
-        # Serpentine : 1er du bracket 0 avec 2ème du bracket 1, etc.
         sub_pool_count = min(pools_per_group, len(group) // 2)
         sub_pool_count = max(1, sub_pool_count)
         for sub_index in range(sub_pool_count):
@@ -184,7 +186,7 @@ def generate_phase2(
             pools.append(pool)
             pool_number += 1
 
-    return PoolPhase(number=2, pools=pools, teams_advancing_per_pool=0)
+    return PoolPhase(number=phase1.number + 1, pools=pools, teams_advancing_per_pool=0)
 
 
 # ---------------------------------------------------------------------------
@@ -197,16 +199,18 @@ def phase2_options(
     teams_advancing_per_pool: int,
 ) -> list[dict]:
     """
-    Calcule les options de configuration pour la phase 2 en fonction du nombre
-    d'équipes qualifiées et de poules souhaitées.
+    Retourne les options de configuration pour la phase suivante.
 
-    Retourne une liste de dicts {pool_count, teams_per_pool, label}.
+    Chaque option est un dict {pool_count, teams_per_pool, label}.
+    Inclut les partages égaux et, quand applicable, le format montée/descente.
     """
     total_advancing = pool_count * teams_advancing_per_pool
     if total_advancing < 2:
         return []
 
     options = []
+
+    # Partages en poules de taille égale
     for n_pools in range(1, total_advancing + 1):
         if total_advancing % n_pools != 0:
             continue
@@ -222,4 +226,27 @@ def phase2_options(
             "teams_per_pool": teams_per_pool,
             "label": label,
         })
+
+    # Format montée/descente par fusion de paires de rangs (poules de tailles inégales)
+    # Ex : 4 poules × 5 qualifiés → 5 brackets → fusion paires → 3 groupes (8+8+4)
+    if teams_advancing_per_pool >= 3:
+        n_brackets = teams_advancing_per_pool
+        bracket_size = pool_count
+        groups: list[int] = []
+        i = 0
+        while i < n_brackets:
+            size = bracket_size * (2 if i + 1 < n_brackets else 1)
+            groups.append(size)
+            i += 2
+        n_groups = len(groups)
+        already_covered = any(opt["pool_count"] == n_groups for opt in options)
+        if not already_covered and all(s >= 2 for s in groups):
+            sizes_str = " + ".join(str(s) for s in groups)
+            label = f"Montée/descente — {n_groups} poules ({sizes_str})"
+            options.append({
+                "pool_count": n_groups,
+                "teams_per_pool": max(groups),
+                "label": label,
+            })
+
     return options
