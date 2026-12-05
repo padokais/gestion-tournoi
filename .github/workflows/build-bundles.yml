@@ -37,12 +37,7 @@ jobs:
         if: runner.os == 'Windows'
         run: python scripts/smoke_binary.py dist/Tournoi/Tournoi.exe
       - name: Ajouter les configurations de tournoi
-        run: python -c "
-import shutil, glob, pathlib
-for src in glob.glob('config_tournoi*.yaml'):
-    if '.example.' not in src:
-        shutil.copy(src, pathlib.Path('dist/Tournoi') / src)
-"
+        run: python -c "import shutil,glob,pathlib;[shutil.copy(s,pathlib.Path('dist/Tournoi')/s) for s in glob.glob('config_tournoi*.yaml') if '.example.' not in s]"
       - uses: actions/upload-artifact@v4
         with:
           name: Tournoi-${{ runner.os }}-Python312
