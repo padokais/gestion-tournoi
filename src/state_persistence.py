@@ -452,3 +452,148 @@ def _pair_counter(values: dict[str, int]) -> Counter[tuple[int, int]]:
 
 def _int_counter(values: dict[str, int]) -> Counter[int]:
     return Counter({int(key): int(value) for key, value in values.items()})
+
+
+# ---------------------------------------------------------------------------
+# Sauvegarde / chargement du mode tournoi par poules
+# ---------------------------------------------------------------------------
+
+POOL_STATE_SCHEMA_VERSION = 1
+
+
+def save_pool_tournament(tournament, path: str | Path | None = None) -> Path:
+    """Sérialise un PoolTournament en JSON et retourne le chemin du fichier."""
+    from pool_models import PoolTournament
+    if path is None:
+        STATE_DIRECTORY.mkdir(parents=True, exist_ok=True)
+        name_slug = re.sub(r"[^A-Za-z0-9]+", "_", (tournament.name or "poules")).strip("_")
+        path = STATE_DIRECTORY / f"{name_slug}_{tournament.date or 'sans_date'}_poules.json"
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps(pool_tournament_to_dict(tournament), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return target
+
+
+def load_pool_tournament(path: str | Path):
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return pool_tournament_from_dict(data)
+
+
+def load_pool_tournament_bytes(content: bytes):
+    data = json.loads(content.decode("utf-8"))
+    return pool_tournament_from_dict(data)
+
+
+def pool_tournament_to_dict(tournament) -> dict:
+    teams_by_id = {t.id: t for t in tournament.teams}
+    return {
+        "pool_schema_version": POOL_STATE_SCHEMA_VERSION,
+        "saved_at": datetime.now(timezone.utc).isoformat(),
+        "name": tournament.name,
+        "date": tournament.date,
+        "courts": tournament.courts,
+        "finished": tournament.finished,
+        "score_config": {
+            "target": tournament.score_config.target,
+            "min_lead": tournament.score_config.min_lead,
+            "max_score": tournament.score_config.max_score,
+            "sport": tournament.score_config.sport,
+        },
+        "teams": [
+            {
+                "id": t.id,
+                "name": t.name,
+                "player1": {"id": t.player1.id, "name": t.player1.name},
+                "player2": {"id": t.player2.id, "name": t.player2.name},
+            }
+            for t in tournament.teams
+        ],
+        "phases": [
+            {
+                "number": phase.number,
+                "teams_advancing_per_pool": phase.teams_advancing_per_pool,
+                "pools": [
+                    {
+                        "number": pool.number,
+                        "name": pool.name,
+                        "team_ids": [t.id for t in pool.teams],
+                        "matches": [
+                            {
+                                "id": m.id,
+                                "team1_id": m.team1.id,
+                                "team2_id": m.team2.id,
+                                "court": m.court,
+                                "score1": m.score1,
+                                "score2": m.score2,
+                            }
+                            for m in pool.matches
+                        ],
+                    }
+                    for pool in phase.pools
+                ],
+            }
+            for phase in tournament.phases
+        ],
+    }
+
+
+def pool_tournament_from_dict(data: dict):
+    from pool_models import (
+        FixedTeam, Pool, PoolMatch, PoolPhase, PoolPlayer, PoolTournament, ScoreConfig,
+    )
+
+    if data.get("pool_schema_version") != POOL_STATE_SCHEMA_VERSION:
+        raise StatePersistenceError(
+            f"Version de sauvegarde poules inconnue : {data.get('pool_schema_version')}."
+        )
+
+    players_by_id: dict[int, PoolPlayer] = {}
+    teams_by_id: dict[int, FixedTeam] = {}
+    for td in data["teams"]:
+        p1_data, p2_data = td["player1"], td["player2"]
+        p1 = players_by_id.setdefault(p1_data["id"], PoolPlayer(id=p1_data["id"], name=p1_data["name"]))
+        p2 = players_by_id.setdefault(p2_data["id"], PoolPlayer(id=p2_data["id"], name=p2_data["name"]))
+        teams_by_id[td["id"]] = FixedTeam(id=td["id"], player1=p1, player2=p2, name=td.get("name"))
+
+    phases = []
+    for pd in data["phases"]:
+        pools = []
+        for pool_data in pd["pools"]:
+            pool_teams = [teams_by_id[tid] for tid in pool_data["team_ids"]]
+            pool = Pool(number=pool_data["number"], name=pool_data["name"], teams=pool_teams)
+            pool.matches = [
+                PoolMatch(
+                    id=md["id"],
+                    team1=teams_by_id[md["team1_id"]],
+                    team2=teams_by_id[md["team2_id"]],
+                    court=md.get("court"),
+                    score1=md.get("score1"),
+                    score2=md.get("score2"),
+                )
+                for md in pool_data["matches"]
+            ]
+            pools.append(pool)
+        phases.append(PoolPhase(
+            number=pd["number"],
+            pools=pools,
+            teams_advancing_per_pool=pd.get("teams_advancing_per_pool", 0),
+        ))
+
+    sc = data.get("score_config") or {}
+    return PoolTournament(
+        teams=list(teams_by_id.values()),
+        phases=phases,
+        courts=int(data["courts"]),
+        score_config=ScoreConfig(
+            target=int(sc.get("target", 15)),
+            min_lead=int(sc.get("min_lead", 2)),
+            max_score=int(sc.get("max_score", 21)),
+            sport=str(sc.get("sport", "badminton")),
+        ),
+        name=data.get("name"),
+        date=data.get("date"),
+        finished=bool(data.get("finished", False)),
+    )

@@ -119,8 +119,8 @@ def reset_match_score(tournament: PoolTournament, match_id: int) -> None:
 
 
 def can_advance(tournament: PoolTournament) -> bool:
-    """True si la dernière phase est terminée et qu'on peut passer à la suivante."""
-    if not tournament.phases:
+    """True si la dernière phase est terminée et que le tournoi n'est pas clos."""
+    if not tournament.phases or tournament.finished:
         return False
     return tournament.phases[-1].is_complete
 

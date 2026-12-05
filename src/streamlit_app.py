@@ -74,8 +74,11 @@ from state_persistence import (
     StatePersistenceError,
     UnknownStateSchemaError,
     available_state_files,
+    load_pool_tournament,
+    load_pool_tournament_bytes,
     load_streamlit_state,
     load_streamlit_state_bytes,
+    save_pool_tournament,
     save_streamlit_state,
     state_summary_from_path,
 )
@@ -198,19 +201,35 @@ def _render_state_resume_section(st) -> None:
     )
     if uploaded_file is not None:
         content = uploaded_file.getvalue()
+        # Détecte si c'est une sauvegarde de tournoi par poules
+        import json as _json
         try:
-            loaded_state = load_streamlit_state_bytes(content)
-            _render_loaded_state_summary(st, loaded_state)
-            if st.button(
-                "Reprendre le fichier importé",
-                key="resume_uploaded_state",
-                use_container_width=True,
-            ):
-                _restore_streamlit_state(st, loaded_state, None)
-                _auto_save_streamlit_state(st)
-                st.rerun()
-        except Exception as error:
-            st.error(_state_error_message(error))
+            _raw = _json.loads(content.decode("utf-8"))
+        except Exception:
+            _raw = {}
+        if "pool_schema_version" in _raw:
+            try:
+                pool_t = load_pool_tournament_bytes(content)
+                st.info(f"Tournoi par poules : {pool_t.name or '(sans nom)'} · {len(pool_t.teams)} équipes")
+                if st.button("Reprendre ce tournoi par poules", key="resume_pool_state", use_container_width=True):
+                    st.session_state.pool_tournament = pool_t
+                    st.rerun()
+            except Exception as error:
+                st.error(_state_error_message(error))
+        else:
+            try:
+                loaded_state = load_streamlit_state_bytes(content)
+                _render_loaded_state_summary(st, loaded_state)
+                if st.button(
+                    "Reprendre le fichier importé",
+                    key="resume_uploaded_state",
+                    use_container_width=True,
+                ):
+                    _restore_streamlit_state(st, loaded_state, None)
+                    _auto_save_streamlit_state(st)
+                    st.rerun()
+            except Exception as error:
+                st.error(_state_error_message(error))
 
 
 def _render_state_summary(st, state_file: Path) -> None:
@@ -2790,14 +2809,35 @@ def _render_pool_configuration_form(st) -> None:
 
 def _render_pool_app(st, tournament) -> None:
     """Interface principale pour un tournoi par poules en cours."""
-    import streamlit as st_module
-
     name = tournament.name or "Tournoi par poules"
     st.header(name)
 
-    if st.button("← Nouveau tournoi", key="pool_new_tournament"):
-        st.session_state.pop("pool_tournament", None)
-        st.rerun()
+    btn_col1, btn_col2, btn_col3 = st.columns([2, 2, 3])
+    with btn_col1:
+        if st.button("← Nouveau tournoi", key="pool_new_tournament"):
+            st.session_state.pop("pool_tournament", None)
+            st.rerun()
+    with btn_col2:
+        if st.button("💾 Sauvegarder", key="pool_save"):
+            try:
+                path = save_pool_tournament(tournament)
+                st.success(f"Sauvegardé : {path.name}")
+            except Exception as e:
+                st.error(str(e))
+    with btn_col3:
+        try:
+            from pool_excel_export import export_pool_tournament_to_bytes
+            xlsx_bytes = export_pool_tournament_to_bytes(tournament)
+            fname = f"{(tournament.name or 'tournoi_poules').replace(' ', '_')}.xlsx"
+            st.download_button(
+                "📥 Exporter Excel",
+                data=xlsx_bytes,
+                file_name=fname,
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                key="pool_export_excel",
+            )
+        except Exception as e:
+            st.caption(f"Export indisponible : {e}")
 
     phase = tournament.current_phase
     phase_number = phase.number if phase else len(tournament.phases)
@@ -2808,7 +2848,7 @@ def _render_pool_app(st, tournament) -> None:
         f"{tournament.courts} terrain(s)"
     )
 
-    # Tabs : matchs à jouer, classements par poule, classement final
+    # Tournoi clos : classement final uniquement
     if tournament.is_complete:
         tabs = st.tabs(["Classement final", "Classement par poule"])
         with tabs[0]:
@@ -2823,22 +2863,30 @@ def _render_pool_app(st, tournament) -> None:
     with tabs[1]:
         _render_pool_standings_all(st, phase_number, tournament)
 
-    # Bouton passage phase suivante
+    # Boutons de fin de phase
     if can_advance(tournament):
         st.divider()
         st.success("Tous les matchs de cette phase sont terminés !")
         from pool_generator import phase2_options as _p2_opts
-        phase1 = tournament.phases[0]
-        options = _p2_opts(len(tournament.teams), len(phase1.pools), phase1.teams_advancing_per_pool)
+        last_phase = tournament.phases[-1]
+        options = _p2_opts(
+            len(tournament.teams),
+            len(last_phase.pools),
+            last_phase.teams_advancing_per_pool,
+        )
+        col_next, col_end = st.columns(2)
+        with col_end:
+            if st.button("Terminer le tournoi ici", key="pool_finish"):
+                tournament.finished = True
+                st.rerun()
         if options:
             p2_labels = [o["label"] for o in options]
             p2_choice = st.radio("Organisation de la phase suivante", options=p2_labels, key="pool_phase2_choice")
             p2_pool_count = options[p2_labels.index(p2_choice)]["pool_count"]
-        else:
-            p2_pool_count = 1
-        if st.button("Passer à la phase suivante", type="primary", key="pool_advance"):
-            advance_to_next_phase(tournament, phase2_pool_count=p2_pool_count)
-            st.rerun()
+            with col_next:
+                if st.button("Passer à la phase suivante", type="primary", key="pool_advance"):
+                    advance_to_next_phase(tournament, phase2_pool_count=p2_pool_count)
+                    st.rerun()
 
 
 def _render_pool_matches(st, tournament) -> None:

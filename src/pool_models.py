@@ -117,6 +117,7 @@ class PoolTournament:
     score_config: ScoreConfig = field(default_factory=ScoreConfig)
     name: str | None = None
     date: str | None = None
+    finished: bool = False
 
     @property
     def players(self) -> list[PoolPlayer]:
@@ -138,4 +139,4 @@ class PoolTournament:
 
     @property
     def is_complete(self) -> bool:
-        return bool(self.phases) and all(p.is_complete for p in self.phases)
+        return self.finished
