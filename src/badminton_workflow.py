@@ -54,9 +54,9 @@ def export_played_tournament(
     played_round_count: int,
     output_path: str | Path,
 ) -> Path:
-    return ExcelExporter(Path(output_path)).export(
-        played_tournament(tournament, played_round_count)
-    )
+    # Exporte toutes les manches (planning complet) ; le classement Excel utilise
+    # des formules qui ne comptent que les lignes avec un gagnant renseigné.
+    return ExcelExporter(Path(output_path)).export(tournament)
 
 
 def continuous_ranking_rows(tournament: Tournament) -> list[dict[str, str | int]]:

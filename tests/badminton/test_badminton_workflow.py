@@ -60,7 +60,7 @@ def test_interactive_workflow_can_generate_planned_partial_round():
     assert len(tournament.rounds[1].resting_players) == 18
 
 
-def test_interactive_export_contains_only_played_rounds_and_results(tmp_path):
+def test_interactive_export_contains_all_rounds_with_partial_results(tmp_path):
     tournament = create_badminton_tournament(player_names(), courts=2)
     validate_current_round(tournament, 0, [1, 2])
     generate_next_round(tournament, played_round_count=1)
@@ -73,9 +73,14 @@ def test_interactive_export_contains_only_played_rounds_and_results(tmp_path):
     sheet = load_workbook(output_path, data_only=False)["Tournoi"]
     workbook = load_workbook(output_path, data_only=False)
 
-    assert sheet.max_row == 3
+    # Toutes les manches sont exportées (1 header + 2 matchs × 2 manches)
+    assert sheet.max_row == 5
+    # Résultats de la manche jouée
     assert sheet["G2"].value == "Equipe A"
     assert sheet["G3"].value == "Equipe B"
+    # Manche suivante sans résultat
+    assert sheet["G4"].value in ("", None)
+    assert sheet["G5"].value in ("", None)
     assert [cell.value for cell in workbook["Classement"][1]] == BADMINTON_RANKING_HEADERS
     assert [cell.value for cell in workbook["Calculs"][1]] == [
         "Joueur",

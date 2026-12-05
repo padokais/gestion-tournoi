@@ -830,7 +830,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
     _render_badminton_export(
         st,
         configuration,
-        disabled=not st.session_state.played_rounds,
+        disabled=False,
         export=lambda output_path: export_played_tournament(
             tournament,
             played_round_count,
