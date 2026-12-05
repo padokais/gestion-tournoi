@@ -5,6 +5,7 @@ from openpyxl import load_workbook
 
 from dynamic_tournament import TournamentState, state_from_tournament
 from models import Match, Player, Round, Team, Tournament
+from type_utils import is_int
 
 
 CELL_REFERENCE_RE = re.compile(r"^=([^!]+)!\$?([A-Z]+)\$?([0-9]+)$")
@@ -103,13 +104,13 @@ def _read_tournament_format(
         mode = "badminton" if tournament_sheet["B1"].value == "Terrain" else "jeux_insolites"
 
     courts = metadata.get("Terrains")
-    if mode == "badminton" and (not isinstance(courts, int) or isinstance(courts, bool) or courts <= 0):
+    if mode == "badminton" and (not is_int(courts) or courts <= 0):
         courts = max(
             (len(rows) for rows in _rows_by_round(tournament_sheet).values()),
             default=0,
         )
 
-    return mode, courts if isinstance(courts, int) and not isinstance(courts, bool) and courts > 0 else None
+    return mode, courts if is_int(courts) and courts > 0 else None
 
 
 def _read_rounds(

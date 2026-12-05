@@ -93,6 +93,8 @@ SORTABLE_GAME_SEPARATOR = "\x1f"
 
 CONTINUOUS_MAX_COURTS_PER_ROW = 6
 
+# Registre des modes disponibles. Ajouter une entrée ici pour qu'un nouveau mode
+# apparaisse dans le sélecteur de création.
 USER_MODE_LABELS = {
     "jeux_insolites": "Jeux insolites",
     "badminton": "Badminton",
@@ -284,6 +286,7 @@ def render_app() -> None:
             _render_state_resume_section(st)
         return
 
+    # Dispatch par mode — ajouter un elif pour chaque nouveau mode.
     if is_continuous(tournament):
         _render_continuous_badminton_app(st, tournament, configuration)
     elif tournament.mode == "badminton":
@@ -321,9 +324,111 @@ def _render_round_count_inputs(st, rounds_mode: str):
     return custom_rounds, target_rests
 
 
+def _render_schedule_config(st, mode: str):
+    """Rotation et nombre de manches. Retourne (rotation, continuous, rounds_mode, custom_rounds, target_rests)."""
+    rotation = ROUND_ROTATION
+    if mode == "badminton":
+        rotation = st.radio(
+            "Organisation des matchs",
+            options=[ROUND_ROTATION, CONTINUOUS_ROTATION],
+            format_func=_badminton_rotation_label,
+            help=_badminton_rotation_help(),
+            horizontal=True,
+            key="config_badminton_rotation",
+        )
+    continuous = mode == "badminton" and rotation == CONTINUOUS_ROTATION
+    if continuous:
+        st.caption(
+            "Pas de nombre de manches : les matchs s'enchaînent sur chaque "
+            "terrain libéré jusqu'à ce que vous arrêtiez le tournoi."
+        )
+        rounds_mode = "auto"
+        custom_rounds, target_rests = 1, 1
+    elif mode == "badminton":
+        rounds_mode = st.radio(
+            "Nombre de manches",
+            options=[MINIMAL_DURATION, MAXIMUM_PLAY_TIME, RESTS_PER_PLAYER, "personnalise"],
+            format_func=_badminton_round_strategy_label,
+            help=_badminton_round_strategy_help(),
+            horizontal=True,
+            key="config_badminton_rounds_mode",
+        )
+        custom_rounds, target_rests = _render_round_count_inputs(st, rounds_mode)
+    else:
+        rounds_mode = st.radio(
+            "Nombre de manches",
+            options=["auto", "personnalise"],
+            format_func=lambda value: "Automatique" if value == "auto" else "Personnalisé",
+            horizontal=True,
+            key="config_rounds_mode",
+        )
+        custom_rounds, target_rests = _render_round_count_inputs(st, rounds_mode)
+    return rotation, continuous, rounds_mode, custom_rounds, target_rests
+
+
+def _render_player_levels_config(st, mode: str, player_validation: dict):
+    """Niveaux joueurs (badminton uniquement). Retourne (player_levels, seed_by_level)."""
+    player_levels: dict = {}
+    seed_by_level = False
+    if mode == "badminton" and player_validation["players"]:
+        player_levels = _render_player_levels(st, player_validation["players"])
+        if player_levels:
+            seed_by_level = st.checkbox(
+                "Équilibrer le tirage du 1er tour par niveau",
+                value=True,
+                key="config_seed_by_level",
+                help="Apparie un confirmé avec un débutant pour des équipes équilibrées.",
+            )
+    return player_levels, seed_by_level
+
+
+def _render_mode_specific_config(st, mode: str):
+    """Config spécifique au mode (jeux/terrains). Retourne (ordered_games, games_text, selected_games, custom_games, courts)."""
+    if mode == "jeux_insolites":
+        st.subheader(CONFIGURATION_STEPS[3])
+        ordered_games = _render_unusual_games_configuration(st)
+        return ordered_games, "", [], [], None
+    # badminton — ajouter ici un elif pour chaque nouveau mode
+    courts = st.number_input(
+        "Nombre de terrains",
+        min_value=1,
+        step=1,
+        key="config_courts",
+    )
+    return [], "", [], [], courts
+
+
+def _compute_rounds_strategy(
+    mode: str,
+    continuous: bool,
+    rounds_mode: str,
+    courts,
+    players_text: str,
+    custom_rounds,
+    target_rests,
+):
+    """Calcule le nombre de manches et la stratégie badminton (logique pure, pas d'UI)."""
+    if continuous:
+        return "auto", None
+    if rounds_mode == "personnalise":
+        return int(custom_rounds), None
+    if mode == "badminton" and rounds_mode == RESTS_PER_PLAYER:
+        player_count = len([l for l in players_text.splitlines() if l.strip()])
+        courts_count = int(courts) if courts is not None else 0
+        try:
+            plan = rests_per_player_plan(player_count, courts_count, int(target_rests))
+            return plan.round_count, None
+        except (ValueError, ZeroDivisionError):
+            return "auto", None
+    if mode == "badminton" and rounds_mode != "personnalise":
+        return "auto", rounds_mode
+    return "auto", None
+
+
 def _render_configuration_form(st) -> None:
     st.header("Créer un tournoi")
     _render_configuration_steps(st)
+
     st.subheader(CONFIGURATION_STEPS[0])
     mode = st.selectbox(
         "Type de tournoi",
@@ -331,6 +436,7 @@ def _render_configuration_form(st) -> None:
         format_func=mode_label,
         key="config_mode",
     )
+
     st.divider()
     st.subheader(CONFIGURATION_STEPS[1])
     first_column, second_column = st.columns(2)
@@ -338,47 +444,9 @@ def _render_configuration_form(st) -> None:
         name = st.text_input("Nom du tournoi", key="config_name")
         tournament_date = st.date_input("Date", key="config_date", format="DD/MM/YYYY")
     with second_column:
-        rotation = ROUND_ROTATION
-        if mode == "badminton":
-            rotation = st.radio(
-                "Organisation des matchs",
-                options=[ROUND_ROTATION, CONTINUOUS_ROTATION],
-                format_func=_badminton_rotation_label,
-                help=_badminton_rotation_help(),
-                horizontal=True,
-                key="config_badminton_rotation",
-            )
-        continuous = mode == "badminton" and rotation == CONTINUOUS_ROTATION
-        if continuous:
-            st.caption(
-                "Pas de nombre de manches : les matchs s'enchaînent sur chaque "
-                "terrain libéré jusqu'à ce que vous arrêtiez le tournoi."
-            )
-            rounds_mode = "auto"
-        elif mode == "badminton":
-            rounds_mode = st.radio(
-                "Nombre de manches",
-                options=[MINIMAL_DURATION, MAXIMUM_PLAY_TIME, RESTS_PER_PLAYER, "personnalise"],
-                format_func=_badminton_round_strategy_label,
-                help=_badminton_round_strategy_help(),
-                horizontal=True,
-                key="config_badminton_rounds_mode",
-            )
-        else:
-            rounds_mode = st.radio(
-                "Nombre de manches",
-                options=["auto", "personnalise"],
-                format_func=lambda value: (
-                    "Automatique" if value == "auto" else "Personnalisé"
-                ),
-                horizontal=True,
-                key="config_rounds_mode",
-            )
-        if continuous:
-            custom_rounds = 1
-            target_rests = 1
-        else:
-            custom_rounds, target_rests = _render_round_count_inputs(st, rounds_mode)
+        rotation, continuous, rounds_mode, custom_rounds, target_rests = (
+            _render_schedule_config(st, mode)
+        )
 
     st.divider()
     st.subheader(CONFIGURATION_STEPS[2])
@@ -399,59 +467,17 @@ def _render_configuration_form(st) -> None:
         st.session_state["_pending_sort"] = True
         st.rerun()
 
-    player_levels = {}
-    seed_by_level = False
-    if mode == "badminton" and player_validation["players"]:
-        player_levels = _render_player_levels(st, player_validation["players"])
-        if player_levels:
-            seed_by_level = st.checkbox(
-                "Équilibrer le tirage du 1er tour par niveau",
-                value=True,
-                key="config_seed_by_level",
-                help="Apparie un confirmé avec un débutant pour des équipes équilibrées.",
-            )
+    player_levels, seed_by_level = _render_player_levels_config(st, mode, player_validation)
 
     st.divider()
-    if mode == "jeux_insolites":
-        st.subheader(CONFIGURATION_STEPS[3])
-        ordered_games = _render_unusual_games_configuration(st)
-        games_text = ""
-        selected_games = []
-        custom_games = []
-        courts = None
-    else:
-        games_text = ""
-        selected_games = []
-        custom_games = []
-        ordered_games = []
-        courts = st.number_input(
-            "Nombre de terrains",
-            min_value=1,
-            step=1,
-            key="config_courts",
-        )
+    ordered_games, games_text, selected_games, custom_games, courts = (
+        _render_mode_specific_config(st, mode)
+    )
 
-    if continuous:
-        rounds = "auto"
-        badminton_strategy = None
-    elif rounds_mode == "personnalise":
-        rounds = int(custom_rounds)
-        badminton_strategy = None
-    elif mode == "badminton" and rounds_mode == RESTS_PER_PLAYER:
-        _rests_player_count = len([l for l in players_text.splitlines() if l.strip()])
-        _rests_courts = int(courts) if courts is not None else 0
-        try:
-            _rests_plan = rests_per_player_plan(_rests_player_count, _rests_courts, int(target_rests))
-            rounds = _rests_plan.round_count
-        except (ValueError, ZeroDivisionError):
-            rounds = "auto"
-        badminton_strategy = None
-    elif mode == "badminton" and rounds_mode != "personnalise":
-        rounds = "auto"
-        badminton_strategy = rounds_mode
-    else:
-        rounds = "auto"
-        badminton_strategy = None
+    rounds, badminton_strategy = _compute_rounds_strategy(
+        mode, continuous, rounds_mode, courts, players_text, custom_rounds, target_rests
+    )
+
     configuration_arguments = {
         "mode": mode,
         "name": name,
@@ -542,19 +568,22 @@ def _render_configuration_form(st) -> None:
             )
 
 
+def _initial_ranking(tournament) -> list:
+    # Dispatch par mode — ajouter un elif pour chaque nouveau mode.
+    if is_continuous(tournament):
+        return continuous_ranking_rows(tournament)
+    if tournament.mode == "badminton":
+        return ranking_rows(tournament, 0)
+    return unusual_games_ranking_rows(tournament, 0)
+
+
 def _store_new_tournament(st, tournament, configuration) -> None:
     st.session_state.tournament = tournament
     st.session_state.app_configuration = configuration
     st.session_state.tournament_state = TournamentState()
     st.session_state.played_rounds = []
     st.session_state.results = {}
-    st.session_state.ranking = (
-        continuous_ranking_rows(tournament)
-        if is_continuous(tournament)
-        else ranking_rows(tournament, 0)
-        if tournament.mode == "badminton"
-        else unusual_games_ranking_rows(tournament, 0)
-    )
+    st.session_state.ranking = _initial_ranking(tournament)
     st.session_state.pop("interactive_export", None)
     st.session_state.pop("generated_tournament", None)
     _clear_continuous_widgets(st.session_state)

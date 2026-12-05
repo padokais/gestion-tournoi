@@ -1,6 +1,5 @@
-from datetime import datetime
-
 from collections import defaultdict
+from datetime import datetime
 
 from config import (
     DEFAULT_TOURNAMENT_MODE,
@@ -11,14 +10,11 @@ from config import (
     manches_par_tournoi,
     matchs_par_manche,
 )
+from type_utils import is_int as _is_int
 
 
 class ConfigurationError(ValueError):
     pass
-
-
-def _is_int(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def validate_configuration(

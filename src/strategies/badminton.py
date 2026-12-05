@@ -3,6 +3,7 @@ from collections import Counter
 
 from models import Match, Player, Round, Team, Tournament
 from strategies.base import TournamentStrategy
+from type_utils import is_int
 
 
 class BadmintonStrategy(TournamentStrategy):
@@ -18,7 +19,7 @@ class BadmintonStrategy(TournamentStrategy):
         match_count: int | None = None,
         seed_by_level: bool = False,
     ) -> Tournament:
-        if not isinstance(courts, int) or isinstance(courts, bool) or courts <= 0:
+        if not is_int(courts) or courts <= 0:
             raise ValueError(
                 "Le nombre de terrains doit être un entier strictement positif."
             )
@@ -90,7 +91,7 @@ class BadmintonStrategy(TournamentStrategy):
         match_count: int | None = None,
     ) -> Round:
         selected_courts = tournament.courts if courts is None else courts
-        if not isinstance(selected_courts, int) or isinstance(selected_courts, bool) or selected_courts <= 0:
+        if not is_int(selected_courts) or selected_courts <= 0:
             raise ValueError(
                 "Le nombre de terrains doit être un entier strictement positif."
             )
@@ -321,7 +322,7 @@ class BadmintonStrategy(TournamentStrategy):
         maximum_match_count = min(courts, available_player_count // 4)
         if match_count is None:
             return maximum_match_count
-        if not isinstance(match_count, int) or isinstance(match_count, bool) or match_count < 1:
+        if not is_int(match_count) or match_count < 1:
             raise ValueError("Le nombre de matchs doit être un entier strictement positif.")
         if match_count > maximum_match_count:
             raise ValueError(

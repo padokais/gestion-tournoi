@@ -1,8 +1,9 @@
 from collections import Counter, defaultdict
+from collections.abc import Generator
 from itertools import combinations, permutations
 
 from config import GAMES, GAME_MATCH_COUNTS
-from models import Tournament
+from models import Match, Player, Tournament
 
 
 class GameAllocator:
@@ -95,7 +96,7 @@ class GameAllocator:
         state: dict,
         target_counts: dict[str, int],
         candidate_limit: int | None,
-    ):
+    ) -> Generator[tuple[str, ...], None, None]:
         if candidate_limit is None:
             for games_for_round in permutations(self.games, len(rnd.matches)):
                 if not self._can_use_games(games_for_round, state["game_usage"], target_counts):
@@ -333,7 +334,7 @@ class GameAllocator:
 
         return score
 
-    def _players_in_match(self, match):
+    def _players_in_match(self, match: Match) -> tuple[Player, Player, Player, Player]:
         return (
             match.team1.player1,
             match.team1.player2,
