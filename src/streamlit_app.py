@@ -87,6 +87,17 @@ from unusual_games_workflow import (
 )
 from table_rendering import render_ranking_table, table_backend
 from app_paths import application_paths, is_frozen
+from pool_models import ScoreConfig
+from pool_workflow import (
+    advance_to_next_phase,
+    can_advance,
+    create_pool_tournament,
+    next_pending_matches,
+    pool_phase2_options,
+    reset_match_score,
+    submit_match_score,
+)
+from pool_ranking import final_rankings, rank_pool
 
 
 SORTABLE_GAME_SEPARATOR = "\x1f"
@@ -98,6 +109,7 @@ CONTINUOUS_MAX_COURTS_PER_ROW = 6
 USER_MODE_LABELS = {
     "jeux_insolites": "Jeux insolites",
     "badminton": "Badminton",
+    "poules": "Tournoi par poules",
 }
 
 CONFIGURATION_STEPS = [
@@ -273,6 +285,11 @@ def render_app() -> None:
         Path(shutdown_file).touch()
         st.info("Fermeture de l’application en cours…")
         st.stop()
+    # Mode poules : stocké dans pool_tournament (structure différente de Tournament)
+    if st.session_state.get("pool_tournament") is not None:
+        _render_pool_app(st, st.session_state.pool_tournament)
+        return
+
     tournament = st.session_state.tournament
     configuration = st.session_state.app_configuration
 
@@ -432,10 +449,14 @@ def _render_configuration_form(st) -> None:
     st.subheader(CONFIGURATION_STEPS[0])
     mode = st.selectbox(
         "Type de tournoi",
-        options=["jeux_insolites", "badminton"],
+        options=list(USER_MODE_LABELS.keys()),
         format_func=mode_label,
         key="config_mode",
     )
+
+    if mode == "poules":
+        _render_pool_configuration_form(st)
+        return
 
     st.divider()
     st.subheader(CONFIGURATION_STEPS[1])
@@ -2669,6 +2690,251 @@ def _render_state_download(st) -> None:
 def _error_message(output: str, fallback: str) -> str:
     message = output.strip()
     return message if message else fallback
+
+
+# ===========================================================================
+# Mode tournoi par poules
+# ===========================================================================
+
+def _render_pool_configuration_form(st) -> None:
+    """Formulaire de création d'un tournoi par poules."""
+    st.divider()
+    st.subheader("Informations générales")
+    col1, col2 = st.columns(2)
+    with col1:
+        name = st.text_input("Nom du tournoi", key="pool_config_name")
+        tournament_date = st.date_input("Date", key="pool_config_date", format="DD/MM/YYYY")
+    with col2:
+        courts = st.number_input("Nombre de terrains", min_value=1, step=1, key="pool_config_courts")
+        pool_count = st.number_input(
+            "Nombre de poules (phase 1)",
+            min_value=1,
+            max_value=int(courts),
+            step=1,
+            key="pool_config_pool_count",
+        )
+
+    st.divider()
+    st.subheader("Équipes")
+    st.caption("Saisissez les équipes : un nom optionnel, puis les deux joueurs.")
+
+    team_count = st.number_input("Nombre d'équipes", min_value=2, step=1, key="pool_config_team_count", value=4)
+    teams_input: list[dict] = []
+    valid = True
+    for i in range(int(team_count)):
+        c1, c2, c3 = st.columns([2, 2, 2])
+        with c1:
+            p1 = st.text_input(f"Joueur 1 — Éq. {i + 1}", key=f"pool_p1_{i}")
+        with c2:
+            p2 = st.text_input(f"Joueur 2 — Éq. {i + 1}", key=f"pool_p2_{i}")
+        with c3:
+            tname = st.text_input(f"Nom d'équipe (optionnel)", key=f"pool_tname_{i}", label_visibility="visible")
+        if not p1.strip() or not p2.strip():
+            valid = False
+        teams_input.append({"player1": p1.strip(), "player2": p2.strip(), "name": tname.strip() or None})
+
+    st.divider()
+    st.subheader("Règles du score")
+    score_col1, score_col2, score_col3 = st.columns(3)
+    with score_col1:
+        target = st.number_input("Score cible", min_value=1, value=15, key="pool_score_target")
+    with score_col2:
+        min_lead = st.number_input("Écart minimum", min_value=1, value=2, key="pool_score_lead")
+    with score_col3:
+        max_score = st.number_input("Score maximum", min_value=int(target), value=21, key="pool_score_max")
+
+    st.divider()
+    st.subheader("Phase 2")
+    teams_advancing = st.number_input(
+        "Équipes qualifiées par poule",
+        min_value=1,
+        max_value=max(1, int(team_count) // int(pool_count) - 1),
+        value=min(2, max(1, int(team_count) // int(pool_count) - 1)),
+        step=1,
+        key="pool_config_advancing",
+    )
+    from pool_generator import phase2_options as _p2_options
+    options = _p2_options(int(team_count), int(pool_count), int(teams_advancing))
+    if options:
+        p2_labels = [o["label"] for o in options]
+        p2_choice = st.radio("Organisation de la phase 2", options=p2_labels, key="pool_config_phase2")
+        p2_pool_count = options[p2_labels.index(p2_choice)]["pool_count"]
+    else:
+        st.info("Pas assez d'équipes qualifiées pour organiser une phase 2.")
+        p2_pool_count = 1
+
+    st.divider()
+    if not valid:
+        st.warning("Veuillez remplir tous les joueurs des équipes.")
+    elif st.button("Lancer le tournoi par poules", type="primary", use_container_width=True, key="pool_launch"):
+        try:
+            tournament = create_pool_tournament(
+                teams_input=teams_input,
+                courts=int(courts),
+                pool_count=int(pool_count),
+                teams_advancing_per_pool=int(teams_advancing),
+                phase2_pool_count=p2_pool_count,
+                score_config=ScoreConfig(
+                    target=int(target),
+                    min_lead=int(min_lead),
+                    max_score=int(max_score),
+                ),
+                name=name or None,
+                date=tournament_date.isoformat(),
+            )
+            st.session_state.pool_tournament = tournament
+            st.rerun()
+        except Exception as e:
+            st.error(str(e))
+
+
+def _render_pool_app(st, tournament) -> None:
+    """Interface principale pour un tournoi par poules en cours."""
+    import streamlit as st_module
+
+    name = tournament.name or "Tournoi par poules"
+    st.header(name)
+
+    if st.button("← Nouveau tournoi", key="pool_new_tournament"):
+        st.session_state.pop("pool_tournament", None)
+        st.rerun()
+
+    phase = tournament.current_phase
+    phase_number = phase.number if phase else len(tournament.phases)
+
+    st.success(
+        f"Phase {phase_number} · "
+        f"{len(tournament.teams)} équipes · "
+        f"{tournament.courts} terrain(s)"
+    )
+
+    # Tabs : matchs à jouer, classements par poule, classement final
+    if tournament.is_complete:
+        tabs = st.tabs(["Classement final", "Classement par poule"])
+        with tabs[0]:
+            _render_final_standings(st, tournament)
+        with tabs[1]:
+            _render_pool_standings_all(st, phase_number, tournament)
+        return
+
+    tabs = st.tabs(["Matchs", "Classements par poule"])
+    with tabs[0]:
+        _render_pool_matches(st, tournament)
+    with tabs[1]:
+        _render_pool_standings_all(st, phase_number, tournament)
+
+    # Bouton passage phase suivante
+    if can_advance(tournament):
+        st.divider()
+        st.success("Tous les matchs de cette phase sont terminés !")
+        from pool_generator import phase2_options as _p2_opts
+        phase1 = tournament.phases[0]
+        options = _p2_opts(len(tournament.teams), len(phase1.pools), phase1.teams_advancing_per_pool)
+        if options:
+            p2_labels = [o["label"] for o in options]
+            p2_choice = st.radio("Organisation de la phase suivante", options=p2_labels, key="pool_phase2_choice")
+            p2_pool_count = options[p2_labels.index(p2_choice)]["pool_count"]
+        else:
+            p2_pool_count = 1
+        if st.button("Passer à la phase suivante", type="primary", key="pool_advance"):
+            advance_to_next_phase(tournament, phase2_pool_count=p2_pool_count)
+            st.rerun()
+
+
+def _render_pool_matches(st, tournament) -> None:
+    """Affiche les matchs à saisir pour la phase courante."""
+    phase = tournament.current_phase
+    if phase is None:
+        return
+
+    hint = tournament.score_config.validation_hint()
+    st.caption(hint)
+
+    for pool in phase.pools:
+        st.subheader(pool.name)
+        for match in pool.matches:
+            if match.is_played:
+                col1, col2, col3 = st.columns([4, 1, 1])
+                with col1:
+                    winner_label = match.team1.label() if match.winner == 1 else match.team2.label()
+                    st.write(
+                        f"✅ **{match.team1.label()}** {match.score1} — "
+                        f"{match.score2} **{match.team2.label()}**"
+                        f"  _(Terrain {match.court})_"
+                    )
+                with col2:
+                    if st.button("✏️", key=f"pool_edit_{match.id}", help="Modifier"):
+                        reset_match_score(tournament, match.id)
+                        st.rerun()
+            else:
+                st.write(
+                    f"🏸 **{match.team1.label()}** vs **{match.team2.label()}** "
+                    f"— Terrain {match.court}"
+                )
+                col1, col2, col3 = st.columns([3, 3, 2])
+                with col1:
+                    s1 = st.number_input(
+                        match.team1.label(), min_value=0, step=1,
+                        key=f"pool_s1_{match.id}",
+                    )
+                with col2:
+                    s2 = st.number_input(
+                        match.team2.label(), min_value=0, step=1,
+                        key=f"pool_s2_{match.id}",
+                    )
+                with col3:
+                    st.write("")
+                    if st.button("Valider", key=f"pool_submit_{match.id}", type="primary"):
+                        error = submit_match_score(tournament, match.id, int(s1), int(s2))
+                        if error:
+                            st.error(error)
+                        else:
+                            st.rerun()
+
+
+def _render_pool_standings_all(st, phase_number: int, tournament) -> None:
+    """Affiche le classement de toutes les poules d'une phase."""
+    phase = None
+    for p in tournament.phases:
+        if p.number == phase_number:
+            phase = p
+            break
+    if phase is None:
+        return
+
+    for pool in phase.pools:
+        st.subheader(pool.name)
+        standings = rank_pool(pool)
+        rows = []
+        for rank, s in enumerate(standings, 1):
+            rows.append({
+                "Rang": rank,
+                "Équipe": s.team.label(),
+                "V": s.wins,
+                "D": s.losses,
+                "+/-": s.point_diff,
+                "Pts marqués": s.points_for,
+                "Pts encaissés": s.points_against,
+            })
+        st.dataframe(rows, use_container_width=True, hide_index=True)
+
+
+def _render_final_standings(st, tournament) -> None:
+    """Affiche le classement final du tournoi."""
+    st.subheader("Classement final")
+    standings = final_rankings(tournament)
+    rows = [
+        {
+            "Rang": s.rank,
+            "Équipe": s.team.label(),
+            "Poule finale": s.pool_name,
+            "V": s.wins,
+            "D": s.losses,
+            "+/-": s.point_diff,
+        }
+        for s in standings
+    ]
+    st.dataframe(rows, use_container_width=True, hide_index=True)
 
 
 if __name__ == "__main__":
