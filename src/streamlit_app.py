@@ -2914,11 +2914,17 @@ def _render_pool_app(st, tournament) -> None:
         return
 
     phase = tournament.current_phase or tournament.phases[phase_number - 1]
-    cols = st.columns(len(phase.pools))
-    for col, pool in zip(cols, phase.pools):
-        with col:
-            st.subheader(pool.name)
-            _render_pool_tab(st, tournament, pool)
+    if len(phase.pools) <= 4:
+        cols = st.columns(len(phase.pools))
+        for col, pool in zip(cols, phase.pools):
+            with col:
+                st.subheader(pool.name)
+                _render_pool_tab(st, tournament, pool)
+    else:
+        tabs = st.tabs([pool.name for pool in phase.pools])
+        for tab, pool in zip(tabs, phase.pools):
+            with tab:
+                _render_pool_tab(st, tournament, pool)
 
     # Boutons de fin de phase
     if can_advance(tournament):

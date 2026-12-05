@@ -125,6 +125,21 @@ class TestGeneratePoolMatches:
 # ---------------------------------------------------------------------------
 
 class TestSchedulePhase:
+    def test_round_number_assigned(self):
+        pool = make_pool(4)
+        phase = PoolPhase(number=1, pools=[pool])
+        schedule_phase(phase, courts=2)
+        for m in pool.matches:
+            assert m.round_number is not None
+            assert m.round_number >= 1
+
+    def test_round_numbers_are_sequential(self):
+        pool = make_pool(4)
+        phase = PoolPhase(number=1, pools=[pool])
+        schedule_phase(phase, courts=2)
+        round_nums = sorted({m.round_number for m in pool.matches})
+        assert round_nums == list(range(1, len(round_nums) + 1))
+
     def test_no_team_plays_twice_in_same_round(self):
         pool = make_pool(4)
         phase = PoolPhase(number=1, pools=[pool])
@@ -330,6 +345,39 @@ class TestAdvanceToNextPhase:
         with pytest.raises(ValueError, match="terminée"):
             advance_to_next_phase(t)
 
+    def test_montee_descente_5_pools(self):
+        # 4 poules de 5, tous qualifiés → 5 poules de 4 (1 par rang)
+        t = create_pool_tournament(teams_input(20), courts=8, pool_count=4, teams_advancing_per_pool=5)
+        self._complete_phase(t)
+        advance_to_next_phase(t, phase2_pool_count=5)
+        assert len(t.phases[1].pools) == 5
+        for pool in t.phases[1].pools:
+            assert len(pool.teams) == 4
+
+    def test_montee_descente_pair_groups(self):
+        # 4 poules de 5, tous qualifiés → 3 poules (8+8+4)
+        t = create_pool_tournament(teams_input(20), courts=8, pool_count=4, teams_advancing_per_pool=5)
+        self._complete_phase(t)
+        advance_to_next_phase(t, phase2_pool_count=3)
+        sizes = sorted(len(pool.teams) for pool in t.phases[1].pools)
+        assert sizes == [4, 8, 8]
+
+    def test_phase2_matches_have_round_numbers(self):
+        t = create_pool_tournament(teams_input(8), courts=2, pool_count=2, teams_advancing_per_pool=2)
+        self._complete_phase(t)
+        advance_to_next_phase(t, phase2_pool_count=1)
+        for pool in t.phases[1].pools:
+            for match in pool.matches:
+                assert match.round_number is not None
+
+    def test_all_teams_in_phase2_no_duplicates(self):
+        # Vérifier que chaque équipe n'est dans qu'une seule poule de phase 2
+        t = create_pool_tournament(teams_input(20), courts=8, pool_count=4, teams_advancing_per_pool=5)
+        self._complete_phase(t)
+        advance_to_next_phase(t, phase2_pool_count=5)
+        all_ids = [team.id for pool in t.phases[1].pools for team in pool.teams]
+        assert len(all_ids) == len(set(all_ids)) == 20
+
 
 # ---------------------------------------------------------------------------
 # phase2_options
@@ -341,10 +389,29 @@ class TestPhase2Options:
         assert len(options) > 0
         for opt in options:
             assert opt["pool_count"] >= 1
-            assert opt["teams_per_pool"] >= 2
+            assert opt["teams_per_pool"] >= 3
 
     def test_total_teams_consistent(self):
+        # Vérifie pour les options à poules égales uniquement
         options = phase2_options(team_count=8, pool_count=2, teams_advancing_per_pool=2)
         total_advancing = 2 * 2  # 2 pools × 2 teams
         for opt in options:
             assert opt["pool_count"] * opt["teams_per_pool"] == total_advancing
+
+    def test_montee_descente_option_present(self):
+        # 4 poules × 5 qualifiés → option "Montée/descente 3 poules (8+8+4)"
+        options = phase2_options(team_count=20, pool_count=4, teams_advancing_per_pool=5)
+        labels = [o["label"] for o in options]
+        assert any("Montée/descente" in lbl for lbl in labels)
+
+    def test_minimum_3_teams_per_pool(self):
+        # Pas d'option avec seulement 2 équipes par poule
+        options = phase2_options(team_count=8, pool_count=2, teams_advancing_per_pool=3)
+        for opt in options:
+            assert opt["teams_per_pool"] >= 3
+
+    def test_all_20_teams_advancing(self):
+        # 4 poules × 5 → 5 poules de 4 doit être dans les options
+        options = phase2_options(team_count=20, pool_count=4, teams_advancing_per_pool=5)
+        pool_counts = [o["pool_count"] for o in options]
+        assert 5 in pool_counts  # 5 poules de 4

@@ -210,12 +210,12 @@ def phase2_options(
 
     options = []
 
-    # Partages en poules de taille égale
+    # Partages en poules de taille égale (minimum 3 équipes par poule)
     for n_pools in range(1, total_advancing + 1):
         if total_advancing % n_pools != 0:
             continue
         teams_per_pool = total_advancing // n_pools
-        if teams_per_pool < 2:
+        if teams_per_pool < 3:
             continue
         label = (
             f"{n_pools} poule{'s' if n_pools > 1 else ''} "
