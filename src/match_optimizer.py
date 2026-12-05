@@ -20,11 +20,8 @@ class MatchOptimizer:
         self.adaptive_branch_width = adaptive_branch_width
 
     def optimize(self, tournament: Tournament) -> Tournament:
-        """
-        Transforme les équipes de chaque manche en matchs.
-        Objectif : limiter les répétitions d'adversaires.
-        """
-
+        # En dessous du seuil, l'exploration exhaustive reste faisable (≤720 appariements/manche).
+        # Au-delà, on bascule sur une recherche heuristique pour rester sous la seconde.
         max_team_count = max((len(rnd.teams) for rnd in tournament.rounds), default=0)
         if max_team_count <= self.EXACT_TEAM_LIMIT:
             return self._optimize_exact(tournament)
@@ -32,6 +29,8 @@ class MatchOptimizer:
         return self._optimize_adaptive(tournament)
 
     def _optimize_exact(self, tournament: Tournament) -> Tournament:
+        # Beam search exhaustif : conserve les `beam_width` meilleurs états globaux
+        # après chaque manche, en évaluant toutes les façons d'apparier les équipes.
         states = [
             {
                 "round_matches": [],
@@ -79,6 +78,8 @@ class MatchOptimizer:
         return tournament
 
     def _optimize_adaptive(self, tournament: Tournament) -> Tournament:
+        # Version heuristique : génère seulement les `adaptive_candidate_limit` meilleurs
+        # appariements locaux par état, puis garde les `adaptive_beam_width` meilleurs états.
         states = [
             {
                 "round_matches": [],

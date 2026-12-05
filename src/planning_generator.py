@@ -44,6 +44,8 @@ class PlanningGenerator:
             teams: list[Team] = []
             resting_players: list[Player] = []
 
+            # Rotation circulaire : chaque position i est appariée avec la position symétrique.
+            # Un None en bout de liste représente le joueur fictif qui force le repos.
             for i in range(len(rotation) // 2):
                 player1 = rotation[i]
                 player2 = rotation[len(rotation) - 1 - i]
@@ -68,6 +70,7 @@ class PlanningGenerator:
                 )
             )
 
+            # Avance la rotation : premier fixe, les autres tournent d'un cran.
             rotation = [rotation[0]] + [rotation[-1]] + rotation[1:-1]
 
         inactive_teams_by_round = self._select_inactive_teams(
@@ -241,6 +244,9 @@ class PlanningGenerator:
         forced_inactive_teams: list[tuple[Team, ...]],
         additional_inactive_counts: list[int],
     ) -> list[tuple[Team, ...]] | None:
+        # Backtracking : cherche une affectation de repos telle que chaque joueur
+        # se retrouve exactement min_rests ou max_rests fois au repos sur l'ensemble du tournoi.
+        # Retourne None si aucune solution parfaitement équilibrée n'existe.
         rest_slots = len(round_teams) * joueurs_au_repos_par_manche(len(self.players))
         min_rests = rest_slots // len(self.players)
         max_rests = min_rests + (1 if rest_slots % len(self.players) else 0)
@@ -326,6 +332,8 @@ class PlanningGenerator:
         forced_inactive_teams: list[tuple[Team, ...]],
         additional_inactive_counts: list[int],
     ) -> list[tuple[Team, ...]]:
+        # Fallback quand le backtracking n'a trouvé aucune solution parfaite :
+        # on choisit manche par manche l'équipe au repos la moins souvent mise de côté.
         rest_counts = Counter({player.id: 0 for player in self.players})
         selected = []
 

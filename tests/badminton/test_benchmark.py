@@ -3,6 +3,7 @@ import pytest
 from benchmark import benchmark_player_count
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("player_count", [8, 10, 11, 12, 14, 16, 20, 24, 28])
 def test_generation_benchmark_constraints(player_count):
     result = benchmark_player_count(player_count)

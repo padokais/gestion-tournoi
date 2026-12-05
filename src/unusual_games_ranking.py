@@ -1,5 +1,4 @@
-from collections import Counter
-
+from badminton_ranking import badminton_player_stats as unusual_games_player_stats
 from models import Tournament
 
 
@@ -88,47 +87,3 @@ def unusual_games_ranking_rows(
     ]
 
 
-def unusual_games_player_stats(
-    tournament: Tournament,
-    played_round_count: int | None = None,
-) -> dict[int, dict[str, int]]:
-    rounds = (
-        tournament.rounds
-        if played_round_count is None
-        else tournament.rounds[:played_round_count]
-    )
-    stats = {
-        player.id: {
-            "matches": 0,
-            "victories": 0,
-            "defeats": 0,
-            "points": 0,
-            "rests": 0,
-        }
-        for player in tournament.players
-    }
-    active_counts: Counter[int] = Counter()
-
-    for rnd in rounds:
-        for player in rnd.resting_players:
-            stats[player.id]["rests"] += 1
-
-        for match in rnd.matches:
-            for player in match.team1.players() + match.team2.players():
-                active_counts[player.id] += 1
-
-            if match.winner not in (1, 2):
-                continue
-
-            winning_team = match.team1 if match.winner == 1 else match.team2
-            losing_team = match.team2 if match.winner == 1 else match.team1
-            for player in winning_team.players():
-                stats[player.id]["victories"] += 1
-                stats[player.id]["points"] += 1
-            for player in losing_team.players():
-                stats[player.id]["defeats"] += 1
-
-    for player_id, match_count in active_counts.items():
-        stats[player_id]["matches"] = match_count
-
-    return stats

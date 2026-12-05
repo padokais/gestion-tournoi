@@ -6,6 +6,7 @@ from openpyxl import load_workbook
 from badminton_ranking import BADMINTON_RANKING_HEADERS, badminton_ranking_rows
 from config import (
     DEFAULT_PLAYERS,
+    GAMES,
     TOURNAMENT_DATE,
     TOURNAMENT_NAME,
     TOURNAMENT_OUTPUT,
@@ -257,11 +258,13 @@ def test_excel_workbook_layout_for_current_config(tournament, tmp_path):
     output_path = ExcelExporter(tmp_path / "tournoi.xlsx").export(tournament)
     workbook = load_workbook(output_path)
 
-    exported_games = []
-    for rnd in tournament.rounds:
-        for match in rnd.matches:
-            if match.game not in exported_games:
-                exported_games.append(match.game)
+    used_games = {
+        match.game
+        for rnd in tournament.rounds
+        for match in rnd.matches
+        if match.game is not None
+    }
+    exported_games = [game for game in GAMES if game in used_games]
     exported_game_match_counts = Counter(
         match.game
         for rnd in tournament.rounds
@@ -285,6 +288,7 @@ def test_excel_workbook_layout_for_current_config(tournament, tmp_path):
         assert parameters.cell(row=row_index, column=1).value == player_name
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("player_count", [8, 10, 12, 16, 20, 28])
 def test_excel_export_is_dynamic_for_supported_player_counts(player_count, tmp_path):
     tournament, games, game_match_counts = generate_tournament(player_count)

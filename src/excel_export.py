@@ -851,6 +851,8 @@ class ExcelExporter:
         first_result_row: int,
         last_result_row: int,
     ) -> str:
+        # Compte les lignes où le joueur figure en équipe A et l'équipe A a gagné,
+        # plus les lignes où il figure en équipe B et l'équipe B a gagné.
         return (
             f'=SUMPRODUCT((Tournoi!$G${first_result_row}:$G${last_result_row}="Equipe A")'
             f'*((Tournoi!$C${first_result_row}:$C${last_result_row}={player_cell})'
@@ -867,6 +869,7 @@ class ExcelExporter:
         last_tournament_row: int,
         last_calculation_row: int,
     ) -> str:
+        # Somme des points de tous les adversaires rencontrés (critère Buchholz).
         player_range = f"Calculs!$A$2:$A${last_calculation_row}"
         points_range = f"Calculs!$D$2:$D${last_calculation_row}"
 
@@ -888,6 +891,7 @@ class ExcelExporter:
         last_tournament_row: int,
         last_calculation_row: int,
     ) -> str:
+        # Somme des points de tous les partenaires rencontrés (force des partenaires).
         player_range = f"Calculs!$A$2:$A${last_calculation_row}"
         points_range = f"Calculs!$D$2:$D${last_calculation_row}"
 
