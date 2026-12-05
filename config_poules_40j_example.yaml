@@ -12,41 +12,61 @@ tournoi:
 equipes:
   - joueur1: Alice
     joueur2: Bob
+    nom: Paris
   - joueur1: Claire
     joueur2: David
+    nom: Lyon
   - joueur1: Emma
     joueur2: Farid
+    nom: Marseille
   - joueur1: Gina
     joueur2: Hugo
+    nom: Bordeaux
   - joueur1: Inès
     joueur2: Julien
+    nom: Lille
   - joueur1: Karim
     joueur2: Laura
+    nom: Nantes
   - joueur1: Marc
     joueur2: Nadia
+    nom: Strasbourg
   - joueur1: Oscar
     joueur2: Pauline
+    nom: Toulouse
   - joueur1: Quentin
     joueur2: Rose
+    nom: Nice
   - joueur1: Samuel
     joueur2: Tina
+    nom: Rennes
   - joueur1: Ugo
     joueur2: Véra
+    nom: Montpellier
   - joueur1: William
     joueur2: Xena
+    nom: Grenoble
   - joueur1: Yann
     joueur2: Zoé
+    nom: Rouen
   - joueur1: Antoine
     joueur2: Béatrice
+    nom: Dijon
   - joueur1: Cédric
     joueur2: Diane
+    nom: Angers
   - joueur1: Éric
     joueur2: Fatou
+    nom: Reims
   - joueur1: Gabriel
     joueur2: Hélène
+    nom: Caen
   - joueur1: Ivan
     joueur2: Julie
+    nom: Metz
   - joueur1: Kevin
     joueur2: Léa
+    nom: Tours
   - joueur1: Mohamed
     joueur2: Nina
+    nom: Brest
