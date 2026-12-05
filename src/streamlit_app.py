@@ -2807,6 +2807,38 @@ def _render_pool_configuration_form(st) -> None:
         p2_pool_count = 1
 
     st.divider()
+    # Téléchargement de la configuration en YAML
+    if valid:
+        import yaml as _yaml
+        yaml_teams = [
+            ({"joueur1": t["player1"], "joueur2": t["player2"], "nom": t["name"]}
+             if t["name"] else {"joueur1": t["player1"], "joueur2": t["player2"]})
+            for t in teams_input
+        ]
+        yaml_data = {
+            "tournoi": {
+                "mode": "poules",
+                "nom": name or "",
+                "date": tournament_date.isoformat(),
+                "terrains": int(courts),
+                "poules": int(pool_count),
+                "equipes_qualifiees": int(teams_advancing),
+                "score_cible": int(target),
+                "ecart_min": int(min_lead),
+                "score_max": int(max_score),
+            },
+            "equipes": yaml_teams,
+        }
+        yaml_str = _yaml.dump(yaml_data, allow_unicode=True, default_flow_style=False, sort_keys=False)
+        fname = f"{(name or 'tournoi_poules').replace(' ', '_')}.yaml"
+        st.download_button(
+            "💾 Télécharger la configuration (YAML)",
+            data=yaml_str.encode("utf-8"),
+            file_name=fname,
+            mime="text/yaml",
+            key="pool_download_yaml",
+        )
+
     if not valid:
         st.warning("Veuillez remplir tous les joueurs des équipes.")
     elif st.button("Lancer le tournoi par poules", type="primary", use_container_width=True, key="pool_launch"):
