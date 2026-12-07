@@ -281,6 +281,7 @@ def _render_round_tournament(st, data: dict) -> None:
     st.title(public_title(tournament.name, tournament.date))
     if is_continuous(tournament):
         workshops = tournament.mode == "jeux_insolites"
+        st.subheader("Ateliers en cours" if workshops else "Matchs en cours")
         _cards(st, [
             (
                 f"{court_game(tournament, court)} (atelier {court})" if workshops else f"Terrain {court}",
@@ -289,9 +290,19 @@ def _render_round_tournament(st, data: dict) -> None:
             )
             for court, rnd in sorted(ongoing_matches(tournament).items())
         ])
-        queue = waiting_players(tournament)
-        if queue:
-            st.markdown("**Prochains appelés :** " + ", ".join(player.name for player in queue[:8]))
+        # Prochains appelés : simuler les 2 prochains matchs via propose_match
+        from badminton_continuous import propose_match
+        next_matches: list[tuple[str, str, str]] = []
+        excluded: set[int] = set()
+        for i in range(2):
+            proposal = propose_match(tournament, 1, excluded_ids=excluded)
+            if proposal is None:
+                break
+            next_matches.append((f"Prochain match {i + 1}", str(proposal.team1), str(proposal.team2)))
+            excluded |= set(proposal.team1.ids()) | set(proposal.team2.ids())
+        if next_matches:
+            st.subheader("⬇️ Prochains appelés")
+            st.html(_next_cards_html(next_matches))
     else:
         played = len(state["played_rounds"])
         if played < len(tournament.rounds):
