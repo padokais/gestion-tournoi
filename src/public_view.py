@@ -34,6 +34,18 @@ def is_public_view(st) -> bool:
     return st.query_params.get(PUBLIC_QUERY_KEY) == PUBLIC_QUERY_VALUE
 
 
+def public_title(name: str | None, date: str | None) -> str:
+    """« Tournoi interne · 13/12/2026 » : le nom du tournoi et sa date, sans le nom de l'application."""
+    title = (name or "Tournoi").strip()
+    title = title[:1].upper() + title[1:]
+    if date:
+        parts = date.split("-")
+        if len(parts) == 3:
+            date = "/".join(reversed(parts))
+        title += f" · {date}"
+    return title
+
+
 def latest_state_file(directory: Path) -> Path | None:
     files = sorted(Path(directory).glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
     return files[0] if files else None
@@ -89,7 +101,7 @@ def _render_team_tournament(st, data: dict) -> None:
     )
 
     tournament = tournament_from_dict(data)
-    st.header(tournament.name or FORMAT_LABELS[tournament.format])
+    st.title(public_title(tournament.name or FORMAT_LABELS[tournament.format], tournament.date))
     if is_finished(tournament):
         st.success("Tournoi terminé.")
     _cards(st, [
@@ -119,7 +131,7 @@ def _render_round_tournament(st, data: dict) -> None:
 
     state = streamlit_state_from_dict(data)
     tournament = state["tournament"]
-    st.header(tournament.name or "Tournoi")
+    st.title(public_title(tournament.name, tournament.date))
     if is_continuous(tournament):
         workshops = tournament.mode == "jeux_insolites"
         _cards(st, [

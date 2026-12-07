@@ -299,11 +299,11 @@ def render_app() -> None:
         layout="wide",
     )
     _apply_global_style(st)
-    st.title("Gestionnaire de tournois")
     if is_public_view(st):
         # Écran des joueurs : lecture seule, sans bouton pour quitter l'application.
         render_public_view(st)
         return
+    st.title("Gestionnaire de tournois")
     shutdown_file = os.environ.get("TOURNOI_SHUTDOWN_FILE")
     if shutdown_file and st.sidebar.button("Quitter l’application", key="quit_application"):
         Path(shutdown_file).touch()
