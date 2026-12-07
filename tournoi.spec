@@ -12,9 +12,9 @@ streamlit_hidden = [
 datas = streamlit_datas + sortables_datas + copy_metadata("streamlit") + copy_metadata("streamlit-sortables")
 datas += [
     ("src/streamlit_app.py", "."),
-    ("config_tournoi.example.yaml", "."),
     ("docs", "docs"),
 ]
+datas += [(str(path), ".") for path in sorted(Path(".").glob("config_*_example.yaml"))]
 project_hidden = [
     path.stem
     for path in Path("src").glob("*.py")

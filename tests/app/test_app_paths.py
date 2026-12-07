@@ -10,7 +10,8 @@ def test_source_resources_are_project_directory():
 def test_frozen_resources_use_meipass_without_writing_there(monkeypatch, tmp_path):
     resources = tmp_path / "bundle"
     resources.mkdir()
-    (resources / "config_tournoi.example.yaml").write_text("tournoi: {}\n", encoding="utf-8")
+    (resources / "config_jeux_insolites_example.yaml").write_text("tournoi: {}\n", encoding="utf-8")
+    (resources / "config_badminton_example.yaml").write_text("tournoi: {mode: badminton}\n", encoding="utf-8")
     data = tmp_path / "persistent"
     monkeypatch.setattr(app_paths.sys, "frozen", True, raising=False)
     monkeypatch.setattr(app_paths.sys, "_MEIPASS", str(resources), raising=False)
@@ -21,7 +22,11 @@ def test_frozen_resources_use_meipass_without_writing_there(monkeypatch, tmp_pat
     assert paths.resources == resources
     assert paths.config.parent == data
     assert paths.config.read_text(encoding="utf-8") == "tournoi: {}\n"
-    assert list(resources.iterdir()) == [resources / "config_tournoi.example.yaml"]
+    assert sorted(path.name for path in resources.iterdir()) == [
+        "config_badminton_example.yaml",
+        "config_jeux_insolites_example.yaml",
+    ]
+    assert (data / "config_badminton_example.yaml").read_text(encoding="utf-8") == "tournoi: {mode: badminton}\n"
 
 
 def test_user_directories_and_files_survive_reinitialization(monkeypatch, tmp_path):

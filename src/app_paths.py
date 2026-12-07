@@ -12,6 +12,10 @@ LINUX_DATA_NAME = "gestion-tournois"
 # Anciens noms du dossier de données, repris automatiquement au premier lancement.
 LEGACY_APP_NAME = "TournoiJeuxInsolites"
 LEGACY_LINUX_DATA_NAME = "tournoi-jeux-insolites"
+EXAMPLE_PATTERN = "config_*_example.yaml"
+# Exemple qui sert de configuration par défaut (le mode par défaut est jeux insolites),
+# puis l'ancien nom de l'exemple unique.
+DEFAULT_EXAMPLES = ("config_jeux_insolites_example.yaml", "config_tournoi.example.yaml")
 DATA_DIR_ENV = "TOURNOI_DATA_DIR"
 
 
@@ -78,9 +82,16 @@ def ensure_user_directories(paths: ApplicationPaths | None = None) -> Applicatio
         shutil.move(str(legacy), str(paths.data))
     for directory in (paths.data, paths.states, paths.exports, paths.logs):
         directory.mkdir(parents=True, exist_ok=True)
+    # Les exemples fournis apparaissent dans « Fichier de configuration ».
+    for example in sorted(paths.resources.glob(EXAMPLE_PATTERN)):
+        target = paths.data / example.name
+        if not target.exists():
+            shutil.copyfile(example, target)
     if not paths.config.exists():
-        example = paths.resources / "config_tournoi.example.yaml"
-        if example.exists():
-            shutil.copyfile(example, paths.config)
+        for name in DEFAULT_EXAMPLES:
+            example = paths.resources / name
+            if example.exists():
+                shutil.copyfile(example, paths.config)
+                break
     return paths
 
