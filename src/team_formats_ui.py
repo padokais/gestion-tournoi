@@ -23,6 +23,7 @@ from team_formats import (
     ScoreRules,
     brackets,
     can_start_next_round,
+    can_undo_last_round,
     clear_score,
     create_team_tournament,
     declare_forfeit,
@@ -49,6 +50,7 @@ from team_formats import (
     start_next_round,
     suggested_swiss_rounds,
     tournament_to_dict,
+    undo_last_round,
 )
 
 SESSION_KEY = "team_tournament"
@@ -499,6 +501,18 @@ def render_team_tournament(st, tournament) -> None:
                 st.rerun()
 
     _render_byes(st, tournament)
+    if can_undo_last_round(tournament):
+        with st.popover("Annuler le dernier tirage"):
+            st.caption(
+                "Supprime les matchs tout juste tirés (aucun score n'y est encore saisi) "
+                "pour corriger un résultat du tour précédent ou retirer un joueur, puis relancer le tirage."
+            )
+            if st.button("Confirmer l'annulation", key="tf_undo", type="primary"):
+                undo_last_round(tournament)
+                _clear_game_widgets(st.session_state)
+                autosave(st)
+                st.session_state.tf_notice = "Dernier tirage annulé."
+                st.rerun()
     if not finished:
         _render_absences(st, tournament)
     _render_results(st, tournament)

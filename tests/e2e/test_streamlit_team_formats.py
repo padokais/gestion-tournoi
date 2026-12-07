@@ -205,3 +205,20 @@ def test_forfeit_and_melee_pause_from_the_screen(monkeypatch, tmp_path):
     melee = melee.button("tf_apply_pauses").click().run()
     assert not list(melee.exception)
     assert melee.session_state.team_tournament.absent == [1]
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_undo_last_draw_from_the_screen(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path, "suisse")
+    app.text_area("tf_teams_text").set_value("\n".join(f"E{i} : A{i}, B{i}, C{i}" for i in range(1, 5))).run()
+    app = app.button("tf_launch").click().run()
+    tournament = app.session_state.team_tournament
+    for game in games_on_court(tournament):
+        app = _enter_score(app, game, 13, 2)
+    app = app.button("tf_next").click().run()
+    assert len(tournament.games) == 4
+    app = app.button("tf_undo").click().run()
+    assert not list(app.exception)
+    assert len(app.session_state.team_tournament.games) == 2
+    assert any("Dernier tirage annulé" in e.value for e in app.success)

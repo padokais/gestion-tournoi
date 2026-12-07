@@ -197,6 +197,7 @@ class TeamTournament:
     qualifiers: int | None = None  # qualifiés par poule pour le tableau final
     # Mêlée : joueurs en pause ; autres formats : équipes forfait.
     absent: list[int] = field(default_factory=list)
+    last_batch: list[int] = field(default_factory=list)  # matchs du dernier tirage
 
     def entrant(self, entrant_id: int | None) -> Entrant | None:
         return next((e for e in [*self.entrants, *self.sides] if e.id == entrant_id), None)
@@ -553,7 +554,9 @@ def start_next_round(tournament: TeamTournament) -> list[Game]:
     if not plans:
         raise ValueError("Le tour suivant ne peut pas encore être tiré.")
     if tournament.format == FORMAT_MELEE:
-        return _start_melee_round(tournament, plans[0][1])
+        created = _start_melee_round(tournament, plans[0][1])
+        tournament.last_batch = [game.id for game in created]
+        return created
     created = []
     for bracket, round_number, pairs in plans:
         created += _add_round(tournament, round_number, pairs, bracket)
@@ -563,7 +566,31 @@ def start_next_round(tournament: TeamTournament) -> list[Game]:
         if not game.is_bye and {game.team1, game.team2} & set(tournament.absent):
             game.score1, game.score2 = (0, won) if game.team1 in tournament.absent else (won, 0)
     _assign_courts(tournament, created)
+    tournament.last_batch = [game.id for game in created]
     return created
+
+
+def can_undo_last_round(tournament: TeamTournament) -> bool:
+    """Le dernier tirage s'annule tant qu'aucun de ses scores n'a été saisi."""
+    batch = [g for g in tournament.games if g.id in tournament.last_batch]
+    return bool(batch) and all(
+        g.is_bye or not g.is_played or {g.team1, g.team2} & set(tournament.absent) for g in batch
+    )
+
+
+def undo_last_round(tournament: TeamTournament) -> None:
+    if not can_undo_last_round(tournament):
+        raise ValueError("Des scores du dernier tour sont déjà saisis : effacez-les d'abord.")
+    batch = set(tournament.last_batch)
+    removed = [g for g in tournament.games if g.id in batch]
+    tournament.games = [g for g in tournament.games if g.id not in batch]
+    if tournament.format == FORMAT_MELEE:
+        sides = {side for g in removed for side in (g.team1, g.team2)}
+        tournament.sides = [side for side in tournament.sides if side.id not in sides]
+        for number in {g.round for g in removed}:
+            tournament.rests.pop(number, None)
+    tournament.last_batch = []
+    _fill_free_courts(tournament)
 
 
 def is_finished(tournament: TeamTournament) -> bool:
@@ -1090,6 +1117,7 @@ def tournament_to_dict(tournament: TeamTournament) -> dict:
         "pool_count": tournament.pool_count,
         "qualifiers": tournament.qualifiers,
         "absent": list(tournament.absent),
+        "last_batch": list(tournament.last_batch),
         "games": [
             {"id": g.id, "round": g.round, "team1": g.team1, "team2": g.team2,
              "bracket": g.bracket, "court": g.court, "score1": g.score1, "score2": g.score2}
@@ -1121,6 +1149,7 @@ def tournament_from_dict(data: dict) -> TeamTournament:
         pool_count=data.get("pool_count"),
         qualifiers=data.get("qualifiers"),
         absent=list(data.get("absent", [])),
+        last_batch=list(data.get("last_batch", [])),
     )
 
 

@@ -436,3 +436,28 @@ def test_melee_paused_players_are_not_drawn():
     with pytest.raises(ValueError, match="au moins 4 joueurs"):
         set_melee_paused(tournament, list(range(1, 8)))
     assert tournament_from_dict(tournament_to_dict(tournament)).absent == [1, 2]
+
+
+@pytest.mark.parametrize("tournament_format", [FORMAT_SWISS, FORMAT_KNOCKOUT, "melee", "poules_tableau"])
+def test_last_draw_can_be_undone_until_a_score_is_entered(tournament_format):
+    from team_formats import can_undo_last_round, undo_last_round
+
+    teams = _players(12) if tournament_format == "melee" else _teams(8)
+    tournament = create_team_tournament(tournament_format, teams, 4, rounds=3, seed=5, pool_count=2)
+    assert not can_undo_last_round(tournament)  # rien à annuler au départ
+    for _ in range(10):
+        _play_all(tournament)
+        if not pending_games(tournament):
+            break
+    before = tournament_to_dict(tournament)
+    created = start_next_round(tournament)
+    assert can_undo_last_round(tournament)
+    undo_last_round(tournament)
+    assert tournament_to_dict(tournament) | {"saved_at": 0, "last_batch": 0} == before | {"saved_at": 0, "last_batch": 0}
+
+    created = start_next_round(tournament)
+    game = next(g for g in created if not g.is_bye)
+    record_score(tournament, game.id, *( (1, 0) if not tournament.rules.target else (tournament.rules.target, 0)))
+    assert not can_undo_last_round(tournament)
+    with pytest.raises(ValueError, match="déjà saisis"):
+        undo_last_round(tournament)
