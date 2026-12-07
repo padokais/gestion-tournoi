@@ -1300,7 +1300,7 @@ def _render_locked_unusual_round(st, rnd) -> None:
     _render_round_availability(st, rnd, None)
     for column, match in zip(_match_grid(st, len(rnd.matches)), rnd.matches):
         with column:
-            winner = "A" if match.winner == 1 else "B"
+            winner = "Éq. A" if match.winner == 1 else "Éq. B"
             _render_match_card(
                 st, match.game, match.team1, match.team2, winner_label=f"{winner} gagne", compact=True
             )

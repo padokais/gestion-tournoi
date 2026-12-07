@@ -189,9 +189,9 @@ def _render_continuous_free_court(
 
         selected_ids = [st.session_state[slot_key] for slot_key in slot_keys]
         st.markdown(
-            "**A** · "
+            "**Éq. A** · "
             + " + ".join(players_by_id[player_id].name for player_id in selected_ids[:2])
-            + "  \n**B** · "
+            + "  \n**Éq. B** · "
             + " + ".join(players_by_id[player_id].name for player_id in selected_ids[2:])
         )
         start_column, change_column = st.columns([3, 2])

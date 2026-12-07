@@ -570,12 +570,12 @@ def _render_game_card(st, tournament, game) -> None:
         title += " (consolante)"
     with st.container(border=True):
         st.markdown(f"**{title}**")
-        st.markdown(f"**A** · {tournament.label(game.team1)}  \n**B** · {tournament.label(game.team2)}")
+        st.markdown(f"**Éq. A** · {tournament.label(game.team1)}  \n**Éq. B** · {tournament.label(game.team2)}")
         if tournament.rules.winner_only:
             winner = st.radio(
                 "Gagnant",
                 options=[1, 2],
-                format_func=lambda value: "A gagne" if value == 1 else "B gagne",
+                format_func=lambda value: "Éq. A gagne" if value == 1 else "Éq. B gagne",
                 index=None,
                 horizontal=True,
                 key=f"tf_win_{game.id}",
@@ -584,8 +584,8 @@ def _render_game_card(st, tournament, game) -> None:
             scores = None if winner is None else ((1, 0) if winner == 1 else (0, 1))
         else:
             first, second = st.columns(2)
-            score1 = first.number_input("A", min_value=0, step=1, value=None, key=f"tf_s1_{game.id}")
-            score2 = second.number_input("B", min_value=0, step=1, value=None, key=f"tf_s2_{game.id}")
+            score1 = first.number_input("Éq. A", min_value=0, step=1, value=None, key=f"tf_s1_{game.id}")
+            score2 = second.number_input("Éq. B", min_value=0, step=1, value=None, key=f"tf_s2_{game.id}")
             scores = None if score1 is None or score2 is None else (int(score1), int(score2))
         if st.button(
             "Valider",
