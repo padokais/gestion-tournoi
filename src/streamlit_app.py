@@ -2523,6 +2523,10 @@ def _load_yaml_config(session_state) -> dict:
         path = Path(selected)
         if path.exists():
             return load_tournament_config(path)
+    # Sans sélection, charger le fichier que la liste affiche en premier.
+    yaml_files = _yaml_files()
+    if len(yaml_files) > 1:
+        return load_tournament_config(yaml_files[0])
     return load_tournament_config()
 
 
