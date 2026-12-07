@@ -145,3 +145,36 @@ def test_unusual_games_pause_replans_the_remaining_rounds(monkeypatch, tmp_path)
     app = _validate_current_round(app, 2)
     assert not list(app.exception)
     assert len(app.session_state.played_rounds) == 2
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_unusual_games_continuous_rotation_sends_players_to_free_workshops(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
+    app = AppTest.from_file(str(app_path), default_timeout=60).run()
+    app.session_state["config_ordered_games"] = []
+    app.selectbox("config_mode").set_value("jeux_insolites").run()
+    app.radio("config_badminton_rotation").set_value("continue").run()
+    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 15)))
+    app.run()
+    app = _add_catalog_game(app, "Cornhole")
+    app = _add_catalog_game(app, "Kubb")
+    app = _add_catalog_game(app, "Mölkky")
+    assert not list(app.exception)
+    app = app.button("launch_tournament").click().run(timeout=60)
+    assert not list(app.exception)
+
+    tournament = app.session_state.tournament
+    assert tournament.mode == "jeux_insolites" and tournament.courts == 3
+    assert [rnd.matches[0].game for rnd in tournament.rounds] == ["Cornhole", "Kubb", "Mölkky"]
+
+    kubb = next(rnd for rnd in tournament.rounds if rnd.matches[0].game == "Kubb")
+    app.radio(f"continuous_winner_{kubb.number}").set_value(1).run()
+    app = app.button(f"continuous_validate_{kubb.number}").click().run(timeout=60)
+    assert not list(app.exception)
+    new_match = tournament.rounds[-1].matches[0]
+    assert new_match.game == "Kubb" and new_match.winner is None
+    assert any("Kubb (atelier 2) : appelez" in element.value for element in app.success)
+    assert sum(row["Victoires"] for row in app.session_state.ranking) == 2

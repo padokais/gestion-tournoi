@@ -59,7 +59,12 @@ def export_played_tournament(
 
 
 def continuous_ranking_rows(tournament: Tournament) -> list[dict[str, str | int]]:
-    rows = badminton_ranking_rows(finished_tournament(tournament))
+    if tournament.mode == "jeux_insolites":
+        from unusual_games_ranking import unusual_games_ranking_rows
+
+        rows = unusual_games_ranking_rows(finished_tournament(tournament))
+    else:
+        rows = badminton_ranking_rows(finished_tournament(tournament))
     for row in rows:
         row.pop("Repos", None)
     return rows
