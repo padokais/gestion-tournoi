@@ -19,6 +19,17 @@ REFRESH_SECONDS = 10
 MAX_CARDS_PER_ROW = 6
 
 
+def render_public_link(st) -> None:
+    """Lien vers l'écran public, dans l'écran du tournoi en cours."""
+    st.link_button(
+        "Écran public ↗",
+        f"?{PUBLIC_QUERY_KEY}={PUBLIC_QUERY_VALUE}",
+        help="Ouvre dans un nouvel onglet les matchs en cours, les prochains appelés et le "
+        "classement, en lecture seule et mis à jour automatiquement (vidéoprojecteur, "
+        "second écran).",
+    )
+
+
 def is_public_view(st) -> bool:
     return st.query_params.get(PUBLIC_QUERY_KEY) == PUBLIC_QUERY_VALUE
 

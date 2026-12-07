@@ -54,6 +54,9 @@ def _render_badminton_export(st, configuration, **kwargs) -> None:
 def render_continuous_app(st, tournament, configuration) -> None:
     sport = "jeux insolites" if tournament.mode == "jeux_insolites" else "badminton"
     st.header(f"Tournoi {sport} · rotation continue")
+    from public_view import render_public_link
+
+    render_public_link(st)
     ongoing = ongoing_matches(tournament)
     queue = waiting_players(tournament)
     match_counts = started_match_counts(tournament)

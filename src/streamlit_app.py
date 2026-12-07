@@ -60,7 +60,7 @@ from table_rendering import render_ranking_table, table_backend
 from app_paths import application_paths, is_frozen
 from continuous_ui import clear_continuous_widgets, render_continuous_app
 from pool_ui import render_pool_app, render_pool_configuration_form
-from public_view import PUBLIC_QUERY_KEY, PUBLIC_QUERY_VALUE, is_public_view, render_public_view
+from public_view import is_public_view, render_public_link, render_public_view
 from ui_components import match_grid as _match_grid, render_match_card as _render_match_card
 from team_formats import FORMAT_LABELS as TEAM_FORMAT_LABELS
 from team_formats import TEAM_FORMATS, is_team_tournament_data, load_tournament_bytes
@@ -304,12 +304,6 @@ def render_app() -> None:
         # Écran des joueurs : lecture seule, sans bouton pour quitter l'application.
         render_public_view(st)
         return
-    st.sidebar.link_button(
-        "Écran public (nouvel onglet)",
-        f"?{PUBLIC_QUERY_KEY}={PUBLIC_QUERY_VALUE}",
-        help="Matchs en cours, prochains appelés et classement, en lecture seule et mis à jour "
-        "automatiquement : pour un vidéoprojecteur ou un autre écran.",
-    )
     shutdown_file = os.environ.get("TOURNOI_SHUTDOWN_FILE")
     if shutdown_file and st.sidebar.button("Quitter l’application", key="quit_application"):
         Path(shutdown_file).touch()
@@ -881,6 +875,7 @@ def _same_tournament_configuration(left, right) -> bool:
 
 def _render_badminton_app(st, tournament, configuration) -> None:
     st.header("Tournoi badminton")
+    render_public_link(st)
     played_round_count = len(st.session_state.played_rounds)
     has_pending_round = played_round_count < len(tournament.rounds)
 
@@ -1133,6 +1128,7 @@ def _reinstate_player(
 
 def _render_unusual_games_app(st, tournament) -> None:
     st.header("Tournoi jeux insolites")
+    render_public_link(st)
     played_round_count = len(st.session_state.played_rounds)
     current_round_index = min(
         st.session_state.get("current_unusual_round", played_round_count),

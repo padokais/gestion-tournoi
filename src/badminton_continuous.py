@@ -19,6 +19,7 @@ CONTINUOUS_ROTATION = "continue"
 PROPOSAL_POOL_SIZE = 6
 DEFAULT_PLAYER_LEVEL = 2
 MAX_BALANCED_STRENGTH_GAP = 2
+MIN_MATCH_MINUTES = 1
 
 
 def is_continuous(tournament: Tournament | None) -> bool:
@@ -306,12 +307,17 @@ def record_result(tournament: Tournament, match_number: int, winner: int) -> Non
 
 
 def average_match_minutes(tournament: Tournament) -> float | None:
-    """Durée médiane d'un match terminé (en minutes), si elle est connue."""
+    """
+    Durée médiane d'un match terminé (en minutes), si elle est connue. Les
+    durées de moins d'une minute (résultats saisis en retard, d'un coup) ne
+    correspondent pas à un vrai match et sont ignorées.
+    """
     durations = [
         (rnd.finished_at - rnd.started_at) / 60
         for rnd in tournament.rounds
-        if rnd.started_at is not None and rnd.finished_at is not None and rnd.finished_at > rnd.started_at
+        if rnd.started_at is not None and rnd.finished_at is not None
     ]
+    durations = [minutes for minutes in durations if minutes >= MIN_MATCH_MINUTES]
     return median(durations) if durations else None
 
 

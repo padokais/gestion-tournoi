@@ -546,7 +546,7 @@ def _progress_text(tournament) -> str:
 
 
 def _render_toolbar(st, tournament) -> None:
-    first, second, third = st.columns(3)
+    first, second, third, fourth = st.columns(4)
     slug = (tournament.name or tournament.format).replace(" ", "_")
     first.download_button(
         "Exporter vers Excel",
@@ -566,7 +566,11 @@ def _render_toolbar(st, tournament) -> None:
         key="tf_download_state",
         use_container_width=True,
     )
-    with third.popover("Nouveau tournoi", use_container_width=True):
+    with third:
+        from public_view import render_public_link
+
+        render_public_link(st)
+    with fourth.popover("Nouveau tournoi", use_container_width=True):
         st.caption("Le tournoi en cours reste dans les sauvegardes locales.")
         if st.button("Fermer ce tournoi", key="tf_close", use_container_width=True):
             st.session_state.pop(SESSION_KEY, None)
