@@ -140,6 +140,18 @@ def _render_continuous_ongoing_match(st, tournament, rnd) -> None:
         cancel_match(tournament, rnd.number)
         refresh_continuous_state(st)
         st.rerun()
+    _render_game_rule(st, tournament, match.court)
+
+
+def _render_game_rule(st, tournament, court: int) -> None:
+    """Jeux insolites : règle de l'atelier, à rappeler aux joueurs appelés."""
+    if tournament.mode != "jeux_insolites":
+        return
+    from game_catalog import formatted_game_rule
+
+    game = court_game(tournament, court)
+    with st.popover("Règle du jeu", use_container_width=True):
+        st.markdown(formatted_game_rule(game, tournament.game_rules.get(game)).replace("\n", "  \n"))
 
 
 def _start_next_continuous_match(st, tournament, court: int) -> None:

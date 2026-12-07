@@ -178,3 +178,5 @@ def test_unusual_games_continuous_rotation_sends_players_to_free_workshops(monke
     assert new_match.game == "Kubb" and new_match.winner is None
     assert any("Kubb (atelier 2) : appelez" in element.value for element in app.success)
     assert sum(row["Victoires"] for row in app.session_state.ranking) == 2
+    # Chaque atelier en cours rappelle sa règle.
+    assert len([m for m in app.markdown if "Objectif :" in m.value]) == 3
