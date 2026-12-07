@@ -150,6 +150,10 @@ tournoi:
   rotation: continue
 ```
 
+## Écran public
+
+Le bouton « Écran public (nouvel onglet) », dans la barre latérale, ouvre une page en lecture seule à afficher sur un vidéoprojecteur ou un second écran : matchs en cours par terrain, prochains appelés et classement complet. Elle se met à jour toute seule toutes les 10 secondes à partir de la dernière sauvegarde automatique et ne contient aucun bouton (pas même « Quitter »). Elle fonctionne pour le badminton et les jeux insolites (par manches ou en rotation continue) et pour les tournois à équipes ; pas encore pour le mode poules historique.
+
 ## Jeux insolites : pauses et rotation continue
 
 **Pauses en cours de tournoi (par manches).** Ouvrez « Absences, pauses, retours », cochez les joueurs absents puis « Recalculer les manches restantes ». Les manches déjà validées ne changent pas ; les suivantes sont recalculées sans eux (équipes, adversaires et jeux). Quand un joueur revient, retirez-le de la liste et recalculez.

@@ -62,6 +62,7 @@ La CLI `tournament.py` sert de point d'entrée unique.
 - `team_formats_ui.py` : formulaire et écran de suivi de ces tournois.
 - `pool_ui.py` : interface du mode poules (moteur dans `pool_*.py`).
 - `continuous_ui.py` : écran de la rotation continue ; `ui_components.py` : cartes de match partagées.
+- `public_view.py` : écran public en lecture seule (`?vue=public`) construit à partir de la dernière sauvegarde.
 
 ## Fonctionnement du moteur
 
