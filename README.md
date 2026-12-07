@@ -18,7 +18,7 @@ Le logiciel crée automatiquement un tournoi équilibré, gère les repos, répa
 - Export Excel prêt pour le jour du tournoi.
 - Reprise d'un tournoi en cours depuis Excel.
 - CLI unifiée avec génération, reprise, validation et benchmark.
-- Plus de 99 tests automatisés.
+- Près de 400 tests automatisés (moteurs, interface, exports, exécutable).
 
 ## Installation
 
