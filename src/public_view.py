@@ -327,3 +327,8 @@ def _render_round_tournament(st, data: dict) -> None:
             st.success("Toutes les manches sont jouées.")
     st.subheader("Classement")
     render_ranking_table(st, state["ranking"])
+    if tournament.mode != "jeux_insolites":
+        st.caption(
+            "Départage : 1. Victoires · 2. Difficulté du parcours (somme des victoires des adversaires) · "
+            "3. Force des partenaires (somme des victoires des partenaires) · 4. Défaites · 5. Alphabétique"
+        )
