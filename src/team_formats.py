@@ -1,0 +1,795 @@
+"""
+Tournois à équipes fixes (1 à 4 joueurs par équipe) : système suisse,
+championnat et élimination directe avec consolante.
+
+Le module est autonome : modèles, génération des tours, saisie des scores,
+classements, sauvegarde JSON et export Excel. Il ne dépend pas de Streamlit.
+
+Formats :
+- suisse      : N tours ; à chaque tour, les équipes au même bilan se rencontrent,
+                sans revanche tant que c'est possible (concours « en 4 parties »).
+- championnat : toutes les équipes se rencontrent une fois (méthode du cercle).
+- elimination : tableau à élimination directe avec exempts ; les perdants du
+                premier tour peuvent disputer une consolante (concours complémentaire).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import io
+import json
+import math
+from pathlib import Path
+import random
+import re
+
+FORMAT_SWISS = "suisse"
+FORMAT_ROUND_ROBIN = "championnat"
+FORMAT_KNOCKOUT = "elimination"
+FORMAT_LABELS = {
+    FORMAT_SWISS: "Système suisse",
+    FORMAT_ROUND_ROBIN: "Championnat (tous contre tous)",
+    FORMAT_KNOCKOUT: "Élimination directe + consolante",
+}
+TEAM_FORMATS = tuple(FORMAT_LABELS)
+
+MAIN_BRACKET = "principal"
+CONSOLATION_BRACKET = "consolante"
+BRACKET_LABELS = {MAIN_BRACKET: "Tableau principal", CONSOLATION_BRACKET: "Consolante"}
+
+TEAM_SIZE_LABELS = {1: "Tête-à-tête (1)", 2: "Doublette (2)", 3: "Triplette (3)", 4: "Quadrette (4)"}
+MIN_TEAM_SIZE = 1
+MAX_TEAM_SIZE = 4
+
+SCHEMA_KEY = "team_format_schema_version"
+SCHEMA_VERSION = 1
+
+
+# ---------------------------------------------------------------------------
+# Règles de score
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class ScoreRules:
+    """Règles de validation d'un score. ``target`` None = score libre."""
+
+    sport: str = "libre"
+    target: int | None = None
+    min_lead: int = 1
+    max_score: int | None = None
+    winner_only: bool = False
+
+    def is_valid(self, score1: int, score2: int) -> bool:
+        if score1 < 0 or score2 < 0 or score1 == score2:
+            return False
+        if self.winner_only:
+            return {score1, score2} == {0, 1}
+        high, low = max(score1, score2), min(score1, score2)
+        if self.max_score is not None and high > self.max_score:
+            return False
+        if self.target is None:
+            return True
+        if high < self.target:
+            return False
+        if high == self.max_score:
+            return True
+        if high == self.target:
+            return high - low >= self.min_lead
+        # Prolongation (badminton) : on s'arrête dès que l'écart est atteint.
+        return high - low == self.min_lead
+
+    def hint(self) -> str:
+        if self.winner_only:
+            return "Indiquez simplement l'équipe gagnante."
+        if self.target is None:
+            return "Score libre : pas d'égalité possible."
+        text = f"Partie en {self.target} points"
+        if self.min_lead > 1:
+            text += f", {self.min_lead} points d'écart"
+        if self.max_score is not None and self.max_score != self.target:
+            text += f", maximum {self.max_score}"
+        return text + "."
+
+
+SPORT_PRESETS: dict[str, dict] = {
+    "petanque": {"label": "Pétanque", "rules": ScoreRules("petanque", 13, 1, 13), "team_size": 3},
+    "molkky": {"label": "Mölkky", "rules": ScoreRules("molkky", 50, 1, 50), "team_size": 2},
+    "palet": {"label": "Palet breton", "rules": ScoreRules("palet", 12, 1, 12), "team_size": 2},
+    "bibock": {"label": "Bibock", "rules": ScoreRules("bibock"), "team_size": 2},
+    "badminton": {"label": "Badminton", "rules": ScoreRules("badminton", 21, 2, 30), "team_size": 2},
+    "libre": {"label": "Autre jeu (score libre)", "rules": ScoreRules("libre"), "team_size": 2},
+    "gagnant": {
+        "label": "Autre jeu (gagnant seulement)",
+        "rules": ScoreRules("gagnant", winner_only=True),
+        "team_size": 2,
+    },
+}
+
+
+def sport_rules(sport: str) -> ScoreRules:
+    return SPORT_PRESETS.get(sport, SPORT_PRESETS["libre"])["rules"]
+
+
+# ---------------------------------------------------------------------------
+# Modèles
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Entrant:
+    id: int
+    players: list[str]
+    name: str | None = None
+
+    def label(self) -> str:
+        return self.name or " / ".join(self.players)
+
+
+@dataclass
+class Game:
+    id: int
+    round: int
+    team1: int | None
+    team2: int | None
+    bracket: str = MAIN_BRACKET
+    court: int | None = None
+    score1: int | None = None
+    score2: int | None = None
+
+    @property
+    def is_bye(self) -> bool:
+        return self.team1 is None or self.team2 is None
+
+    @property
+    def is_played(self) -> bool:
+        return self.is_bye or (self.score1 is not None and self.score2 is not None)
+
+    @property
+    def winner(self) -> int | None:
+        """Identifiant de l'équipe gagnante (l'équipe présente pour un exempt)."""
+        if self.is_bye:
+            return self.team1 if self.team1 is not None else self.team2
+        if not self.is_played or self.score1 == self.score2:
+            return None
+        return self.team1 if self.score1 > self.score2 else self.team2
+
+    @property
+    def loser(self) -> int | None:
+        if self.is_bye or self.winner is None:
+            return None
+        return self.team2 if self.winner == self.team1 else self.team1
+
+
+@dataclass
+class TeamTournament:
+    format: str
+    entrants: list[Entrant]
+    courts: int
+    rules: ScoreRules = field(default_factory=ScoreRules)
+    team_size: int = 2
+    name: str | None = None
+    date: str | None = None
+    planned_rounds: int | None = None
+    consolation: bool = True
+    games: list[Game] = field(default_factory=list)
+    seed: int | None = None
+
+    def entrant(self, entrant_id: int | None) -> Entrant | None:
+        return next((e for e in self.entrants if e.id == entrant_id), None)
+
+    def label(self, entrant_id: int | None) -> str:
+        entrant = self.entrant(entrant_id)
+        return entrant.label() if entrant else "Exempt"
+
+
+# ---------------------------------------------------------------------------
+# Création
+# ---------------------------------------------------------------------------
+
+def parse_teams_text(text: str, team_size: int) -> list[dict]:
+    """
+    Une équipe par ligne : « Nom : Joueur 1, Joueur 2 » ou « Joueur 1, Joueur 2 ».
+    En tête-à-tête, une ligne = un joueur.
+    """
+    teams = []
+    for number, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        name = None
+        if ":" in line:
+            name, line = (part.strip() for part in line.split(":", 1))
+        players = [p.strip() for p in re.split(r"[,;/+]", line) if p.strip()]
+        if team_size == 1 and not players and name:
+            players = [name]
+        if len(players) != team_size:
+            raise ValueError(
+                f"Ligne {number} : {len(players)} joueur(s) au lieu de {team_size} "
+                f"(« {raw_line.strip()} »)."
+            )
+        teams.append({"players": players, "name": name or None})
+    return teams
+
+
+def draw_random_teams(player_names: list[str], team_size: int, seed: int | None = None) -> list[dict]:
+    """Forme des équipes au hasard à partir d'une liste de joueurs."""
+    names = [name.strip() for name in player_names if name.strip()]
+    if len(names) % team_size:
+        raise ValueError(
+            f"{len(names)} joueurs ne se répartissent pas en équipes de {team_size} "
+            f"(il en manque {team_size - len(names) % team_size})."
+        )
+    random.Random(seed).shuffle(names)
+    return [
+        {"players": names[index:index + team_size], "name": None}
+        for index in range(0, len(names), team_size)
+    ]
+
+
+def suggested_swiss_rounds(team_count: int) -> int:
+    """Assez de tours pour départager le premier, sans dépasser le championnat."""
+    if team_count < 2:
+        return 1
+    return max(1, min(team_count - 1, math.ceil(math.log2(team_count)) + 1))
+
+
+def create_team_tournament(
+    tournament_format: str,
+    teams: list[dict],
+    courts: int,
+    *,
+    rules: ScoreRules | None = None,
+    team_size: int = 2,
+    name: str | None = None,
+    date: str | None = None,
+    rounds: int | None = None,
+    consolation: bool = True,
+    shuffle: bool = True,
+    seed: int | None = None,
+) -> TeamTournament:
+    if tournament_format not in TEAM_FORMATS:
+        raise ValueError(f"Format inconnu : {tournament_format}.")
+    if not MIN_TEAM_SIZE <= team_size <= MAX_TEAM_SIZE:
+        raise ValueError("Une équipe compte de 1 à 4 joueurs.")
+    if len(teams) < 2:
+        raise ValueError("Il faut au moins 2 équipes.")
+    if courts < 1:
+        raise ValueError("Il faut au moins un terrain.")
+    entrants = [
+        Entrant(id=index, players=list(team["players"]), name=team.get("name") or None)
+        for index, team in enumerate(teams, start=1)
+    ]
+    all_players = [player.casefold() for entrant in entrants for player in entrant.players]
+    duplicates = sorted({p for p in all_players if all_players.count(p) > 1})
+    if duplicates:
+        raise ValueError("Joueur inscrit dans plusieurs équipes : " + ", ".join(duplicates) + ".")
+    if tournament_format == FORMAT_SWISS:
+        rounds = rounds or suggested_swiss_rounds(len(entrants))
+        if rounds < 1:
+            raise ValueError("Il faut au moins un tour.")
+    tournament = TeamTournament(
+        format=tournament_format,
+        entrants=entrants,
+        courts=int(courts),
+        rules=rules or ScoreRules(),
+        team_size=team_size,
+        name=name,
+        date=date,
+        planned_rounds=rounds if tournament_format == FORMAT_SWISS else None,
+        consolation=consolation if tournament_format == FORMAT_KNOCKOUT else False,
+        seed=seed,
+    )
+    order = [entrant.id for entrant in entrants]
+    if shuffle:
+        random.Random(seed).shuffle(order)
+    if tournament_format == FORMAT_ROUND_ROBIN:
+        for round_number, pairs in enumerate(round_robin_pairs(order), start=1):
+            _add_round(tournament, round_number, pairs)
+    elif tournament_format == FORMAT_SWISS:
+        _add_round(tournament, 1, _pairs_with_bye(order))
+    else:
+        _add_round(tournament, 1, knockout_first_round(order))
+    return tournament
+
+
+def round_robin_pairs(entrant_ids: list[int]) -> list[list[tuple[int | None, int | None]]]:
+    """Méthode du cercle : chaque équipe rencontre toutes les autres une fois."""
+    ids: list[int | None] = list(entrant_ids)
+    if len(ids) % 2:
+        ids.append(None)
+    half = len(ids) // 2
+    rounds = []
+    for round_index in range(len(ids) - 1):
+        pairs = []
+        for index in range(half):
+            first, second = ids[index], ids[-1 - index]
+            # Alterne les côtés pour que personne ne soit toujours « équipe A ».
+            pairs.append((first, second) if round_index % 2 == 0 else (second, first))
+        rounds.append(_byes_last(pairs))
+        ids = [ids[0], ids[-1], *ids[1:-1]]
+    return rounds
+
+
+def knockout_first_round(seeds: list[int]) -> list[tuple[int | None, int | None]]:
+    """Premier tour d'un tableau ; les exempts vont aux premières têtes de série."""
+    size = 1 << max(1, math.ceil(math.log2(len(seeds))))
+    slots: list[int | None] = list(seeds) + [None] * (size - len(seeds))
+    positions = _bracket_positions(size)
+    ordered = [slots[position] for position in positions]
+    return [(ordered[index], ordered[index + 1]) for index in range(0, size, 2)]
+
+
+def _bracket_positions(size: int) -> list[int]:
+    """Ordre classique des têtes de série (1 contre 8, 4 contre 5…)."""
+    positions = [0]
+    while len(positions) < size:
+        span = len(positions) * 2
+        positions = [p for seed in positions for p in (seed, span - 1 - seed)]
+    return positions
+
+
+def _pairs_with_bye(order: list[int]) -> list[tuple[int | None, int | None]]:
+    pairs: list[tuple[int | None, int | None]] = [
+        (order[index], order[index + 1]) for index in range(0, len(order) - 1, 2)
+    ]
+    if len(order) % 2:
+        pairs.append((order[-1], None))
+    return pairs
+
+
+def _byes_last(pairs):
+    return sorted(pairs, key=lambda pair: pair[0] is None or pair[1] is None)
+
+
+def _add_round(
+    tournament: TeamTournament,
+    round_number: int,
+    pairs: list[tuple[int | None, int | None]],
+    bracket: str = MAIN_BRACKET,
+) -> list[Game]:
+    next_id = max((game.id for game in tournament.games), default=0) + 1
+    games = []
+    court = 0
+    for team1, team2 in pairs:
+        if team1 is None and team2 is None:
+            continue
+        game = Game(id=next_id, round=round_number, team1=team1, team2=team2, bracket=bracket)
+        if not game.is_bye:
+            game.court = court % tournament.courts + 1
+            court += 1
+        tournament.games.append(game)
+        games.append(game)
+        next_id += 1
+    return games
+
+
+# ---------------------------------------------------------------------------
+# Déroulement
+# ---------------------------------------------------------------------------
+
+def record_score(tournament: TeamTournament, game_id: int, score1: int, score2: int) -> None:
+    game = _game(tournament, game_id)
+    if game.is_bye:
+        raise ValueError("Un exempt n'a pas de score.")
+    if not tournament.rules.is_valid(int(score1), int(score2)):
+        raise ValueError(f"Score invalide. {tournament.rules.hint()}")
+    _ensure_editable(tournament, game)
+    game.score1, game.score2 = int(score1), int(score2)
+
+
+def clear_score(tournament: TeamTournament, game_id: int) -> None:
+    game = _game(tournament, game_id)
+    _ensure_editable(tournament, game)
+    game.score1 = game.score2 = None
+
+
+def _ensure_editable(tournament: TeamTournament, game: Game) -> None:
+    if tournament.format == FORMAT_ROUND_ROBIN:
+        return
+    later = [g for g in tournament.games if g.round > game.round and _depends_on(tournament, g, game)]
+    if later:
+        raise ValueError(
+            "Ce résultat a déjà servi à tirer le tour suivant : "
+            "il ne peut plus être modifié."
+        )
+
+
+def _depends_on(tournament: TeamTournament, later: Game, game: Game) -> bool:
+    if tournament.format == FORMAT_SWISS:
+        return True
+    if game.bracket == MAIN_BRACKET and game.round == 1 and later.bracket == CONSOLATION_BRACKET:
+        return True
+    return later.bracket == game.bracket
+
+
+def rounds(tournament: TeamTournament, bracket: str = MAIN_BRACKET) -> list[list[Game]]:
+    numbers = sorted({g.round for g in tournament.games if g.bracket == bracket})
+    return [
+        [g for g in tournament.games if g.bracket == bracket and g.round == number]
+        for number in numbers
+    ]
+
+
+def brackets(tournament: TeamTournament) -> list[str]:
+    present = {g.bracket for g in tournament.games}
+    return [b for b in (MAIN_BRACKET, CONSOLATION_BRACKET) if b in present]
+
+
+def pending_games(tournament: TeamTournament) -> list[Game]:
+    """Matchs à jouer maintenant : en championnat, le premier tour incomplet."""
+    if tournament.format == FORMAT_ROUND_ROBIN:
+        for games in rounds(tournament):
+            pending = [g for g in games if not g.is_played]
+            if pending:
+                return pending
+        return []
+    return [g for g in tournament.games if not g.is_played]
+
+
+def can_start_next_round(tournament: TeamTournament) -> bool:
+    return bool(_next_round_plans(tournament))
+
+
+def start_next_round(tournament: TeamTournament) -> list[Game]:
+    plans = _next_round_plans(tournament)
+    if not plans:
+        raise ValueError("Le tour suivant ne peut pas encore être tiré.")
+    created = []
+    for bracket, round_number, pairs in plans:
+        created += _add_round(tournament, round_number, pairs, bracket)
+    _assign_courts(tournament, created)
+    return created
+
+
+def is_finished(tournament: TeamTournament) -> bool:
+    return all(g.is_played for g in tournament.games) and not _next_round_plans(tournament)
+
+
+def _assign_courts(tournament: TeamTournament, games: list[Game]) -> None:
+    for index, game in enumerate(g for g in games if not g.is_bye):
+        game.court = index % tournament.courts + 1
+
+
+def _next_round_plans(tournament: TeamTournament) -> list[tuple[str, int, list]]:
+    if tournament.format == FORMAT_SWISS:
+        if any(not g.is_played for g in tournament.games):
+            return []
+        played_rounds = len(rounds(tournament))
+        if played_rounds >= (tournament.planned_rounds or 0):
+            return []
+        return [(MAIN_BRACKET, played_rounds + 1, swiss_pairs(tournament))]
+    if tournament.format == FORMAT_KNOCKOUT:
+        plans = []
+        # Chaque tableau avance dès que son dernier tour est complet.
+        for bracket in (MAIN_BRACKET, CONSOLATION_BRACKET):
+            bracket_rounds = rounds(tournament, bracket)
+            if bracket_rounds:
+                if not all(g.is_played for g in bracket_rounds[-1]):
+                    continue
+                survivors = [g.winner for g in bracket_rounds[-1]]
+                if len(survivors) > 1:
+                    pairs = [(survivors[i], survivors[i + 1]) for i in range(0, len(survivors), 2)]
+                    plans.append((bracket, len(bracket_rounds) + 1, pairs))
+            elif (
+                bracket == CONSOLATION_BRACKET
+                and tournament.consolation
+                and all(g.is_played for g in rounds(tournament)[0])
+            ):
+                losers = [g.loser for g in rounds(tournament)[0] if g.loser is not None]
+                if len(losers) >= 2:
+                    plans.append((bracket, 1, knockout_first_round(losers)))
+        return plans
+    return []
+
+
+def swiss_pairs(tournament: TeamTournament) -> list[tuple[int | None, int | None]]:
+    """Apparie les équipes au même bilan, sans revanche et en évitant les doubles exempts."""
+    standings = {row["id"]: row for row in _standing_stats(tournament)}
+    rng = random.Random((tournament.seed or 0) * 1000 + len(rounds(tournament)))
+    order = sorted(
+        standings,
+        key=lambda entrant_id: (
+            -standings[entrant_id]["wins"],
+            -standings[entrant_id]["buchholz"],
+            -standings[entrant_id]["diff"],
+            rng.random(),
+        ),
+    )
+    met = _met_pairs(tournament)
+    bye_team = None
+    if len(order) % 2:
+        had_bye = {g.team1 for g in tournament.games if g.is_bye} | {
+            g.team2 for g in tournament.games if g.is_bye
+        }
+        candidates = [e for e in reversed(order) if e not in had_bye] or list(reversed(order))
+        bye_team = candidates[0]
+        order.remove(bye_team)
+    pairs = _pair_without_rematch(order, met) or _pair_without_rematch(order, set())
+    if bye_team is not None:
+        pairs.append((bye_team, None))
+    return pairs
+
+
+def _pair_without_rematch(order: list[int], met: set[frozenset]) -> list[tuple[int, int]] | None:
+    if not order:
+        return []
+    first, rest = order[0], order[1:]
+    for index, opponent in enumerate(rest):
+        if frozenset((first, opponent)) in met:
+            continue
+        remainder = _pair_without_rematch(rest[:index] + rest[index + 1:], met)
+        if remainder is not None:
+            return [(first, opponent), *remainder]
+    return None
+
+
+def _met_pairs(tournament: TeamTournament) -> set[frozenset]:
+    return {frozenset((g.team1, g.team2)) for g in tournament.games if not g.is_bye}
+
+
+def _game(tournament: TeamTournament, game_id: int) -> Game:
+    for game in tournament.games:
+        if game.id == game_id:
+            return game
+    raise ValueError("Match introuvable.")
+
+
+# ---------------------------------------------------------------------------
+# Classements
+# ---------------------------------------------------------------------------
+
+def _standing_stats(tournament: TeamTournament) -> list[dict]:
+    stats = {
+        e.id: {"id": e.id, "played": 0, "wins": 0, "losses": 0, "byes": 0,
+               "points_for": 0, "points_against": 0, "opponents": []}
+        for e in tournament.entrants
+    }
+    for game in tournament.games:
+        if game.is_bye:
+            stats[game.winner]["wins"] += 1
+            stats[game.winner]["byes"] += 1
+            continue
+        if not game.is_played:
+            continue
+        for team, own, other, opponent in (
+            (game.team1, game.score1, game.score2, game.team2),
+            (game.team2, game.score2, game.score1, game.team1),
+        ):
+            row = stats[team]
+            row["played"] += 1
+            row["points_for"] += own
+            row["points_against"] += other
+            row["opponents"].append(opponent)
+            if game.winner == team:
+                row["wins"] += 1
+            else:
+                row["losses"] += 1
+    for row in stats.values():
+        row["diff"] = row["points_for"] - row["points_against"]
+        row["buchholz"] = sum(stats[o]["wins"] for o in row["opponents"])
+    return list(stats.values())
+
+
+def standings_rows(tournament: TeamTournament) -> list[dict]:
+    """Classement affichable (suisse et championnat) ; colonne « Rang » en tête."""
+    if tournament.format == FORMAT_KNOCKOUT:
+        return knockout_rows(tournament)
+    stats = _standing_stats(tournament)
+    swiss = tournament.format == FORMAT_SWISS
+    stats.sort(key=lambda r: (
+        -r["wins"],
+        -r["buchholz"] if swiss else 0,
+        -r["diff"],
+        -r["points_for"],
+        r["id"],
+    ))
+    rows = []
+    for rank, row in enumerate(stats, start=1):
+        entrant = tournament.entrant(row["id"])
+        line = {
+            "Rang": rank,
+            "Équipe": entrant.label(),
+            "Joués": row["played"],
+            "Victoires": row["wins"],
+            "Défaites": row["losses"],
+        }
+        if swiss:
+            line["Buchholz"] = row["buchholz"]
+        if not tournament.rules.winner_only:
+            line["Pour"] = row["points_for"]
+            line["Contre"] = row["points_against"]
+            line["Diff."] = row["diff"]
+        if entrant.name and tournament.team_size > 1:
+            line["Joueurs"] = " / ".join(entrant.players)
+        rows.append(line)
+    return rows
+
+
+def knockout_rows(tournament: TeamTournament, bracket: str = MAIN_BRACKET) -> list[dict]:
+    """Classement d'un tableau : champion, finaliste, demi-finalistes (3-4)…"""
+    bracket_rounds = rounds(tournament, bracket)
+    if not bracket_rounds:
+        return []
+    entrants_in_bracket: list[int] = []
+    for game in bracket_rounds[0]:
+        entrants_in_bracket += [t for t in (game.team1, game.team2) if t is not None]
+    total_rounds = math.ceil(math.log2(max(2, len(bracket_rounds[0]) * 2)))
+    # Profondeur atteinte : dernier tour joué, +1 pour le vainqueur de la finale.
+    reached_round: dict[int, int] = {}
+    for round_index, games in enumerate(bracket_rounds, start=1):
+        for game in games:
+            for team in (game.team1, game.team2):
+                if team is not None:
+                    reached_round[team] = round_index
+            if round_index == total_rounds and game.winner is not None and game.is_played:
+                reached_round[game.winner] = total_rounds + 1
+    eliminated = {g.loser for games in bracket_rounds for g in games if g.loser is not None}
+    stats = {row["id"]: row for row in _standing_stats(tournament)}
+
+    def depth(entrant_id: int) -> int:
+        return reached_round.get(entrant_id, 1)
+
+    ordered = sorted(
+        entrants_in_bracket,
+        key=lambda e: (-depth(e), -stats[e]["diff"], -stats[e]["points_for"], e),
+    )
+    rows = []
+    for entrant_id in ordered:
+        reached = depth(entrant_id)
+        better = sum(1 for other in entrants_in_bracket if depth(other) > reached)
+        same = sum(1 for other in entrants_in_bracket if depth(other) == reached)
+        rank = f"{better + 1}" if same == 1 else f"{better + 1}-{better + same}"
+        rows.append({
+            "Rang": rank,
+            "Équipe": tournament.label(entrant_id),
+            "Parcours": _stage_label(reached, total_rounds)
+            + ("" if entrant_id in eliminated or reached > total_rounds else " (en lice)"),
+            "Victoires": stats[entrant_id]["wins"],
+        })
+    return rows
+
+
+def _stage_label(reached: int, total_rounds: int) -> str:
+    if reached > total_rounds:
+        return "Vainqueur"
+    remaining = total_rounds - reached + 1
+    return {1: "Finale", 2: "Demi-finale", 3: "Quart de finale", 4: "Huitième de finale"}.get(
+        remaining, f"Tour {reached}"
+    )
+
+
+def round_label(tournament: TeamTournament, bracket: str, round_number: int) -> str:
+    if tournament.format != FORMAT_KNOCKOUT:
+        return f"Tour {round_number}"
+    first_round_games = len(rounds(tournament, bracket)[0])
+    total_rounds = math.ceil(math.log2(max(2, first_round_games * 2)))
+    remaining = total_rounds - round_number + 1
+    return {1: "Finale", 2: "Demi-finales", 3: "Quarts de finale", 4: "Huitièmes de finale"}.get(
+        remaining, f"Tour {round_number}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Sauvegarde
+# ---------------------------------------------------------------------------
+
+def tournament_to_dict(tournament: TeamTournament) -> dict:
+    return {
+        SCHEMA_KEY: SCHEMA_VERSION,
+        "saved_at": datetime.now(timezone.utc).isoformat(),
+        "format": tournament.format,
+        "name": tournament.name,
+        "date": tournament.date,
+        "courts": tournament.courts,
+        "team_size": tournament.team_size,
+        "planned_rounds": tournament.planned_rounds,
+        "consolation": tournament.consolation,
+        "seed": tournament.seed,
+        "rules": {
+            "sport": tournament.rules.sport,
+            "target": tournament.rules.target,
+            "min_lead": tournament.rules.min_lead,
+            "max_score": tournament.rules.max_score,
+            "winner_only": tournament.rules.winner_only,
+        },
+        "entrants": [{"id": e.id, "players": e.players, "name": e.name} for e in tournament.entrants],
+        "games": [
+            {"id": g.id, "round": g.round, "team1": g.team1, "team2": g.team2,
+             "bracket": g.bracket, "court": g.court, "score1": g.score1, "score2": g.score2}
+            for g in tournament.games
+        ],
+    }
+
+
+def tournament_from_dict(data: dict) -> TeamTournament:
+    if data.get(SCHEMA_KEY) != SCHEMA_VERSION:
+        raise ValueError("Ce fichier n'est pas une sauvegarde de tournoi à équipes fixes.")
+    return TeamTournament(
+        format=data["format"],
+        entrants=[Entrant(e["id"], list(e["players"]), e.get("name")) for e in data["entrants"]],
+        courts=int(data["courts"]),
+        rules=ScoreRules(**data["rules"]),
+        team_size=int(data["team_size"]),
+        name=data.get("name"),
+        date=data.get("date"),
+        planned_rounds=data.get("planned_rounds"),
+        consolation=bool(data.get("consolation")),
+        games=[Game(**g) for g in data["games"]],
+        seed=data.get("seed"),
+    )
+
+
+def is_team_tournament_data(data: dict) -> bool:
+    return isinstance(data, dict) and SCHEMA_KEY in data
+
+
+def save_tournament(tournament: TeamTournament, directory: Path) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", tournament.name or tournament.format).strip("_") or "tournoi"
+    path = directory / f"{slug}_{tournament.date or 'sans_date'}_{tournament.format}.json"
+    path.write_text(json.dumps(tournament_to_dict(tournament), ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def load_tournament_bytes(content: bytes) -> TeamTournament:
+    return tournament_from_dict(json.loads(content.decode("utf-8")))
+
+
+# ---------------------------------------------------------------------------
+# Export Excel
+# ---------------------------------------------------------------------------
+
+def export_to_bytes(tournament: TeamTournament) -> bytes:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    workbook = Workbook()
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill("solid", fgColor="305496")
+
+    def write_table(sheet, rows: list[dict]) -> None:
+        if not rows:
+            sheet.append(["Aucune donnée"])
+            return
+        sheet.append(list(rows[0]))
+        for cell in sheet[1]:
+            cell.font, cell.fill = header_font, header_fill
+        for row in rows:
+            sheet.append(list(row.values()))
+        for column in sheet.columns:
+            width = max(len(str(cell.value or "")) for cell in column)
+            sheet.column_dimensions[column[0].column_letter].width = min(40, width + 2)
+
+    info = workbook.active
+    info.title = "Tournoi"
+    for key, value in (
+        ("Tournoi", tournament.name or ""),
+        ("Date", tournament.date or ""),
+        ("Format", FORMAT_LABELS[tournament.format]),
+        ("Jeu", SPORT_PRESETS.get(tournament.rules.sport, {}).get("label", tournament.rules.sport)),
+        ("Équipes", f"{len(tournament.entrants)} × {TEAM_SIZE_LABELS[tournament.team_size]}"),
+        ("Terrains", tournament.courts),
+    ):
+        info.append([key, value])
+        info.cell(info.max_row, 1).font = Font(bold=True)
+    info.column_dimensions["A"].width = 14
+    info.column_dimensions["B"].width = 40
+
+    games_rows = [
+        {
+            "Tableau": BRACKET_LABELS[g.bracket] if tournament.format == FORMAT_KNOCKOUT else "",
+            "Tour": round_label(tournament, g.bracket, g.round),
+            "Terrain": g.court or "",
+            "Équipe A": tournament.label(g.team1),
+            "Score A": "" if g.is_bye else g.score1,
+            "Score B": "" if g.is_bye else g.score2,
+            "Équipe B": tournament.label(g.team2),
+        }
+        for g in tournament.games
+    ]
+    write_table(workbook.create_sheet("Matchs"), games_rows)
+    write_table(workbook.create_sheet("Classement"), standings_rows(tournament))
+    if tournament.format == FORMAT_KNOCKOUT and CONSOLATION_BRACKET in brackets(tournament):
+        write_table(workbook.create_sheet("Consolante"), knockout_rows(tournament, CONSOLATION_BRACKET))
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()

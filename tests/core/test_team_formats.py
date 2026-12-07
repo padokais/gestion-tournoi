@@ -1,0 +1,247 @@
+from collections import Counter
+from io import BytesIO
+
+import pytest
+from openpyxl import load_workbook
+
+from team_formats import (
+    CONSOLATION_BRACKET,
+    FORMAT_KNOCKOUT,
+    FORMAT_ROUND_ROBIN,
+    FORMAT_SWISS,
+    MAIN_BRACKET,
+    ScoreRules,
+    can_start_next_round,
+    clear_score,
+    create_team_tournament,
+    draw_random_teams,
+    export_to_bytes,
+    is_finished,
+    knockout_first_round,
+    knockout_rows,
+    parse_teams_text,
+    pending_games,
+    record_score,
+    rounds,
+    sport_rules,
+    standings_rows,
+    start_next_round,
+    suggested_swiss_rounds,
+    tournament_from_dict,
+    tournament_to_dict,
+)
+
+
+def _teams(count: int, size: int = 2) -> list[dict]:
+    return [
+        {"players": [f"J{team}-{slot}" for slot in range(size)], "name": f"Équipe {team}"}
+        for team in range(1, count + 1)
+    ]
+
+
+def _play_all(tournament, favour_low_ids: bool = True) -> None:
+    """Joue tous les matchs en cours ; l'équipe au plus petit id gagne."""
+    rules = tournament.rules
+    win = rules.target or 1
+    for game in pending_games(tournament):
+        team1_wins = (game.team1 < game.team2) == favour_low_ids
+        if rules.winner_only:
+            record_score(tournament, game.id, int(team1_wins), int(not team1_wins))
+        else:
+            loser_score = max(0, win - max(rules.min_lead, 1) - 3)
+            record_score(
+                tournament,
+                game.id,
+                win if team1_wins else loser_score,
+                loser_score if team1_wins else win,
+            )
+
+
+def _run_to_the_end(tournament) -> None:
+    for _ in range(50):
+        _play_all(tournament)
+        if not can_start_next_round(tournament):
+            if not pending_games(tournament):
+                break
+            continue
+        start_next_round(tournament)
+    assert is_finished(tournament)
+
+
+@pytest.mark.parametrize(
+    ("sport", "valid", "invalid"),
+    [
+        ("petanque", [(13, 0), (12, 13)], [(13, 13), (14, 2), (11, 9)]),
+        ("molkky", [(50, 37)], [(49, 30), (51, 20)]),
+        ("palet", [(12, 11)], [(13, 4)]),
+        ("badminton", [(21, 19), (23, 21), (30, 29)], [(21, 20), (24, 20), (31, 29)]),
+        ("libre", [(3, 2), (0, 1)], [(2, 2)]),
+        ("gagnant", [(1, 0)], [(2, 0), (0, 0)]),
+    ],
+)
+def test_score_rules_follow_each_sport(sport, valid, invalid):
+    rules = sport_rules(sport)
+    assert all(rules.is_valid(*score) for score in valid)
+    assert not any(rules.is_valid(*score) for score in invalid)
+    assert rules.hint()
+
+
+def test_teams_text_accepts_names_and_checks_team_size():
+    teams = parse_teams_text("Les Boules : Ana, Bob, Céline\nDan + Eva + Fred\n", 3)
+    assert teams == [
+        {"players": ["Ana", "Bob", "Céline"], "name": "Les Boules"},
+        {"players": ["Dan", "Eva", "Fred"], "name": None},
+    ]
+    with pytest.raises(ValueError, match="Ligne 1 : 2 joueur"):
+        parse_teams_text("Ana, Bob", 3)
+    assert parse_teams_text("Ana\nBob", 1) == [
+        {"players": ["Ana"], "name": None},
+        {"players": ["Bob"], "name": None},
+    ]
+
+
+def test_random_teams_use_every_player_once():
+    names = [f"P{i}" for i in range(12)]
+    teams = draw_random_teams(names, 3, seed=4)
+    assert len(teams) == 4
+    assert sorted(p for t in teams for p in t["players"]) == sorted(names)
+    with pytest.raises(ValueError, match="il en manque 2"):
+        draw_random_teams(names[:10], 4)
+
+
+def test_a_player_cannot_be_in_two_teams():
+    teams = [{"players": ["Ana", "Bob"]}, {"players": ["ana", "Cid"]}]
+    with pytest.raises(ValueError, match="plusieurs équipes"):
+        create_team_tournament(FORMAT_SWISS, teams, 2)
+
+
+@pytest.mark.parametrize("team_count", [5, 6])
+def test_round_robin_meets_everyone_once(team_count):
+    tournament = create_team_tournament(FORMAT_ROUND_ROBIN, _teams(team_count), 2, seed=1)
+    real = [g for g in tournament.games if not g.is_bye]
+    pairs = Counter(frozenset((g.team1, g.team2)) for g in real)
+    assert len(pairs) == team_count * (team_count - 1) // 2
+    assert set(pairs.values()) == {1}
+    for games in rounds(tournament):
+        playing = [t for g in games for t in (g.team1, g.team2) if t is not None]
+        assert len(playing) == len(set(playing))
+    _run_to_the_end(tournament)
+    assert standings_rows(tournament)[0]["Équipe"] == "Équipe 1"
+
+
+def test_round_robin_scores_stay_correctable():
+    tournament = create_team_tournament(FORMAT_ROUND_ROBIN, _teams(4), 2, rules=sport_rules("petanque"))
+    _run_to_the_end(tournament)
+    game = tournament.games[0]
+    clear_score(tournament, game.id)
+    assert pending_games(tournament) == [game]
+
+
+def test_swiss_avoids_rematches_and_gives_each_bye_once():
+    tournament = create_team_tournament(
+        FORMAT_SWISS, _teams(7, 3), 3, rules=sport_rules("petanque"), team_size=3, rounds=4, seed=3
+    )
+    _run_to_the_end(tournament)
+
+    assert len(rounds(tournament)) == 4
+    real = [frozenset((g.team1, g.team2)) for g in tournament.games if not g.is_bye]
+    assert len(real) == len(set(real))
+    byes = [g.winner for g in tournament.games if g.is_bye]
+    assert len(byes) == 4 and len(set(byes)) == 4
+    rows = standings_rows(tournament)
+    assert rows[0]["Équipe"] == "Équipe 1"
+    assert {"Buchholz", "Diff.", "Joueurs"} <= set(rows[0])
+
+
+def test_swiss_pairs_teams_with_the_same_record():
+    tournament = create_team_tournament(FORMAT_SWISS, _teams(8), 4, rounds=3, seed=7)
+    _play_all(tournament)
+    start_next_round(tournament)
+    wins = {row["Équipe"]: row["Victoires"] for row in standings_rows(tournament)}
+    for game in rounds(tournament)[1]:
+        assert wins[tournament.label(game.team1)] == wins[tournament.label(game.team2)]
+
+
+def test_swiss_result_cannot_change_after_next_draw():
+    tournament = create_team_tournament(FORMAT_SWISS, _teams(4), 2, rounds=2, seed=2)
+    _play_all(tournament)
+    first = rounds(tournament)[0][0]
+    start_next_round(tournament)
+    with pytest.raises(ValueError, match="tour suivant"):
+        record_score(tournament, first.id, 0, 1)
+
+
+def test_suggested_swiss_rounds():
+    assert [suggested_swiss_rounds(n) for n in (2, 4, 8, 16, 30)] == [1, 3, 4, 5, 6]
+
+
+def test_knockout_byes_go_to_top_seeds():
+    pairs = knockout_first_round([1, 2, 3, 4, 5, 6])
+    assert pairs == [(1, None), (4, 5), (2, None), (3, 6)]
+
+
+def test_knockout_with_consolation_runs_to_the_end():
+    tournament = create_team_tournament(
+        FORMAT_KNOCKOUT, _teams(6), 2, rules=sport_rules("molkky"), shuffle=False
+    )
+    first_round_losers = {g.team1 for g in tournament.games if not g.is_bye} | {
+        g.team2 for g in tournament.games if not g.is_bye
+    }
+    _play_all(tournament)
+    start_next_round(tournament)
+    consolation = rounds(tournament, CONSOLATION_BRACKET)
+    assert consolation and all(
+        {g.team1, g.team2} <= first_round_losers for g in consolation[0] if not g.is_bye
+    )
+    _run_to_the_end(tournament)
+
+    main = knockout_rows(tournament, MAIN_BRACKET)
+    assert [row["Rang"] for row in main] == ["1", "2", "3-4", "3-4", "5-6", "5-6"]
+    assert main[0]["Équipe"] == "Équipe 1" and main[0]["Parcours"] == "Vainqueur"
+    assert knockout_rows(tournament, CONSOLATION_BRACKET)[0]["Rang"] == "1"
+
+
+def test_knockout_ranking_marks_teams_still_in_play():
+    tournament = create_team_tournament(FORMAT_KNOCKOUT, _teams(4), 2, shuffle=False, consolation=False)
+    _play_all(tournament)
+    start_next_round(tournament)
+    parcours = {row["Équipe"]: row["Parcours"] for row in knockout_rows(tournament)}
+    assert parcours["Équipe 1"] == "Finale (en lice)"
+    assert parcours["Équipe 4"] == "Demi-finale"
+
+
+def test_main_bracket_does_not_wait_for_the_consolation():
+    tournament = create_team_tournament(FORMAT_KNOCKOUT, _teams(8), 4, shuffle=False)
+    _play_all(tournament)
+    start_next_round(tournament)  # quarts terminés : demies + consolante
+    for game in rounds(tournament, MAIN_BRACKET)[-1]:
+        record_score(tournament, game.id, 1, 0) if game.team1 < game.team2 else record_score(
+            tournament, game.id, 0, 1
+        )
+    assert can_start_next_round(tournament)
+    created = start_next_round(tournament)
+    assert [g.bracket for g in created] == [MAIN_BRACKET]
+
+
+def test_invalid_score_is_refused_with_the_rule():
+    tournament = create_team_tournament(FORMAT_SWISS, _teams(4), 2, rules=sport_rules("petanque"))
+    with pytest.raises(ValueError, match="13 points"):
+        record_score(tournament, tournament.games[0].id, 11, 9)
+
+
+def test_save_and_reload_keep_everything():
+    tournament = create_team_tournament(
+        FORMAT_KNOCKOUT, _teams(5, 4), 2, rules=ScoreRules("libre"), team_size=4, name="Coupe", seed=9
+    )
+    _play_all(tournament)
+    restored = tournament_from_dict(tournament_to_dict(tournament))
+    assert tournament_to_dict(restored) | {"saved_at": 0} == tournament_to_dict(tournament) | {"saved_at": 0}
+    assert can_start_next_round(restored)
+
+
+def test_excel_export_has_matches_and_ranking():
+    tournament = create_team_tournament(FORMAT_KNOCKOUT, _teams(6), 3, shuffle=False)
+    _run_to_the_end(tournament)
+    workbook = load_workbook(BytesIO(export_to_bytes(tournament)))
+    assert workbook.sheetnames == ["Tournoi", "Matchs", "Classement", "Consolante"]
+    assert workbook["Classement"]["B2"].value == "Équipe 1"
