@@ -84,6 +84,8 @@ class MatchOptimizer:
                 "round_matches": [],
                 "opponent_counts": defaultdict(int),
                 "score": 0,
+                "max_count": 0,
+                "spread": 0,
             }
         ]
 
@@ -100,26 +102,30 @@ class MatchOptimizer:
                 for matching in possible_matchings:
                     opponent_counts = defaultdict(int, state["opponent_counts"])
                     added_score = self._score_matching(matching, opponent_counts)
+                    # Maximum et somme des carrés tenus à jour par incrément
+                    # (mêmes valeurs que _max_opponent_count / _spread_score).
+                    max_count = state["max_count"]
+                    spread = state["spread"]
 
                     for match in matching:
                         for pair in match.opponent_pairs():
-                            opponent_counts[pair] += 1
+                            count = opponent_counts[pair] + 1
+                            opponent_counts[pair] = count
+                            spread += 2 * count - 1
+                            if count > max_count:
+                                max_count = count
 
                     new_states.append(
                         {
                             "round_matches": state["round_matches"] + [matching],
                             "opponent_counts": opponent_counts,
                             "score": state["score"] + added_score,
+                            "max_count": max_count,
+                            "spread": spread,
                         }
                     )
 
-            new_states.sort(
-                key=lambda s: (
-                    self._max_opponent_count(s["opponent_counts"]),
-                    s["score"],
-                    self._spread_score(s["opponent_counts"]),
-                )
-            )
+            new_states.sort(key=lambda s: (s["max_count"], s["score"], s["spread"]))
             states = new_states[: self.adaptive_beam_width]
 
         best = states[0]
