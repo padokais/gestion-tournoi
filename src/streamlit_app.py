@@ -108,6 +108,7 @@ from team_formats import FORMAT_LABELS as TEAM_FORMAT_LABELS
 from team_formats import TEAM_FORMATS, is_team_tournament_data, load_tournament_bytes
 from team_formats_ui import (
     SESSION_KEY as TEAM_TOURNAMENT_KEY,
+    prefill_form_from_yaml as prefill_team_form,
     render_team_format_form,
     render_team_tournament,
     start_tournament as start_team_tournament,
@@ -2556,7 +2557,7 @@ def _render_yaml_selector(st) -> None:
     def _on_yaml_change():
         keys_to_clear = [
             k for k in st.session_state
-            if k.startswith("config_") and k != "config_yaml_file"
+            if k.startswith(("config_", "tf_")) and k != "config_yaml_file"
         ]
         for k in keys_to_clear:
             del st.session_state[k]
@@ -2616,6 +2617,9 @@ def _initialize_configuration_session(session_state) -> None:
             session_state[player_key] = absence.get("joueur", "")
         if rounds_key not in session_state:
             session_state[rounds_key] = absence.get("manches", [])
+
+    if cfg["tournament_mode"] in TEAM_FORMATS:
+        prefill_team_form(session_state, cfg)
 
     # Pré-remplissage du formulaire poules depuis YAML
     pool_teams = cfg.get("pool_teams") or []

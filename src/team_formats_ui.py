@@ -37,6 +37,7 @@ from team_formats import (
     round_label,
     rounds,
     save_tournament,
+    settings_to_yaml_data,
     standings_rows,
     start_next_round,
     suggested_swiss_rounds,
@@ -100,6 +101,40 @@ def _initialize_form(session_state) -> None:
     }
     for key, value in defaults.items():
         session_state.setdefault(key, value)
+
+
+def prefill_form_from_yaml(session_state, cfg: dict) -> None:
+    """Pré-remplit le formulaire avec un YAML (sans écraser une saisie en cours)."""
+    settings = cfg.get("team_format") or {}
+    if not settings or "tf_sport" in session_state:
+        return
+    session_state.tf_sport = settings["sport"]
+    _apply_sport_preset(session_state)
+    session_state.tf_team_size = min(4, max(1, settings["team_size"]))
+    if not SPORT_PRESETS[settings["sport"]]["rules"].winner_only:
+        session_state.tf_target = int(settings["target"] or 0)
+        session_state.tf_lead = max(1, int(settings["min_lead"] or 1))
+        session_state.tf_max = int(settings["max_score"] or 0)
+    session_state.tf_name = cfg.get("tournament_name") or ""
+    try:
+        session_state.tf_date = date.fromisoformat(str(cfg.get("tournament_date")))
+    except ValueError:
+        pass
+    session_state.tf_courts = int(cfg.get("tournament_courts") or 4)
+    session_state.tf_consolation = settings["consolation"]
+    if settings["rounds"]:
+        session_state.tf_melee_rounds = int(settings["rounds"])
+        session_state.tf_rounds = int(settings["rounds"])
+        session_state.tf_rounds_for = len(settings["teams"])
+    if settings["teams"]:
+        session_state.tf_team_source = SOURCE_TEAMS
+        session_state.tf_teams_text = "\n".join(
+            (f"{team['name']} : " if team.get("name") else "") + ", ".join(team["players"])
+            for team in settings["teams"]
+        )
+    elif settings["players"]:
+        session_state.tf_team_source = SOURCE_DRAW
+        session_state.tf_players_text = "\n".join(settings["players"])
 
 
 def form_rules(session_state) -> ScoreRules:
@@ -188,6 +223,7 @@ def render_team_format_form(st, tournament_format: str) -> None:
 
     if error:
         st.error(error)
+    _render_yaml_download(st, tournament_format, teams, rounds_count)
     if st.button(
         "Lancer le tournoi",
         key="tf_launch",
@@ -213,6 +249,38 @@ def render_team_format_form(st, tournament_format: str) -> None:
             return
         start_tournament(st, tournament)
         st.rerun()
+
+
+def _render_yaml_download(st, tournament_format: str, teams: list[dict], rounds_count) -> None:
+    import yaml
+
+    session_state = st.session_state
+    drawn = tournament_format == FORMAT_MELEE or session_state.tf_team_source == SOURCE_DRAW
+    data = settings_to_yaml_data(
+        tournament_format,
+        name=session_state.tf_name,
+        date=session_state.tf_date.isoformat() if session_state.tf_date else None,
+        courts=int(session_state.tf_courts),
+        sport=session_state.tf_sport,
+        team_size=int(session_state.tf_team_size),
+        rules=form_rules(session_state),
+        rounds=int(rounds_count) if rounds_count else None,
+        consolation=bool(session_state.tf_consolation),
+        teams=None if drawn else teams,
+        players=[line.strip() for line in session_state.tf_players_text.splitlines() if line.strip()]
+        if drawn
+        else None,
+    )
+    slug = (session_state.tf_name or tournament_format).strip().replace(" ", "_") or tournament_format
+    st.download_button(
+        "Enregistrer cette configuration (YAML)",
+        data=yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+        file_name=f"config_{slug}.yaml",
+        mime="application/x-yaml",
+        key="tf_yaml_download",
+        help="À poser à côté de l'application pour la retrouver dans « Fichier de configuration ».",
+        use_container_width=True,
+    )
 
 
 def _render_melee_players(st, team_size: int) -> tuple[list[dict], str | None]:

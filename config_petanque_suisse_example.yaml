@@ -1,0 +1,20 @@
+# Concours de pétanque en système suisse : triplettes, 4 parties.
+tournoi:
+  mode: suisse          # melee, suisse, championnat ou elimination
+  nom: Concours de pétanque
+  date: 2026-12-20
+  terrains: 6
+  jeu: petanque         # petanque, molkky, palet, bibock, badminton, libre, gagnant
+  taille_equipe: 3      # 1 (tête-à-tête) à 4 (quadrette)
+  parties: 4
+  score_cible: 13
+
+equipes:
+  - "Les Pointeurs : Alice, Bruno, Chloé"
+  - "Carreau Club : David, Emma, Farid"
+  - "La Boule d'Or : Gina, Hugo, Inès"
+  - "Les Tireurs : Julien, Karim, Laura"
+  - "Cochonnet FC : Marc, Nadia, Olivier"
+  - "Les Mènes : Paula, Quentin, Rose"
+  - "Le Bouchon : Samir, Théa, Ugo"
+  - "Les Galets : Vera, William, Yanis"

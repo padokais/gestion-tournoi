@@ -1005,3 +1005,87 @@ def export_to_bytes(tournament: TeamTournament) -> bytes:
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Fichier YAML
+# ---------------------------------------------------------------------------
+
+def yaml_settings(data: dict) -> dict:
+    """
+    Lit les réglages d'un tournoi à équipes depuis un YAML déjà chargé :
+
+        tournoi: {mode: suisse, nom, date, terrains, jeu: petanque,
+                  taille_equipe: 3, parties: 4, consolante: true,
+                  score_cible: 13, ecart_min: 1, score_max: 13}
+        equipes: ["Nom : Ana, Bob, Cid", {nom: ..., joueurs: [...]}]
+        joueurs: [Ana, Bob, ...]   # mêlée ou tirage au sort
+    """
+    tournament = data.get("tournoi") or {}
+    sport = str(tournament.get("jeu") or "petanque").strip().lower()
+    if sport not in SPORT_PRESETS:
+        sport = "libre"
+    preset = SPORT_PRESETS[sport]
+    teams = []
+    for entry in data.get("equipes") or []:
+        if isinstance(entry, str):
+            name, _, players = entry.partition(":") if ":" in entry else ("", "", entry)
+            members = [p.strip() for p in re.split(r"[,;/+]", players) if p.strip()]
+            teams.append({"players": members, "name": name.strip() or None})
+        elif isinstance(entry, dict):
+            members = entry.get("joueurs") or [
+                entry[key] for key in ("joueur1", "joueur2", "joueur3", "joueur4") if entry.get(key)
+            ]
+            teams.append({"players": [str(p).strip() for p in members], "name": entry.get("nom") or None})
+    return {
+        "sport": sport,
+        "team_size": int(tournament.get("taille_equipe") or preset["team_size"]),
+        "rounds": tournament.get("parties"),
+        "consolation": bool(tournament.get("consolante", True)),
+        "target": tournament.get("score_cible", preset["rules"].target),
+        "min_lead": tournament.get("ecart_min", preset["rules"].min_lead),
+        "max_score": tournament.get("score_max", preset["rules"].max_score),
+        "teams": teams,
+        "players": [str(p).strip() for p in data.get("joueurs") or [] if str(p).strip()],
+    }
+
+
+def settings_to_yaml_data(
+    tournament_format: str,
+    *,
+    name: str,
+    date: str | None,
+    courts: int,
+    sport: str,
+    team_size: int,
+    rules: ScoreRules,
+    rounds: int | None = None,
+    consolation: bool = True,
+    teams: list[dict] | None = None,
+    players: list[str] | None = None,
+) -> dict:
+    tournament = {
+        "mode": tournament_format,
+        "nom": name,
+        "date": date,
+        "terrains": courts,
+        "jeu": sport,
+        "taille_equipe": team_size,
+    }
+    if rounds:
+        tournament["parties"] = int(rounds)
+    if tournament_format == FORMAT_KNOCKOUT:
+        tournament["consolante"] = consolation
+    if not rules.winner_only:
+        tournament["score_cible"] = rules.target or 0
+        tournament["ecart_min"] = rules.min_lead
+        tournament["score_max"] = rules.max_score or 0
+    data: dict = {"tournoi": tournament}
+    if teams:
+        data["equipes"] = [
+            (f"{team['name']} : " if team.get("name") else "") + ", ".join(team["players"])
+            for team in teams
+        ]
+    if players:
+        data["joueurs"] = list(players)
+    return data

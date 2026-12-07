@@ -132,3 +132,23 @@ def test_melee_draws_teams_each_round_and_ranks_players(monkeypatch, tmp_path):
             app = app.button("tf_next").click().run()
     assert is_finished(tournament)
     assert len(app.session_state.team_tournament.rests) == 2
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_example_yaml_prefills_the_swiss_form(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app = AppTest.from_file(str(APP_PATH), default_timeout=60).run()
+    yaml_path = next(
+        option for option in app.selectbox("config_yaml_file").options
+        if "petanque_suisse" in option
+    )
+    app.selectbox("config_yaml_file").set_value(yaml_path).run()
+    assert not list(app.exception)
+    assert app.selectbox("config_mode").value == "suisse"
+    assert app.radio("tf_team_size").value == 3
+    assert app.number_input("tf_rounds").value == 4
+    assert app.text_input("tf_name").value == "Concours de pétanque"
+    app = app.button("tf_launch").click().run()
+    assert len(app.session_state.team_tournament.entrants) == 8

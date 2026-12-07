@@ -315,3 +315,29 @@ def test_melee_needs_enough_players():
 
     with pytest.raises(ValueError, match="au moins 8 joueurs"):
         create_team_tournament(FORMAT_MELEE, _players(7), 2, team_size=4)
+
+
+def test_yaml_settings_round_trip():
+    import yaml
+
+    from team_formats import settings_to_yaml_data, yaml_settings
+
+    teams = [{"players": ["Ana", "Bob", "Cid"], "name": "Les As"}, {"players": ["Dan", "Eva", "Fay"], "name": None}]
+    data = settings_to_yaml_data(
+        FORMAT_SWISS, name="Concours", date="2026-12-20", courts=4, sport="petanque",
+        team_size=3, rules=sport_rules("petanque"), rounds=4, teams=teams,
+    )
+    settings = yaml_settings(yaml.safe_load(yaml.safe_dump(data, allow_unicode=True)))
+    assert settings["teams"] == teams
+    assert (settings["sport"], settings["team_size"], settings["rounds"], settings["target"]) == ("petanque", 3, 4, 13)
+
+
+def test_yaml_settings_accept_pool_style_teams_and_unknown_game():
+    from team_formats import yaml_settings
+
+    settings = yaml_settings({
+        "tournoi": {"mode": "championnat", "jeu": "fléchettes"},
+        "equipes": [{"joueur1": "Ana", "joueur2": "Bob", "nom": "AB"}],
+    })
+    assert settings["sport"] == "libre"
+    assert settings["teams"] == [{"players": ["Ana", "Bob"], "name": "AB"}]
