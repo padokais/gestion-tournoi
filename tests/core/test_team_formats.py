@@ -341,3 +341,49 @@ def test_yaml_settings_accept_pool_style_teams_and_unknown_game():
     })
     assert settings["sport"] == "libre"
     assert settings["teams"] == [{"players": ["Ana", "Bob"], "name": "AB"}]
+
+
+def test_pools_then_bracket_runs_to_the_end():
+    from team_formats import FORMAT_POOLS, pool_brackets, pool_rows, split_into_pools
+
+    assert split_into_pools(list(range(1, 9)), 2) == [[1, 4, 5, 8], [2, 3, 6, 7]]
+    tournament = create_team_tournament(
+        FORMAT_POOLS, _teams(12, 3), 4, rules=sport_rules("petanque"), team_size=3,
+        pool_count=3, qualifiers=2, shuffle=False,
+    )
+    assert len(pool_brackets(tournament)) == 3
+    assert len([g for g in tournament.games if not g.is_bye]) == 3 * 6
+    assert not can_start_next_round(tournament)
+
+    # Jamais deux fois la même équipe sur les terrains en même temps.
+    from team_formats import games_on_court
+
+    while on_court := games_on_court(tournament):
+        teams = [t for g in on_court for t in (g.team1, g.team2)]
+        assert len(teams) == len(set(teams))
+        game = on_court[0]
+        record_score(tournament, game.id, 13, 5) if game.team1 < game.team2 else record_score(tournament, game.id, 5, 13)
+
+    winners = [pool_rows(tournament, b)[0]["Équipe"] for b in pool_brackets(tournament)]
+    assert winners == ["Équipe 1", "Équipe 2", "Équipe 3"]
+    created = start_next_round(tournament)
+    main = [g for g in created if g.bracket == MAIN_BRACKET]
+    assert len(main) == 4 and sum(g.is_bye for g in main) == 2  # 6 qualifiés -> tableau de 8
+    assert any(g.bracket == CONSOLATION_BRACKET for g in created)
+
+    with pytest.raises(ValueError, match="tour suivant"):
+        record_score(tournament, tournament.games[0].id, 0, 13)
+    _run_to_the_end(tournament)
+    assert standings_rows(tournament)[0]["Équipe"] == "Équipe 1"
+    restored = tournament_from_dict(tournament_to_dict(tournament))
+    assert standings_rows(restored) == standings_rows(tournament)
+    assert "Poules" in load_workbook(BytesIO(export_to_bytes(tournament))).sheetnames
+
+
+def test_pools_reject_impossible_settings():
+    from team_formats import FORMAT_POOLS
+
+    with pytest.raises(ValueError, match="au moins 2 équipes par poule"):
+        create_team_tournament(FORMAT_POOLS, _teams(5), 2, pool_count=3)
+    with pytest.raises(ValueError, match="Trop de qualifiés"):
+        create_team_tournament(FORMAT_POOLS, _teams(8), 2, pool_count=2, qualifiers=5)

@@ -152,3 +152,36 @@ def test_example_yaml_prefills_the_swiss_form(monkeypatch, tmp_path):
     assert app.text_input("tf_name").value == "Concours de pétanque"
     app = app.button("tf_launch").click().run()
     assert len(app.session_state.team_tournament.entrants) == 8
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_pools_then_final_bracket(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path, "poules_tableau")
+    app.selectbox("tf_sport").set_value("palet").run()
+    app.radio("tf_team_size").set_value(2).run()
+    app.text_area("tf_teams_text").set_value("\n".join(f"Équipe {i} : A{i}, B{i}" for i in range(1, 9))).run()
+    assert app.number_input("tf_pool_count").value == 2
+    assert any("2 poule(s) de 4 équipes : 12 matchs de poule" in e.value for e in app.caption)
+    app = app.button("tf_launch").click().run()
+    assert not list(app.exception)
+    tournament = app.session_state.team_tournament
+
+    for _ in range(12):
+        games = games_on_court(tournament)
+        if not games:
+            break
+        app = _enter_score(app, games[0], 12, 4)
+    app = app.button("tf_next").click().run()
+    assert not list(app.exception)
+    assert any(g.bracket == "principal" for g in tournament.games)
+
+    for _ in range(10):
+        for game in games_on_court(tournament):
+            app = _enter_score(app, game, 12, 4)
+        if is_finished(tournament):
+            break
+        if not pending_games(tournament):
+            app = app.button("tf_next").click().run()
+    assert is_finished(tournament)
+    assert [tab.label for tab in app.tabs][:2] == ["Tableau principal", "Consolante"]

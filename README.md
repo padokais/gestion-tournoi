@@ -6,7 +6,7 @@ Le logiciel crée automatiquement un tournoi équilibré, gère les repos, répa
 
 ## Fonctionnalités
 
-- Types de tournoi : badminton et jeux insolites (par manches ou en rotation continue), poules, mêlée, système suisse, championnat, élimination directe + consolante.
+- Types de tournoi : badminton et jeux insolites (par manches ou en rotation continue), poules, mêlée, système suisse, poules puis tableau final, championnat, élimination directe + consolante.
 - Équipes de 1 à 4 joueurs pour les tournois à équipes ; scores selon le jeu (pétanque, mölkky, palet…).
 - Tournoi 2 contre 2.
 - De 8 à 28 joueurs.

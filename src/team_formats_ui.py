@@ -13,6 +13,7 @@ from team_formats import (
     FORMAT_KNOCKOUT,
     FORMAT_LABELS,
     FORMAT_MELEE,
+    FORMAT_POOLS,
     FORMAT_ROUND_ROBIN,
     FORMAT_SWISS,
     MAIN_BRACKET,
@@ -32,6 +33,10 @@ from team_formats import (
     knockout_rows,
     melee_layout,
     melee_resting,
+    pool_brackets,
+    pool_name,
+    pool_rows,
+    suggested_pool_count,
     parse_teams_text,
     record_score,
     round_label,
@@ -50,6 +55,12 @@ SOURCE_TEAMS = "equipes"
 SOURCE_DRAW = "tirage"
 
 FORMAT_HELP = {
+    FORMAT_POOLS: (
+        "Les équipes jouent d'abord en poules (tous contre tous), puis les premières "
+        "de chaque poule disputent un tableau final à élimination directe. Les "
+        "non-qualifiées peuvent jouer une consolante. Le format classique des "
+        "concours de pétanque et de palet."
+    ),
     FORMAT_MELEE: (
         "Chacun s'inscrit seul. À chaque partie, de nouvelles équipes sont tirées au "
         "sort en évitant de rejouer avec les mêmes partenaires ou contre les mêmes "
@@ -122,6 +133,10 @@ def prefill_form_from_yaml(session_state, cfg: dict) -> None:
         pass
     session_state.tf_courts = int(cfg.get("tournament_courts") or 4)
     session_state.tf_consolation = settings["consolation"]
+    if settings.get("pool_count"):
+        session_state.tf_pool_count = int(settings["pool_count"])
+        session_state.tf_pools_for = len(settings["teams"])
+    session_state.tf_qualifiers = int(settings.get("qualifiers") or 2)
     if settings["rounds"]:
         session_state.tf_melee_rounds = int(settings["rounds"])
         session_state.tf_rounds = int(settings["rounds"])
@@ -216,9 +231,29 @@ def render_team_format_form(st, tournament_format: str) -> None:
         )
     elif tournament_format == FORMAT_KNOCKOUT:
         st.checkbox("Consolante pour les perdants du premier tour", key="tf_consolation")
+    elif tournament_format == FORMAT_POOLS:
+        team_count = max(len(teams), 2)
+        if "tf_pool_count" not in session_state or session_state.get("tf_pools_for") != len(teams):
+            session_state.tf_pool_count = min(suggested_pool_count(team_count), team_count // 2)
+            session_state.tf_pools_for = len(teams)
+        session_state.setdefault("tf_qualifiers", 2)
+        first, second = st.columns(2)
+        pool_count = first.number_input(
+            "Nombre de poules", min_value=1, max_value=max(1, team_count // 2), step=1, key="tf_pool_count"
+        )
+        session_state.tf_qualifiers = min(int(session_state.tf_qualifiers), max(1, team_count // int(pool_count)))
+        second.number_input(
+            "Qualifiés par poule",
+            min_value=1,
+            max_value=max(1, team_count // int(pool_count)),
+            step=1,
+            key="tf_qualifiers",
+        )
+        st.checkbox("Consolante pour les non-qualifiés", key="tf_consolation")
     if teams:
         st.caption(_format_summary(
-            tournament_format, len(teams), int(session_state.tf_courts), rounds_count, team_size
+            tournament_format, len(teams), int(session_state.tf_courts), rounds_count, team_size,
+            session_state.get("tf_pool_count"), session_state.get("tf_qualifiers"),
         ))
 
     if error:
@@ -243,6 +278,8 @@ def render_team_format_form(st, tournament_format: str) -> None:
                 rounds=int(rounds_count) if rounds_count else None,
                 consolation=bool(session_state.tf_consolation),
                 seed=random.randrange(1_000_000),
+                pool_count=int(session_state.get("tf_pool_count") or 0) or None,
+                qualifiers=int(session_state.get("tf_qualifiers") or 2),
             )
         except ValueError as exception:
             st.error(str(exception))
@@ -270,6 +307,8 @@ def _render_yaml_download(st, tournament_format: str, teams: list[dict], rounds_
         players=[line.strip() for line in session_state.tf_players_text.splitlines() if line.strip()]
         if drawn
         else None,
+        pool_count=session_state.get("tf_pool_count"),
+        qualifiers=session_state.get("tf_qualifiers"),
     )
     slug = (session_state.tf_name or tournament_format).strip().replace(" ", "_") or tournament_format
     st.download_button(
@@ -341,8 +380,27 @@ def _render_team_entry(st, team_size: int) -> tuple[list[dict], str | None]:
 
 
 def _format_summary(
-    tournament_format: str, team_count: int, courts: int, rounds_count, team_size: int = 2
+    tournament_format: str,
+    team_count: int,
+    courts: int,
+    rounds_count,
+    team_size: int = 2,
+    pool_count: int | None = None,
+    qualifiers: int | None = None,
 ) -> str:
+    if tournament_format == FORMAT_POOLS and pool_count:
+        smallest, extra = divmod(team_count, int(pool_count))
+        sizes = f"de {smallest}" + (f" ou {smallest + 1}" if extra else "")
+        pool_games = sum(
+            size * (size - 1) // 2
+            for size in [smallest + 1] * extra + [smallest] * (int(pool_count) - extra)
+        )
+        qualified = int(pool_count) * int(qualifiers or 0)
+        bracket = 1 << max(1, math.ceil(math.log2(max(2, qualified))))
+        return (
+            f"{pool_count} poule(s) {sizes} équipes : {pool_games} matchs de poule. "
+            f"{qualified} qualifiés → tableau de {bracket}."
+        )
     if tournament_format == FORMAT_MELEE:
         games, resting = melee_layout(team_count, team_size)
         rest_text = f", {resting} joueur(s) au repos à chaque partie" if resting else ""
@@ -428,6 +486,8 @@ def render_team_tournament(st, tournament) -> None:
                 FORMAT_SWISS: "Lancer le tour suivant",
                 FORMAT_MELEE: "Tirer les équipes de la partie suivante",
             }.get(tournament.format, "Lancer les matchs suivants")
+            if tournament.format == FORMAT_POOLS and not brackets(tournament):
+                label = "Lancer le tableau final"
             st.info("Tous les résultats du tour sont saisis.")
             if st.button(label, key="tf_next", type="primary", use_container_width=True):
                 created = start_next_round(tournament)
@@ -456,6 +516,8 @@ def _progress_text(tournament) -> str:
         return f"tour {len(rounds(tournament))}/{tournament.planned_rounds} · {played}/{len(real)} matchs joués"
     if tournament.format == FORMAT_ROUND_ROBIN:
         return f"{played}/{len(real)} matchs joués"
+    if tournament.format == FORMAT_POOLS and not brackets(tournament):
+        return f"phase de poules · {played}/{len(real)} matchs joués"
     return f"{played} matchs joués"
 
 
@@ -581,9 +643,10 @@ def _render_results(st, tournament) -> None:
     if not played:
         return
     with st.expander(f"Résultats et corrections ({len(played)} matchs joués)"):
-        for bracket in brackets(tournament):
-            if tournament.format == FORMAT_KNOCKOUT:
-                st.markdown(f"**{BRACKET_LABELS[bracket]}**")
+        for bracket in [*pool_brackets(tournament), *brackets(tournament)]:
+            if tournament.format in (FORMAT_KNOCKOUT, FORMAT_POOLS):
+                title = pool_name(bracket) if bracket in pool_brackets(tournament) else BRACKET_LABELS[bracket]
+                st.markdown(f"**{title}**")
             for games in rounds(tournament, bracket):
                 lines = [
                     f"{tournament.label(g.team1)} **{g.score1} – {g.score2}** {tournament.label(g.team2)}"
@@ -620,15 +683,23 @@ def _render_results(st, tournament) -> None:
 
 def _render_standings(st, tournament) -> None:
     st.subheader("Classement")
-    if tournament.format != FORMAT_KNOCKOUT:
+    if tournament.format not in (FORMAT_KNOCKOUT, FORMAT_POOLS):
         render_ranking_table(st, standings_rows(tournament))
         return
     bracket_list = brackets(tournament)
-    tabs = st.tabs([BRACKET_LABELS[b] for b in bracket_list])
+    pools = pool_brackets(tournament)
+    tabs = st.tabs([BRACKET_LABELS[b] for b in bracket_list] + [pool_name(b) for b in pools])
     for tab, bracket in zip(tabs, bracket_list):
         with tab:
             _render_bracket(st, tournament, bracket)
             render_ranking_table(st, knockout_rows(tournament, bracket))
+    for tab, bracket in zip(tabs[len(bracket_list):], pools):
+        with tab:
+            if tournament.qualifiers and not bracket_list:
+                st.caption(f"Les {tournament.qualifiers} premiers se qualifient pour le tableau final.")
+            render_ranking_table(st, [
+                {k: v for k, v in row.items() if k != "_id"} for row in pool_rows(tournament, bracket)
+            ])
 
 
 def _render_bracket(st, tournament, bracket: str) -> None:

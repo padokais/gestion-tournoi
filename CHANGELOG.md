@@ -2,7 +2,7 @@
 
 ## Non publié
 
-- Nouveaux modes à équipes de 1 à 4 joueurs (tête-à-tête à quadrette) : **Mêlée** (équipes tirées à chaque partie, classement individuel), **Système suisse**, **Championnat** et **Élimination directe + consolante**. Jeux prédéfinis : pétanque, mölkky, palet breton, bibock, badminton, score libre ou gagnant seul. Équipes saisies ou tirées au sort, terrains attribués automatiquement, sauvegarde automatique, reprise, export Excel, configuration YAML.
+- Nouveaux modes à équipes de 1 à 4 joueurs (tête-à-tête à quadrette) : **Mêlée** (équipes tirées à chaque partie, classement individuel), **Système suisse**, **Poules puis tableau final**, **Championnat** et **Élimination directe + consolante**. Jeux prédéfinis : pétanque, mölkky, palet breton, bibock, badminton, score libre ou gagnant seul. Équipes saisies ou tirées au sort, terrains attribués automatiquement, sauvegarde automatique, reprise, export Excel, configuration YAML.
 - Jeux insolites : pauses et retours en cours de tournoi (manches restantes recalculées) et rotation continue par ateliers.
 - Cartes de match en grille pour les modes par manches ; titre « Gestionnaire de tournois ».
 - Répartition des jeux 2,5 fois plus rapide (résultats identiques).

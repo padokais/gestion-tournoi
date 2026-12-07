@@ -58,7 +58,7 @@ La CLI `tournament.py` sert de point d'entrée unique.
 - `dynamic_tournament.py` : état du tournoi et régénération des manches restantes.
 - `benchmark.py` : mesure de performance du moteur.
 - `badminton_continuous.py` : rotation continue (badminton, et jeux insolites où chaque jeu est un atelier).
-- `team_formats.py` : tournois à équipes de 1 à 4 joueurs (mêlée, suisse, championnat, élimination + consolante) : modèles, tirages, scores, classements, JSON, Excel, YAML. Sans dépendance à Streamlit.
+- `team_formats.py` : tournois à équipes de 1 à 4 joueurs (mêlée, suisse, poules puis tableau, championnat, élimination + consolante) : modèles, tirages, scores, classements, JSON, Excel, YAML. Sans dépendance à Streamlit.
 - `team_formats_ui.py` : formulaire et écran de suivi de ces tournois.
 - `pool_ui.py` : interface du mode poules (moteur dans `pool_*.py`).
 

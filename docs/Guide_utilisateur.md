@@ -41,6 +41,7 @@ Le gestionnaire de tournois organise des tournois conviviaux : badminton, jeux i
 | Tournoi par poules | Doublettes fixes | Poules puis phase finale (montée/descente) |
 | Mêlée | 1 à 4 joueurs, tirées à chaque partie | Concours « à la mêlée » : on s'inscrit seul, classement individuel |
 | Système suisse | 1 à 4 joueurs, fixes | Concours en 4 ou 5 parties : les équipes au même bilan se rencontrent |
+| Poules puis tableau final | 1 à 4 joueurs, fixes | Poules en tous contre tous, puis tableau à élimination pour les premiers ; consolante pour les autres |
 | Championnat | 1 à 4 joueurs, fixes | Tous contre tous, pour les petits effectifs |
 | Élimination directe + consolante | 1 à 4 joueurs, fixes | Tableau à élimination ; les perdants du 1er tour jouent la consolante |
 
@@ -157,12 +158,12 @@ tournoi:
 
 ## Pétanque, mölkky, palet, bibock : les tournois à équipes
 
-Les modes **Mêlée**, **Système suisse**, **Championnat** et **Élimination directe + consolante** fonctionnent tous de la même façon.
+Les modes **Mêlée**, **Système suisse**, **Poules puis tableau final**, **Championnat** et **Élimination directe + consolante** fonctionnent tous de la même façon.
 
 1. Choisissez le **jeu** : il règle le score et la taille d'équipe proposée (pétanque en 13 points et triplettes, mölkky en 50, palet en 12, badminton en 21 avec 2 points d'écart). « Règles du score » permet d'ajuster (partie en 11, par exemple). « Autre jeu (gagnant seulement) » ne demande que l'équipe gagnante.
 2. Choisissez le **nombre de joueurs par équipe** : tête-à-tête (1), doublette (2), triplette (3) ou quadrette (4).
 3. Saisissez les **équipes**, une par ligne : `Les Pointeurs : Ana, Bob, Céline` (le nom est facultatif), ou bien collez la liste des joueurs et laissez l'application **tirer les équipes au sort** (« Nouveau tirage » pour recommencer). En mêlée, on saisit seulement les joueurs.
-4. Indiquez le nombre de **terrains** et, selon le format, le nombre de parties (suisse, mêlée) ou la consolante (élimination).
+4. Indiquez le nombre de **terrains** et, selon le format, le nombre de parties (suisse, mêlée), le nombre de poules et de qualifiés par poule (poules), ou la consolante (élimination, poules).
 
 Pendant le tournoi :
 
@@ -178,6 +179,7 @@ Classements :
 - **Système suisse** : victoires, puis Buchholz (somme des victoires des adversaires rencontrés), puis différence de points. Un exempt (nombre impair d'équipes) compte comme une victoire, jamais deux fois pour la même équipe.
 - **Championnat** : victoires, puis différence de points, puis points marqués.
 - **Élimination** : tableau par tour, puis rang selon le tour atteint (3-4 pour les demi-finalistes…). La consolante a son propre tableau.
+- **Poules puis tableau final** : dans chaque poule, victoires, puis différence de points, puis confrontation directe, puis points marqués. Les équipes sont réparties en serpentin. Quand toutes les poules sont finies, « Lancer le tableau final » place les premiers de poule en tête de série (un premier ne rencontre pas un autre premier au premier tour) ; les non-qualifiés peuvent jouer la consolante. Une équipe ne joue jamais sur deux terrains à la fois.
 
 Exemple de YAML (voir aussi `config_petanque_suisse_example.yaml` et `config_molkky_melee_example.yaml`) :
 
@@ -195,7 +197,7 @@ equipes:
   - "Carreau Club : David, Emma, Farid"
 ```
 
-En mêlée, remplacez `equipes` par `joueurs` (un nom par ligne). Le bouton « Enregistrer cette configuration (YAML) » du formulaire produit ce fichier ; posez-le à côté de l'application pour le retrouver dans « Fichier de configuration ».
+En mêlée, remplacez `equipes` par `joueurs` (un nom par ligne). Pour les poules : `mode: poules_tableau`, `poules: 4`, `qualifies_par_poule: 2`, `consolante: true`. Le bouton « Enregistrer cette configuration (YAML) » du formulaire produit ce fichier ; posez-le à côté de l'application pour le retrouver dans « Fichier de configuration ».
 
 ## Générer un tournoi
 
