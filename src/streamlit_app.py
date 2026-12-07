@@ -84,6 +84,8 @@ from state_persistence import (
 )
 from unusual_games_workflow import (
     export_tournament_with_results as export_unusual_games_tournament,
+    paused_players as unusual_paused_players,
+    replan_with_paused_players as replan_unusual_games,
     ranking_rows as unusual_games_ranking_rows,
     tournament_state as unusual_games_tournament_state,
     validate_current_round as validate_unusual_games_round,
@@ -1562,6 +1564,7 @@ def _render_unusual_games_app(st, tournament) -> None:
     )
 
     _render_unusual_games_resume(st, tournament)
+    _render_unusual_pauses(st, tournament, played_round_count)
     current_round_index = _render_unusual_games_navigation(
         st,
         tournament,
@@ -1619,6 +1622,46 @@ def _render_unusual_games_app(st, tournament) -> None:
         "Télécharger l'export Excel",
     )
     _render_state_download(st)
+
+
+def _render_unusual_pauses(st, tournament, played_round_count: int) -> None:
+    if played_round_count >= len(tournament.rounds):
+        return
+    current = unusual_paused_players(tournament, played_round_count)
+    title = "Absences, pauses, retours"
+    if current:
+        title += f" ({len(current)} en pause)"
+    with st.expander(title):
+        st.caption(
+            "Un joueur en pause ne joue plus jusqu'à son retour : retirez-le de la liste "
+            f"quand il revient. Les manches {played_round_count + 1} à {len(tournament.rounds)} "
+            "sont alors recalculées (équipes, adversaires, jeux) ; les manches validées ne changent pas."
+        )
+        selected = st.multiselect(
+            "Joueurs en pause",
+            options=[player.name for player in tournament.players],
+            default=current,
+            key=f"unusual_paused_{played_round_count}",
+        )
+        if st.button(
+            "Recalculer les manches restantes",
+            key="unusual_apply_pauses",
+            disabled=sorted(selected) == sorted(current),
+            use_container_width=True,
+        ):
+            try:
+                replan_unusual_games(tournament, played_round_count, selected)
+            except ValueError as error:
+                st.error(str(error))
+                return
+            for key in [k for k in st.session_state if str(k).startswith("unusual_winner_")]:
+                del st.session_state[key]
+            if st.session_state.get("app_configuration") is not None:
+                st.session_state.app_configuration = replace(
+                    st.session_state.app_configuration, absences=list(tournament.absences)
+                )
+            _auto_save_streamlit_state(st)
+            st.rerun()
 
 
 def _render_unusual_games_resume(st, tournament) -> None:
@@ -1686,9 +1729,12 @@ def _render_unusual_games_navigation(st, tournament, current_round_index: int) -
 def _render_locked_unusual_round(st, rnd) -> None:
     st.subheader(f"Manche {rnd.number} validée")
     _render_round_availability(st, rnd, None)
-    for match in rnd.matches:
-        winner = "Équipe A" if match.winner == 1 else "Équipe B"
-        _render_match_card(st, match.game, match.team1, match.team2, winner_label=f"{winner} gagne")
+    for column, match in zip(_match_grid(st, len(rnd.matches)), rnd.matches):
+        with column:
+            winner = "A" if match.winner == 1 else "B"
+            _render_match_card(
+                st, match.game, match.team1, match.team2, winner_label=f"{winner} gagne", compact=True
+            )
     _render_round_inactive_players(st, rnd)
 
 
@@ -1701,14 +1747,17 @@ def _render_unusual_current_round(st, current_round, played_round_count: int) ->
     _render_round_availability(st, current_round, None)
     winners = []
 
-    for match_index, match in enumerate(current_round.matches, start=1):
-        winner = _render_match_card(
-            st,
-            match.game,
-            match.team1,
-            match.team2,
-            result_key=f"unusual_winner_{current_round.number}_{match_index}",
-        )
+    columns = _match_grid(st, len(current_round.matches))
+    for match_index, (column, match) in enumerate(zip(columns, current_round.matches), start=1):
+        with column:
+            winner = _render_match_card(
+                st,
+                match.game,
+                match.team1,
+                match.team2,
+                result_key=f"unusual_winner_{current_round.number}_{match_index}",
+                compact=True,
+            )
         winners.append(winner)
 
     _render_round_inactive_players(st, current_round)
@@ -2337,14 +2386,17 @@ def _render_current_round(st, current_round, played_round_count: int) -> None:
     )
     winners = []
 
-    for match_index, match in enumerate(current_round.matches, start=1):
-        winner = _render_match_card(
-            st,
-            f"Terrain {match.court or match_index}",
-            match.team1,
-            match.team2,
-            result_key=f"winner_{current_round.number}_{match_index}",
-        )
+    columns = _match_grid(st, len(current_round.matches))
+    for match_index, (column, match) in enumerate(zip(columns, current_round.matches), start=1):
+        with column:
+            winner = _render_match_card(
+                st,
+                f"Terrain {match.court or match_index}",
+                match.team1,
+                match.team2,
+                result_key=f"winner_{current_round.number}_{match_index}",
+                compact=True,
+            )
         winners.append(winner)
 
     _render_round_inactive_players(st, current_round)
@@ -2383,6 +2435,15 @@ def _render_round_availability(st, rnd, available_courts: int | None) -> None:
         st.caption(f"Terrains utilisés : {len(rnd.matches)}")
     else:
         st.caption(f"Terrains utilisés : {len(rnd.matches)} / {available_courts}")
+
+
+def _match_grid(st, count: int) -> list:
+    """Colonnes pour afficher ``count`` cartes de match côte à côte (6 par ligne au plus)."""
+    per_row = min(CONTINUOUS_MAX_COURTS_PER_ROW, max(count, 1))
+    columns = []
+    for start in range(0, count, per_row):
+        columns += st.columns(per_row)[: min(per_row, count - start)]
+    return columns
 
 
 def _render_match_card(

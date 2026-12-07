@@ -53,6 +53,7 @@ def generate_remaining_rounds(
     absences: list[dict] | None = None,
     games: list[str] | None = None,
     game_match_counts: dict[str, int] | None = None,
+    replan: bool = False,
 ) -> list[Round]:
     played_round_count = len(state.played_rounds)
     remaining_round_count = max(0, len(tournament.rounds) - played_round_count)
@@ -93,6 +94,7 @@ def generate_remaining_rounds(
         selected_players,
         absences or [],
         remaining_round_count,
+        replan=replan,
     )
     remaining_tournament = Tournament(players=list(selected_players), rounds=rounds)
 
@@ -168,15 +170,17 @@ def _remaining_round_shells(
     players,
     absences: list[dict],
     remaining_round_count: int,
+    replan: bool = False,
 ) -> list[Round]:
     played_round_count = len(state.played_rounds)
     future_rounds = tournament.rounds[played_round_count:]
     same_players = [player.id for player in players] == [player.id for player in tournament.players]
 
-    if same_players and not absences and len(future_rounds) == remaining_round_count:
+    if same_players and not absences and not replan and len(future_rounds) == remaining_round_count:
         return [_copy_round_shell(rnd) for rnd in future_rounds]
 
-    if absences:
+    # Un recalcul forcé repart de la liste des présents, même sans absence restante.
+    if absences or replan:
         return _generate_round_shells_with_absences(
             list(players),
             state,

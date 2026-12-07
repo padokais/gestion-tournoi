@@ -104,3 +104,48 @@ def test_unusual_games_resume_from_excel_starts_after_first_incomplete_round(tmp
         for rnd in full_tournament.rounds[1:]
         for match in rnd.matches
     )
+
+
+def _tournament_with(player_count: int, round_count: int):
+    from config import game_match_counts_for
+
+    players = [Player(id=index, name=f"Joueur {index + 1}") for index in range(player_count)]
+    games = ["Kubb", "Cornhole", "Mölkky"]
+    return PlanningGenerator(
+        players,
+        round_count=round_count,
+        game_allocator=GameAllocator(games, game_match_counts_for(player_count, games, round_count)),
+    ).generate_tournament()
+
+
+def test_paused_players_leave_the_remaining_rounds_and_can_come_back():
+    from unusual_games_workflow import paused_players, replan_with_paused_players
+
+    tournament = _tournament_with(13, 5)
+    validate_current_round(tournament, 0, [1] * len(tournament.rounds[0].matches))
+    first_round = [(m.team1.ids(), m.team2.ids()) for m in tournament.rounds[0].matches]
+
+    replan_with_paused_players(tournament, 1, ["Joueur 3", "Joueur 7"])
+
+    assert [(m.team1.ids(), m.team2.ids()) for m in tournament.rounds[0].matches] == first_round
+    assert len(tournament.rounds) == 5
+    for rnd in tournament.rounds[1:]:
+        playing = {p.name for m in rnd.matches for team in (m.team1, m.team2) for p in (team.player1, team.player2)}
+        assert not playing & {"Joueur 3", "Joueur 7"}
+        assert all(m.game for m in rnd.matches)
+        assert len(rnd.matches) == 2  # 11 présents : 2 matchs, 3 au repos
+    assert paused_players(tournament, 1) == ["Joueur 3", "Joueur 7"]
+
+    replan_with_paused_players(tournament, 1, [])
+    assert paused_players(tournament, 1) == []
+    assert len(tournament.rounds[1].matches) == 3
+    assert tournament.absences == []
+
+
+def test_pausing_too_many_players_is_refused():
+    import pytest
+    from unusual_games_workflow import replan_with_paused_players
+
+    tournament = _tournament_with(8, 2)
+    with pytest.raises(ValueError, match="au moins 4"):
+        replan_with_paused_players(tournament, 0, [f"Joueur {i}" for i in range(1, 6)])
