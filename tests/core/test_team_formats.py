@@ -257,3 +257,61 @@ def test_extra_games_wait_for_the_first_free_court():
     record_score(tournament, second_court.id, 1, 0)
     assert [g.court for g in games_on_court(tournament)] == [1, 2]
     assert len(games_waiting(tournament)) == 1
+
+
+def _players(count: int) -> list[dict]:
+    return [{"players": [f"P{i}"]} for i in range(1, count + 1)]
+
+
+def test_melee_draws_new_teams_without_repeating_partners():
+    from team_formats import FORMAT_MELEE
+
+    tournament = create_team_tournament(
+        FORMAT_MELEE, _players(24), 4, rules=sport_rules("petanque"), team_size=3, rounds=4, seed=11
+    )
+    _run_to_the_end(tournament)
+
+    partners = Counter()
+    for game in tournament.games:
+        for side in (game.team1, game.team2):
+            members = tournament.entrant(side).members
+            assert len(members) == 3
+            for i, first in enumerate(members):
+                for second in members[i + 1:]:
+                    partners[frozenset((first, second))] += 1
+    assert max(partners.values()) == 1
+    assert len(rounds(tournament)) == 4
+
+
+def test_melee_shares_rests_fairly_and_ranks_players():
+    from team_formats import FORMAT_MELEE, melee_layout, melee_resting
+
+    assert melee_layout(13, 2) == (3, 1)
+    tournament = create_team_tournament(FORMAT_MELEE, _players(13), 3, rules=sport_rules("molkky"), rounds=6, seed=2)
+    _run_to_the_end(tournament)
+
+    rows = standings_rows(tournament)
+    assert len(rows) == 13 and rows[0]["Rang"] == 1
+    rests = [row["Repos"] for row in rows]
+    assert sum(rests) == 6 and max(rests) <= 1
+    assert all(row["Joués"] + row["Repos"] == 6 for row in rows)
+    assert len(melee_resting(tournament, 1)) == 1
+
+
+def test_melee_scores_stay_correctable_and_survive_a_save():
+    from team_formats import FORMAT_MELEE
+
+    tournament = create_team_tournament(FORMAT_MELEE, _players(8), 2, rounds=2, seed=4)
+    _play_all(tournament)
+    start_next_round(tournament)
+    clear_score(tournament, tournament.games[0].id)  # correction d'une partie déjà passée
+    restored = tournament_from_dict(tournament_to_dict(tournament))
+    assert standings_rows(restored) == standings_rows(tournament)
+    assert restored.rests == tournament.rests
+
+
+def test_melee_needs_enough_players():
+    from team_formats import FORMAT_MELEE
+
+    with pytest.raises(ValueError, match="au moins 8 joueurs"):
+        create_team_tournament(FORMAT_MELEE, _players(7), 2, team_size=4)

@@ -11,9 +11,13 @@ Formats :
 - championnat : toutes les équipes se rencontrent une fois (méthode du cercle).
 - elimination : tableau à élimination directe avec exempts ; les perdants du
                 premier tour peuvent disputer une consolante (concours complémentaire).
+- melee       : inscription individuelle ; à chaque partie, de nouvelles équipes
+                sont tirées en évitant de rejouer avec ou contre les mêmes joueurs.
+                Classement individuel (concours « à la mêlée »).
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import io
@@ -26,11 +30,17 @@ import re
 FORMAT_SWISS = "suisse"
 FORMAT_ROUND_ROBIN = "championnat"
 FORMAT_KNOCKOUT = "elimination"
+FORMAT_MELEE = "melee"
 FORMAT_LABELS = {
+    FORMAT_MELEE: "Mêlée (équipes tirées à chaque partie)",
     FORMAT_SWISS: "Système suisse",
     FORMAT_ROUND_ROBIN: "Championnat (tous contre tous)",
     FORMAT_KNOCKOUT: "Élimination directe + consolante",
 }
+DEFAULT_MELEE_ROUNDS = 4
+MELEE_DRAW_ATTEMPTS = 300
+# Les équipes d'une mêlée ont des identifiants à part pour ne pas croiser ceux des joueurs.
+MELEE_SIDE_ID_START = 10_000
 TEAM_FORMATS = tuple(FORMAT_LABELS)
 
 MAIN_BRACKET = "principal"
@@ -120,6 +130,7 @@ class Entrant:
     id: int
     players: list[str]
     name: str | None = None
+    members: list[int] | None = None  # mêlée : identifiants des joueurs de l'équipe tirée
 
     def label(self) -> str:
         return self.name or " / ".join(self.players)
@@ -173,9 +184,11 @@ class TeamTournament:
     consolation: bool = True
     games: list[Game] = field(default_factory=list)
     seed: int | None = None
+    sides: list[Entrant] = field(default_factory=list)
+    rests: dict[int, list[int]] = field(default_factory=dict)
 
     def entrant(self, entrant_id: int | None) -> Entrant | None:
-        return next((e for e in self.entrants if e.id == entrant_id), None)
+        return next((e for e in [*self.entrants, *self.sides] if e.id == entrant_id), None)
 
     def label(self, entrant_id: int | None) -> str:
         entrant = self.entrant(entrant_id)
@@ -251,6 +264,8 @@ def create_team_tournament(
         raise ValueError(f"Format inconnu : {tournament_format}.")
     if not MIN_TEAM_SIZE <= team_size <= MAX_TEAM_SIZE:
         raise ValueError("Une équipe compte de 1 à 4 joueurs.")
+    if tournament_format == FORMAT_MELEE and len(teams) < 2 * team_size:
+        raise ValueError(f"Il faut au moins {2 * team_size} joueurs pour une mêlée en équipes de {team_size}.")
     if len(teams) < 2:
         raise ValueError("Il faut au moins 2 équipes.")
     if courts < 1:
@@ -265,6 +280,9 @@ def create_team_tournament(
         raise ValueError("Joueur inscrit dans plusieurs équipes : " + ", ".join(duplicates) + ".")
     if tournament_format == FORMAT_SWISS:
         rounds = rounds or suggested_swiss_rounds(len(entrants))
+    if tournament_format == FORMAT_MELEE:
+        rounds = rounds or DEFAULT_MELEE_ROUNDS
+    if tournament_format in (FORMAT_SWISS, FORMAT_MELEE):
         if rounds < 1:
             raise ValueError("Il faut au moins un tour.")
     tournament = TeamTournament(
@@ -275,7 +293,7 @@ def create_team_tournament(
         team_size=team_size,
         name=name,
         date=date,
-        planned_rounds=rounds if tournament_format == FORMAT_SWISS else None,
+        planned_rounds=rounds if tournament_format in (FORMAT_SWISS, FORMAT_MELEE) else None,
         consolation=consolation if tournament_format == FORMAT_KNOCKOUT else False,
         seed=seed,
     )
@@ -287,6 +305,8 @@ def create_team_tournament(
             _add_round(tournament, round_number, pairs)
     elif tournament_format == FORMAT_SWISS:
         _add_round(tournament, 1, _pairs_with_bye(order))
+    elif tournament_format == FORMAT_MELEE:
+        _start_melee_round(tournament, 1)
     else:
         _add_round(tournament, 1, knockout_first_round(order))
     return tournament
@@ -388,7 +408,8 @@ def clear_score(tournament: TeamTournament, game_id: int) -> None:
 
 
 def _ensure_editable(tournament: TeamTournament, game: Game) -> None:
-    if tournament.format == FORMAT_ROUND_ROBIN:
+    # En championnat et en mêlée, les tirages ne dépendent pas des scores.
+    if tournament.format in (FORMAT_ROUND_ROBIN, FORMAT_MELEE):
         return
     later = [g for g in tournament.games if g.round > game.round and _depends_on(tournament, g, game)]
     if later:
@@ -438,6 +459,8 @@ def start_next_round(tournament: TeamTournament) -> list[Game]:
     plans = _next_round_plans(tournament)
     if not plans:
         raise ValueError("Le tour suivant ne peut pas encore être tiré.")
+    if tournament.format == FORMAT_MELEE:
+        return _start_melee_round(tournament, plans[0][1])
     created = []
     for bracket, round_number, pairs in plans:
         created += _add_round(tournament, round_number, pairs, bracket)
@@ -478,12 +501,14 @@ def games_waiting(tournament: TeamTournament) -> list[Game]:
 
 
 def _next_round_plans(tournament: TeamTournament) -> list[tuple[str, int, list]]:
-    if tournament.format == FORMAT_SWISS:
+    if tournament.format in (FORMAT_SWISS, FORMAT_MELEE):
         if any(not g.is_played for g in tournament.games):
             return []
         played_rounds = len(rounds(tournament))
         if played_rounds >= (tournament.planned_rounds or 0):
             return []
+        if tournament.format == FORMAT_MELEE:
+            return [(MAIN_BRACKET, played_rounds + 1, [])]  # tirage fait au lancement
         return [(MAIN_BRACKET, played_rounds + 1, swiss_pairs(tournament))]
     if tournament.format == FORMAT_KNOCKOUT:
         plans = []
@@ -562,6 +587,148 @@ def _game(tournament: TeamTournament, game_id: int) -> Game:
 
 
 # ---------------------------------------------------------------------------
+# Mêlée
+# ---------------------------------------------------------------------------
+
+def melee_layout(player_count: int, team_size: int) -> tuple[int, int]:
+    """(matchs par partie, joueurs au repos) pour une mêlée."""
+    games = player_count // (2 * team_size)
+    return games, player_count - games * 2 * team_size
+
+
+def _melee_history(tournament: TeamTournament) -> tuple[Counter, Counter]:
+    partners: Counter = Counter()
+    opponents: Counter = Counter()
+    for game in tournament.games:
+        if game.is_bye:
+            continue
+        side1 = tournament.entrant(game.team1).members or []
+        side2 = tournament.entrant(game.team2).members or []
+        for side in (side1, side2):
+            for index, first in enumerate(side):
+                for second in side[index + 1:]:
+                    partners[frozenset((first, second))] += 1
+        for first in side1:
+            for second in side2:
+                opponents[frozenset((first, second))] += 1
+    return partners, opponents
+
+
+def melee_draw(tournament: TeamTournament, round_number: int) -> tuple[list[tuple[list[int], list[int]]], list[int]]:
+    """
+    Tire les équipes d'une partie : repos aux joueurs qui en ont eu le moins,
+    puis plusieurs tirages aléatoires gardant celui qui répète le moins de
+    partenaires (pénalité forte) et d'adversaires.
+    """
+    rng = random.Random((tournament.seed or 0) * 1000 + round_number)
+    size = tournament.team_size
+    player_ids = [entrant.id for entrant in tournament.entrants]
+    game_count, _ = melee_layout(len(player_ids), size)
+    rest_counts = Counter(pid for ids in tournament.rests.values() for pid in ids)
+    partners, opponents = _melee_history(tournament)
+    best: tuple[int, list, list] | None = None
+    for _ in range(MELEE_DRAW_ATTEMPTS):
+        order = list(player_ids)
+        rng.shuffle(order)
+        # Les plus reposés jouent ; ceux qui ont le moins attendu se reposent.
+        order.sort(key=lambda pid: -rest_counts[pid])
+        playing, resting = order[:game_count * 2 * size], order[game_count * 2 * size:]
+        rng.shuffle(playing)
+        teams: list[list[int]] = []
+        pool = list(playing)
+        while pool:
+            team = [pool.pop(0)]
+            while len(team) < size:
+                mate = min(pool, key=lambda c: (sum(partners[frozenset((c, m))] for m in team), rng.random()))
+                pool.remove(mate)
+                team.append(mate)
+            teams.append(team)
+        matches = []
+        while teams:
+            first = teams.pop(0)
+            second = min(
+                teams,
+                key=lambda t: (sum(opponents[frozenset((a, b))] for a in first for b in t), rng.random()),
+            )
+            teams.remove(second)
+            matches.append((first, second))
+        cost = sum(
+            10 * partners[frozenset((side[i], side[j]))]
+            for pair in matches for side in pair
+            for i in range(len(side)) for j in range(i + 1, len(side))
+        ) + sum(opponents[frozenset((a, b))] for first, second in matches for a in first for b in second)
+        if best is None or cost < best[0]:
+            best = (cost, matches, resting)
+            if cost == 0:
+                break
+    return best[1], sorted(best[2])
+
+
+def _start_melee_round(tournament: TeamTournament, round_number: int) -> list[Game]:
+    matches, resting = melee_draw(tournament, round_number)
+    names = {entrant.id: entrant.players[0] for entrant in tournament.entrants}
+    next_side = max((side.id for side in tournament.sides), default=MELEE_SIDE_ID_START) + 1
+    pairs = []
+    for first, second in matches:
+        ids = []
+        for members in (first, second):
+            tournament.sides.append(Entrant(next_side, [names[m] for m in members], None, list(members)))
+            ids.append(next_side)
+            next_side += 1
+        pairs.append(tuple(ids))
+    tournament.rests[round_number] = resting
+    return _add_round(tournament, round_number, pairs)
+
+
+def melee_resting(tournament: TeamTournament, round_number: int) -> list[str]:
+    return [tournament.label(pid) for pid in tournament.rests.get(round_number, [])]
+
+
+def melee_rows(tournament: TeamTournament) -> list[dict]:
+    stats = {
+        e.id: {"played": 0, "wins": 0, "for": 0, "against": 0, "rests": 0}
+        for e in tournament.entrants
+    }
+    for ids in tournament.rests.values():
+        for pid in ids:
+            stats[pid]["rests"] += 1
+    for game in tournament.games:
+        if not game.is_played or game.is_bye:
+            continue
+        for side, own, other in ((game.team1, game.score1, game.score2), (game.team2, game.score2, game.score1)):
+            for pid in tournament.entrant(side).members:
+                row = stats[pid]
+                row["played"] += 1
+                row["wins"] += game.winner == side
+                row["for"] += own
+                row["against"] += other
+    ordered = sorted(
+        stats,
+        key=lambda pid: (
+            -stats[pid]["wins"],
+            -(stats[pid]["for"] - stats[pid]["against"]),
+            -stats[pid]["for"],
+            pid,
+        ),
+    )
+    rows = []
+    for rank, pid in enumerate(ordered, start=1):
+        row = stats[pid]
+        line = {
+            "Rang": rank,
+            "Joueur": tournament.label(pid),
+            "Joués": row["played"],
+            "Victoires": row["wins"],
+            "Défaites": row["played"] - row["wins"],
+        }
+        if not tournament.rules.winner_only:
+            line.update({"Pour": row["for"], "Contre": row["against"], "Diff.": row["for"] - row["against"]})
+        line["Repos"] = row["rests"]
+        rows.append(line)
+    return rows
+
+
+# ---------------------------------------------------------------------------
 # Classements
 # ---------------------------------------------------------------------------
 
@@ -598,9 +765,11 @@ def _standing_stats(tournament: TeamTournament) -> list[dict]:
 
 
 def standings_rows(tournament: TeamTournament) -> list[dict]:
-    """Classement affichable (suisse et championnat) ; colonne « Rang » en tête."""
+    """Classement affichable ; colonne « Rang » en tête."""
     if tournament.format == FORMAT_KNOCKOUT:
         return knockout_rows(tournament)
+    if tournament.format == FORMAT_MELEE:
+        return melee_rows(tournament)
     stats = _standing_stats(tournament)
     swiss = tournament.format == FORMAT_SWISS
     stats.sort(key=lambda r: (
@@ -725,6 +894,11 @@ def tournament_to_dict(tournament: TeamTournament) -> dict:
             "winner_only": tournament.rules.winner_only,
         },
         "entrants": [{"id": e.id, "players": e.players, "name": e.name} for e in tournament.entrants],
+        "sides": [
+            {"id": e.id, "players": e.players, "name": e.name, "members": e.members}
+            for e in tournament.sides
+        ],
+        "rests": {str(number): ids for number, ids in tournament.rests.items()},
         "games": [
             {"id": g.id, "round": g.round, "team1": g.team1, "team2": g.team2,
              "bracket": g.bracket, "court": g.court, "score1": g.score1, "score2": g.score2}
@@ -748,6 +922,11 @@ def tournament_from_dict(data: dict) -> TeamTournament:
         consolation=bool(data.get("consolation")),
         games=[Game(**g) for g in data["games"]],
         seed=data.get("seed"),
+        sides=[
+            Entrant(e["id"], list(e["players"]), e.get("name"), e.get("members"))
+            for e in data.get("sides", [])
+        ],
+        rests={int(number): list(ids) for number, ids in data.get("rests", {}).items()},
     )
 
 

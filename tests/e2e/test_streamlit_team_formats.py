@@ -109,3 +109,26 @@ def test_team_tournament_can_be_resumed_from_local_save(monkeypatch, tmp_path):
     app = app.button("resume_local_team_state").click().run()
     assert not list(app.exception)
     assert len(app.session_state.team_tournament.entrants) == 2
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_melee_draws_teams_each_round_and_ranks_players(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path, "melee")
+    app.selectbox("tf_sport").set_value("molkky").run()
+    app.text_area("tf_players_text").set_value("\n".join(f"Joueur {i}" for i in range(1, 10))).run()
+    app.number_input("tf_melee_rounds").set_value(2).run()
+    assert any("1 joueur(s) au repos" in element.value for element in app.caption)
+    app = app.button("tf_launch").click().run()
+    assert not list(app.exception)
+    tournament = app.session_state.team_tournament
+    assert any("Au repos cette partie" in element.value for element in app.caption)
+
+    for _ in range(2):
+        while pending_games(tournament):
+            for game in games_on_court(tournament):
+                app = _enter_score(app, game, 50, 30)
+        if not is_finished(tournament):
+            app = app.button("tf_next").click().run()
+    assert is_finished(tournament)
+    assert len(app.session_state.team_tournament.rests) == 2

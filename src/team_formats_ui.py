@@ -12,6 +12,7 @@ from team_formats import (
     CONSOLATION_BRACKET,
     FORMAT_KNOCKOUT,
     FORMAT_LABELS,
+    FORMAT_MELEE,
     FORMAT_ROUND_ROBIN,
     FORMAT_SWISS,
     MAIN_BRACKET,
@@ -29,6 +30,8 @@ from team_formats import (
     games_waiting,
     is_finished,
     knockout_rows,
+    melee_layout,
+    melee_resting,
     parse_teams_text,
     record_score,
     round_label,
@@ -46,6 +49,11 @@ SOURCE_TEAMS = "equipes"
 SOURCE_DRAW = "tirage"
 
 FORMAT_HELP = {
+    FORMAT_MELEE: (
+        "Chacun s'inscrit seul. À chaque partie, de nouvelles équipes sont tirées au "
+        "sort en évitant de rejouer avec les mêmes partenaires ou contre les mêmes "
+        "adversaires. Classement individuel ; les repos sont répartis équitablement."
+    ),
     FORMAT_SWISS: (
         "Chaque équipe joue le même nombre de parties. À chaque tour, les équipes "
         "au même nombre de victoires se rencontrent, sans revanche. Idéal pour un "
@@ -146,11 +154,19 @@ def render_team_format_form(st, tournament_format: str) -> None:
             columns[2].number_input("Score maximum (0 = aucun)", min_value=0, step=1, key="tf_max")
 
     team_size = int(session_state.tf_team_size)
-    teams, error = _render_team_entry(st, team_size)
+    if tournament_format == FORMAT_MELEE:
+        teams, error = _render_melee_players(st, team_size)
+    else:
+        teams, error = _render_team_entry(st, team_size)
 
     st.subheader("Déroulement")
     rounds_count = None
-    if tournament_format == FORMAT_SWISS:
+    if tournament_format == FORMAT_MELEE:
+        session_state.setdefault("tf_melee_rounds", 4)
+        rounds_count = st.number_input(
+            "Nombre de parties", min_value=1, max_value=20, step=1, key="tf_melee_rounds"
+        )
+    elif tournament_format == FORMAT_SWISS:
         suggested = suggested_swiss_rounds(len(teams)) if teams else 4
         if "tf_rounds" not in session_state or session_state.get("tf_rounds_for") != len(teams):
             session_state.tf_rounds = suggested
@@ -166,7 +182,9 @@ def render_team_format_form(st, tournament_format: str) -> None:
     elif tournament_format == FORMAT_KNOCKOUT:
         st.checkbox("Consolante pour les perdants du premier tour", key="tf_consolation")
     if teams:
-        st.caption(_format_summary(tournament_format, len(teams), int(session_state.tf_courts), rounds_count))
+        st.caption(_format_summary(
+            tournament_format, len(teams), int(session_state.tf_courts), rounds_count, team_size
+        ))
 
     if error:
         st.error(error)
@@ -195,6 +213,16 @@ def render_team_format_form(st, tournament_format: str) -> None:
             return
         start_tournament(st, tournament)
         st.rerun()
+
+
+def _render_melee_players(st, team_size: int) -> tuple[list[dict], str | None]:
+    st.text_area("Joueurs (un par ligne)", key="tf_players_text", height=200)
+    names = [line.strip() for line in st.session_state.tf_players_text.splitlines() if line.strip()]
+    if not names:
+        return [], None
+    if len(names) < 2 * team_size:
+        return [], f"Il faut au moins {2 * team_size} joueurs pour des équipes de {team_size}."
+    return [{"players": [name]} for name in names], None
 
 
 def _render_team_entry(st, team_size: int) -> tuple[list[dict], str | None]:
@@ -244,7 +272,16 @@ def _render_team_entry(st, team_size: int) -> tuple[list[dict], str | None]:
     return teams, None
 
 
-def _format_summary(tournament_format: str, team_count: int, courts: int, rounds_count) -> str:
+def _format_summary(
+    tournament_format: str, team_count: int, courts: int, rounds_count, team_size: int = 2
+) -> str:
+    if tournament_format == FORMAT_MELEE:
+        games, resting = melee_layout(team_count, team_size)
+        rest_text = f", {resting} joueur(s) au repos à chaque partie" if resting else ""
+        return (
+            f"{team_count} joueurs : {games} matchs par partie{rest_text} ; "
+            f"{rounds_count} parties sur {courts} terrain(s)."
+        )
     if tournament_format == FORMAT_ROUND_ROBIN:
         matches = team_count * (team_count - 1) // 2
         rounds_total = team_count - 1 if team_count % 2 == 0 else team_count
@@ -297,7 +334,7 @@ def render_team_tournament(st, tournament) -> None:
     waiting = games_waiting(tournament)
     st.markdown(
         f"**{FORMAT_LABELS[tournament.format]}** · {sport} · "
-        f"{len(tournament.entrants)} {TEAM_SIZE_PLURALS[tournament.team_size]} · "
+        + _entrants_text(tournament) +
         f"{_progress_text(tournament)} · **{len(on_court)}** en cours · **{len(waiting)}** en attente"
     )
     _render_toolbar(st, tournament)
@@ -309,7 +346,8 @@ def render_team_tournament(st, tournament) -> None:
     if finished:
         rows = standings_rows(tournament)
         if rows:
-            st.success(f"Tournoi terminé. Vainqueur : **{rows[0]['Équipe']}**.")
+            winner = rows[0].get("Équipe") or rows[0].get("Joueur")
+            st.success(f"Tournoi terminé. Vainqueur : **{winner}**.")
     else:
         _render_courts(st, tournament, on_court)
         if waiting:
@@ -318,7 +356,10 @@ def render_team_tournament(st, tournament) -> None:
                 + " · ".join(f"{tournament.label(g.team1)} – {tournament.label(g.team2)}" for g in waiting)
             )
         if can_start_next_round(tournament):
-            label = "Lancer le tour suivant" if tournament.format == FORMAT_SWISS else "Lancer les matchs suivants"
+            label = {
+                FORMAT_SWISS: "Lancer le tour suivant",
+                FORMAT_MELEE: "Tirer les équipes de la partie suivante",
+            }.get(tournament.format, "Lancer les matchs suivants")
             st.info("Tous les résultats du tour sont saisis.")
             if st.button(label, key="tf_next", type="primary", use_container_width=True):
                 created = start_next_round(tournament)
@@ -332,9 +373,17 @@ def render_team_tournament(st, tournament) -> None:
     _render_standings(st, tournament)
 
 
+def _entrants_text(tournament) -> str:
+    if tournament.format == FORMAT_MELEE:
+        return f"{len(tournament.entrants)} joueurs, équipes de {tournament.team_size} tirées à chaque partie · "
+    return f"{len(tournament.entrants)} {TEAM_SIZE_PLURALS[tournament.team_size]} · "
+
+
 def _progress_text(tournament) -> str:
     real = [g for g in tournament.games if not g.is_bye]
     played = sum(g.is_played for g in real)
+    if tournament.format == FORMAT_MELEE:
+        return f"partie {len(rounds(tournament))}/{tournament.planned_rounds} · {played}/{len(real)} matchs joués"
     if tournament.format == FORMAT_SWISS:
         return f"tour {len(rounds(tournament))}/{tournament.planned_rounds} · {played}/{len(real)} matchs joués"
     if tournament.format == FORMAT_ROUND_ROBIN:
@@ -445,6 +494,11 @@ def _next_call_notice(tournament, finished_game) -> str:
 
 
 def _render_byes(st, tournament) -> None:
+    if tournament.format == FORMAT_MELEE:
+        resting = melee_resting(tournament, _last_round(tournament, MAIN_BRACKET))
+        if resting and not is_finished(tournament):
+            st.caption("Au repos cette partie : " + ", ".join(resting))
+        return
     current = [g for g in tournament.games if g.is_bye and g.round == _last_round(tournament, g.bracket)]
     if current and not is_finished(tournament):
         st.caption("Exempt(s) ce tour (victoire sans jouer) : " + ", ".join(tournament.label(g.winner) for g in current))
