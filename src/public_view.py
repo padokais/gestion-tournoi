@@ -43,8 +43,12 @@ def lan_addresses() -> list[str]:
 def is_remote_viewer(st) -> bool:
     """Vrai pour un téléphone ou un autre appareil : il n'a accès qu'à l'écran public."""
     ip = st.context.ip_address
-    # None (ou autre chose qu'une adresse, en test) : navigateur de ce PC.
-    return isinstance(ip, str) and bool(ip) and ip not in lan_addresses()
+    if not isinstance(ip, str) or not ip:
+        return False
+    # Localhost (127.x ou ::1) = navigateur du PC de l'organisateur
+    if ip.startswith("127.") or ip == "::1":
+        return False
+    return ip not in lan_addresses()
 
 
 def public_url(port: int | None) -> str | None:
