@@ -1,0 +1,456 @@
+"""Écran de la rotation continue (badminton, et jeux insolites par ateliers)."""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from badminton_continuous import (
+    active_players,
+    cancel_match,
+    court_game,
+    extra_match_player_count,
+    finished_match_counts,
+    finished_rounds,
+    finished_tournament,
+    ongoing_matches,
+    propose_match,
+    record_result,
+    remaining_matches_to_target,
+    set_target,
+    start_match,
+    started_match_counts,
+    target_options,
+    target_reached,
+    waiting_players,
+)
+from badminton_workflow import continuous_ranking_rows, export_continuous_tournament
+from dynamic_tournament import TournamentState
+from models import Match, Player, Team
+from table_rendering import render_ranking_table
+from ui_components import MAX_CARDS_PER_ROW, render_match_card
+
+
+def _auto_save(st) -> None:
+    # Import différé : streamlit_app importe ce module.
+    from streamlit_app import _auto_save_streamlit_state
+
+    _auto_save_streamlit_state(st)
+
+
+def _render_badminton_tiebreakers(st) -> None:
+    from streamlit_app import _render_badminton_tiebreakers as render
+
+    render(st)
+
+
+def _render_badminton_export(st, configuration, **kwargs) -> None:
+    from streamlit_app import _render_badminton_export as render
+
+    render(st, configuration, **kwargs)
+
+
+def render_continuous_app(st, tournament, configuration) -> None:
+    sport = "jeux insolites" if tournament.mode == "jeux_insolites" else "badminton"
+    st.header(f"Tournoi {sport} · rotation continue")
+    ongoing = ongoing_matches(tournament)
+    queue = waiting_players(tournament)
+    match_counts = started_match_counts(tournament)
+    finished_count = len(finished_rounds(tournament))
+
+    st.markdown(
+        f"**{finished_count}** matchs terminés · **{len(ongoing)}** en cours · "
+        f"**{len(queue)}** joueurs en attente · **{len(tournament.paused_players)}** en pause"
+    )
+    _render_continuous_balance(st, tournament, ongoing)
+
+    notice = st.session_state.pop("continuous_notice", None)
+    if notice:
+        st.success(notice)
+
+    st.subheader("Ateliers" if tournament.mode == "jeux_insolites" else "Terrains")
+    st.caption(
+        "Choisissez l'équipe gagnante puis « Match terminé » : le match suivant "
+        "démarre aussitôt sur ce terrain."
+    )
+    courts = list(range(1, (tournament.courts or 0) + 1))
+    # Tous les terrains sur une ligne tant que possible, sinon deux lignes égales.
+    rows_needed = -(-len(courts) // MAX_CARDS_PER_ROW)
+    per_row = max(1, -(-len(courts) // max(rows_needed, 1)))
+    proposed_ids: set[int] = set()
+    for row_start in range(0, len(courts), per_row):
+        columns = st.columns(per_row)
+        for column, court in zip(columns, courts[row_start:row_start + per_row]):
+            with column:
+                if court in ongoing:
+                    _render_continuous_ongoing_match(st, tournament, ongoing[court])
+                else:
+                    proposed_ids |= _render_continuous_free_court(
+                        st,
+                        tournament,
+                        court,
+                        queue,
+                        proposed_ids,
+                        match_counts,
+                    )
+
+    _render_continuous_queue(st, queue, match_counts)
+    _render_continuous_pauses(st, tournament)
+    _render_continuous_corrections(st, tournament)
+
+    st.subheader("Classement")
+    if tournament.mode == "badminton":
+        _render_badminton_tiebreakers(st)
+    render_ranking_table(st, st.session_state.ranking)
+    _render_badminton_export(
+        st,
+        configuration,
+        disabled=finished_count == 0,
+        export=lambda output_path: export_continuous_tournament(tournament, output_path),
+    )
+
+
+def _render_continuous_ongoing_match(st, tournament, rnd) -> None:
+    match = rnd.matches[0]
+    winner = render_match_card(
+        st,
+        f"{_court_title(tournament, match.court)} · match n°{rnd.number}",
+        match.team1,
+        match.team2,
+        result_key=f"continuous_winner_{rnd.number}",
+        compact=True,
+    )
+    validate_column, cancel_column = st.columns([3, 2])
+    if validate_column.button(
+        "Match terminé",
+        key=f"continuous_validate_{rnd.number}",
+        type="primary",
+        disabled=winner is None,
+        use_container_width=True,
+    ):
+        record_result(tournament, rnd.number, winner)
+        _start_next_continuous_match(st, tournament, match.court)
+        refresh_continuous_state(st)
+        st.rerun()
+    if cancel_column.button(
+        "Annuler",
+        help="Annuler ce match : les joueurs retournent dans la file d'attente.",
+        key=f"continuous_cancel_{rnd.number}",
+        use_container_width=True,
+    ):
+        cancel_match(tournament, rnd.number)
+        refresh_continuous_state(st)
+        st.rerun()
+
+
+def _start_next_continuous_match(st, tournament, court: int) -> None:
+    proposal = propose_match(tournament, court)
+    if proposal is None:
+        st.session_state.continuous_notice = (
+            f"{_court_title(tournament, court)} libéré : aucun match à lancer."
+        )
+        return
+    start_match(tournament, proposal)
+    st.session_state.continuous_notice = (
+        f"{_court_title(tournament, court)} : appelez {proposal.team1} contre {proposal.team2}."
+    )
+
+
+def _render_continuous_free_court(
+    st,
+    tournament,
+    court: int,
+    queue: list[Player],
+    excluded_ids: set[int],
+    match_counts: Counter,
+) -> set[int]:
+    skips = st.session_state.setdefault("continuous_skips", {})
+    proposal = propose_match(tournament, court, excluded_ids, skips.get(court, 0))
+    with st.container(border=True):
+        st.markdown(f"**{_court_title(tournament, court)}** · libre")
+        if proposal is None:
+            if tournament.target_matches is not None:
+                st.info("Rien à lancer ici : l'objectif se termine sur les autres terrains.")
+            else:
+                st.info("Pas assez de joueurs disponibles pour lancer un match.")
+            return set()
+
+        players_by_id = {player.id: player for player in tournament.players}
+        options = [player.id for player in queue]
+        proposed_ids = list(proposal.team1.ids() + proposal.team2.ids())
+        signature_key = f"continuous_proposal_{court}"
+        slot_keys = [f"continuous_slot_{court}_{slot}" for slot in range(4)]
+        if st.session_state.get(signature_key) != proposed_ids:
+            st.session_state[signature_key] = proposed_ids
+            for slot_key, player_id in zip(slot_keys, proposed_ids):
+                st.session_state[slot_key] = player_id
+        for slot_key, player_id in zip(slot_keys, proposed_ids):
+            if st.session_state.get(slot_key) not in options:
+                st.session_state[slot_key] = player_id
+
+        selected_ids = [st.session_state[slot_key] for slot_key in slot_keys]
+        st.markdown(
+            "**A** · "
+            + " + ".join(players_by_id[player_id].name for player_id in selected_ids[:2])
+            + "  \n**B** · "
+            + " + ".join(players_by_id[player_id].name for player_id in selected_ids[2:])
+        )
+        start_column, change_column = st.columns([3, 2])
+        start_clicked = start_column.button(
+            "Lancer",
+            key=f"continuous_start_{court}",
+            type="primary",
+            use_container_width=True,
+        )
+        with change_column.popover("Changer", use_container_width=True):
+            selected_ids = _render_continuous_player_choices(
+                st, options, slot_keys, players_by_id, match_counts
+            )
+            if st.button(
+                "Autre proposition",
+                key=f"continuous_reroll_{court}",
+                use_container_width=True,
+            ):
+                skips[court] = skips.get(court, 0) + 1
+                st.rerun()
+
+        if start_clicked:
+            chosen = [players_by_id[player_id] for player_id in selected_ids]
+            try:
+                start_match(
+                    tournament,
+                    Match(
+                        Team(chosen[0], chosen[1]),
+                        Team(chosen[2], chosen[3]),
+                        game=court_game(tournament, court),
+                        court=court,
+                    ),
+                )
+            except ValueError as error:
+                st.error(str(error))
+            else:
+                skips.pop(court, None)
+                st.session_state.continuous_notice = (
+                    f"{_court_title(tournament, court)} : appelez {chosen[0].name} + {chosen[1].name} "
+                    f"contre {chosen[2].name} + {chosen[3].name}."
+                )
+                refresh_continuous_state(st)
+                st.rerun()
+    return set(selected_ids)
+
+
+def _court_title(tournament, court: int) -> str:
+    if tournament.mode == "jeux_insolites":
+        return f"{court_game(tournament, court)} (atelier {court})"
+    return f"Terrain {court}"
+
+
+def _render_continuous_player_choices(
+    st,
+    options: list[int],
+    slot_keys: list[str],
+    players_by_id: dict,
+    match_counts: Counter,
+) -> list[int]:
+    st.caption("Remplacez un joueur absent ou indisponible. (n) = matchs joués.")
+    selected_ids = []
+    for team_index in range(2):
+        team_label = "Équipe A" if team_index == 0 else "Équipe B"
+        for slot in range(2):
+            selected_ids.append(st.selectbox(
+                f"{team_label} · joueur {slot + 1}",
+                options=options,
+                format_func=lambda player_id: (
+                    f"{players_by_id[player_id].name} ({match_counts[player_id]})"
+                ),
+                key=slot_keys[team_index * 2 + slot],
+            ))
+    return selected_ids
+
+
+def _render_continuous_balance(st, tournament, ongoing: dict) -> None:
+    players = active_players(tournament)
+    if not players:
+        return
+    finished = finished_match_counts(tournament)
+    lowest = min(finished[player.id] for player in players)
+    highest = max(finished[player.id] for player in players)
+    target = tournament.target_matches
+
+    extra_players = extra_match_player_count(tournament)
+    if target is not None and target_reached(tournament):
+        extra_text = (
+            f" {extra_players} joueur(s) en ont joué {target + 1} pour compléter le dernier match."
+            if extra_players
+            else ""
+        )
+        st.success(
+            f"Objectif atteint : tous les joueurs ont joué {target} matchs.{extra_text} "
+            "Vous pouvez arrêter le tournoi."
+        )
+    elif target is not None:
+        extra_text = (
+            f" {extra_players} joueur(s) en joueront {target + 1} pour compléter le "
+            "dernier match (un match occupe 4 places)."
+            if extra_players
+            else ""
+        )
+        st.info(
+            f"Fin à égalité en cours : {target} matchs par joueur. "
+            f"Encore {remaining_matches_to_target(tournament)} match(s) à lancer.{extra_text}"
+        )
+    elif lowest == highest and not ongoing:
+        st.success(f"Équilibre : tous les joueurs ont joué {lowest} match(s).")
+    else:
+        behind = [player.name for player in players if finished[player.id] == lowest]
+        behind_text = ", ".join(behind) if len(behind) <= 10 else f"{len(behind)} joueurs"
+        st.info(
+            f"Matchs terminés par joueur : de {lowest} à {highest}. "
+            f"À {lowest} match(s) : {behind_text}."
+        )
+
+    with st.expander("Terminer le tournoi à égalité de matchs", expanded=target is not None):
+        if target is not None:
+            if st.button("Annuler l'objectif", key="continuous_target_clear"):
+                set_target(tournament, None)
+                refresh_continuous_state(st)
+                st.rerun()
+            return
+        _render_continuous_target_choices(st, tournament)
+
+
+def _render_continuous_target_choices(st, tournament) -> None:
+    options = target_options(tournament)
+    st.caption(
+        "Choisissez combien de matchs chaque joueur aura joués à la fin. Seuls les "
+        "nombres donnant une égalité parfaite sont proposés. L'application ne lance "
+        "plus que les matchs nécessaires, puis laisse les terrains libres."
+    )
+    if options[0]["extra_players"]:
+        st.warning(
+            "Égalité parfaite impossible avec les joueurs en pause : quelques joueurs "
+            "feront un match de plus pour compléter le dernier match."
+        )
+    courts = tournament.courts or 1
+    columns = st.columns(len(options))
+    for index, (column, option) in enumerate(zip(columns, options)):
+        if column.button(
+            f"Tous à {option['target']} matchs",
+            key=f"continuous_target_{option['target']}",
+            type="primary" if index == 0 else "secondary",
+            use_container_width=True,
+        ):
+            _set_continuous_target(st, tournament, option["target"])
+        remaining = option["remaining_matches"]
+        detail = (
+            f"Encore {remaining} match(s) à lancer, environ {-(-remaining // courts)} "
+            "par terrain."
+        )
+        if option["extra_players"]:
+            detail += f" {option['extra_players']} joueur(s) avec un match de plus."
+        column.caption(detail)
+
+    with st.popover("Autre nombre"):
+        first_target = options[0]["target"]
+        target_value = st.number_input(
+            "Matchs par joueur",
+            min_value=1,
+            step=1,
+            value=first_target,
+            key=f"continuous_target_value_{first_target}",
+        )
+        if st.button("Valider", key="continuous_target_set"):
+            _set_continuous_target(st, tournament, int(target_value))
+
+
+def _set_continuous_target(st, tournament, target: int) -> None:
+    try:
+        set_target(tournament, target)
+    except ValueError as error:
+        st.error(str(error))
+        return
+    refresh_continuous_state(st)
+    st.rerun()
+
+
+def _render_continuous_queue(st, queue: list[Player], match_counts: Counter) -> None:
+    with st.expander(f"File d'attente ({len(queue)} joueurs)"):
+        if not queue:
+            st.caption("Tous les joueurs disponibles sont sur un terrain.")
+            return
+        st.caption(
+            "Priorité : le moins de matchs joués, puis l'attente la plus longue. "
+            "Entre parenthèses : matchs joués."
+        )
+        st.markdown(" · ".join(
+            f"{position}. {player.name} ({match_counts[player.id]})"
+            for position, player in enumerate(queue, start=1)
+        ))
+
+
+def _render_continuous_pauses(st, tournament) -> None:
+    players_by_id = {player.id: player for player in tournament.players}
+    if "continuous_paused" not in st.session_state:
+        st.session_state.continuous_paused = list(tournament.paused_players)
+
+    def update_paused_players() -> None:
+        tournament.paused_players = list(st.session_state.continuous_paused)
+        refresh_continuous_state(st)
+
+    with st.expander("Absences, blessures, retards : mettre des joueurs en pause"):
+        st.caption(
+            "Un joueur en pause n'est plus proposé. S'il est sur un terrain, "
+            "il termine d'abord son match. Retirez-le de la liste quand il revient."
+        )
+        st.multiselect(
+            "Joueurs en pause",
+            options=list(players_by_id),
+            format_func=lambda player_id: players_by_id[player_id].name,
+            key="continuous_paused",
+            on_change=update_paused_players,
+        )
+
+
+def _render_continuous_corrections(st, tournament) -> None:
+    done = finished_rounds(tournament)
+    if not done:
+        return
+    rounds_by_number = {rnd.number: rnd for rnd in done}
+    with st.expander("Corriger un résultat"):
+        number = st.selectbox(
+            "Match",
+            options=[rnd.number for rnd in reversed(done)],
+            format_func=lambda value: (
+                f"n°{value} · Terrain {rounds_by_number[value].matches[0].court} · "
+                f"{rounds_by_number[value].matches[0]}"
+            ),
+            key="continuous_fix_match",
+        )
+        match = rounds_by_number[number].matches[0]
+        winner = st.radio(
+            "Gagnant",
+            options=[1, 2],
+            format_func=lambda value: (
+                f"Équipe A ({match.team1})" if value == 1 else f"Équipe B ({match.team2})"
+            ),
+            index=match.winner - 1,
+            key=f"continuous_fix_winner_{number}",
+        )
+        if st.button("Enregistrer la correction", key="continuous_fix_save"):
+            record_result(tournament, number, winner)
+            refresh_continuous_state(st)
+            st.rerun()
+
+
+def refresh_continuous_state(st) -> None:
+    tournament = st.session_state.tournament
+    state = TournamentState.from_tournament(finished_tournament(tournament))
+    st.session_state.tournament_state = state
+    st.session_state.results = dict(state.known_results)
+    st.session_state.ranking = continuous_ranking_rows(tournament)
+    _auto_save(st)
+
+
+def clear_continuous_widgets(session_state) -> None:
+    for key in list(session_state.keys()):
+        if str(key).startswith("continuous_"):
+            del session_state[key]
