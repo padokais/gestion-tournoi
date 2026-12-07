@@ -93,6 +93,43 @@ def _cards(st, items: list[tuple[str, str, str]]) -> None:
                 st.markdown(f"**{title}**  \n{first}  \n*contre*  \n{second}")
 
 
+def _next_cards_html(items: list[tuple[str, str, str]]) -> str:
+    """Cartes 'prochains appelés' avec bordure rouge clignotante."""
+    if not items:
+        return ""
+    css = """
+<style>
+@keyframes pulse-red {
+  0%,100% { border-color:#e74c3c; box-shadow:0 0 8px rgba(231,76,60,.5); }
+  50%      { border-color:#ff0000; box-shadow:0 0 20px rgba(255,0,0,.85); }
+}
+.next-card {
+  border: 3px solid #e74c3c;
+  border-radius: 8px;
+  padding: 14px 18px;
+  animation: pulse-red 1.2s ease-in-out infinite;
+  background: #fff8f8;
+  flex: 1;
+  min-width: 160px;
+}
+.next-card .court { font-size:.85rem; color:#e74c3c; font-weight:bold;
+                    text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
+.next-card .team  { font-size:1.15rem; font-weight:bold; line-height:1.5; }
+.next-card .vs    { color:#888; font-size:.85rem; }
+.next-wrap        { display:flex; gap:16px; flex-wrap:wrap; margin-top:4px; }
+</style>"""
+    cards = ""
+    for title, t1, t2 in items:
+        cards += f"""
+<div class="next-card">
+  <div class="court">{title}</div>
+  <div class="team">{t1}</div>
+  <div class="vs">contre</div>
+  <div class="team">{t2}</div>
+</div>"""
+    return css + f'<div class="next-wrap">{cards}</div>'
+
+
 def _render_team_tournament(st, data: dict) -> None:
     from team_formats import (
         FORMAT_LABELS,
@@ -116,17 +153,22 @@ def _render_team_tournament(st, data: dict) -> None:
         )
         for game in games_on_court(tournament)
     ])
-    waiting = games_waiting(tournament)
-    if waiting:
-        st.markdown(
-            "**Prochains matchs :** "
-            + " · ".join(f"{tournament.label(g.team1)} – {tournament.label(g.team2)}" for g in waiting[:8])
-        )
     st.subheader("Classement")
     render_ranking_table(st, [
         {key: value for key, value in row.items() if not key.startswith("_")}
         for row in standings_rows(tournament)
     ])
+    waiting = games_waiting(tournament)
+    if waiting:
+        st.subheader("⬇️ Prochains appelés")
+        st.html(_next_cards_html([
+            (
+                f"Terrain {g.court}",
+                tournament.label(g.team1),
+                tournament.label(g.team2),
+            )
+            for g in waiting[:2]
+        ]))
 
 
 def _render_pool_tournament(st, data: dict) -> None:
@@ -162,8 +204,7 @@ def _render_pool_tournament(st, data: dict) -> None:
     if phase is None:
         return
 
-    all_matches = [(pool, m) for pool in phase.pools for m in pool.matches]
-    pending = [(pool, m) for pool, m in all_matches if not m.is_played]
+    pending = [(pool, m) for pool in phase.pools for m in pool.matches if not m.is_played]
     min_round = min((m.round_number or 0) for _, m in pending) if pending else 0
     current = [(pool, m) for pool, m in pending if (m.round_number or 0) == min_round]
     next_up = [(pool, m) for pool, m in pending if (m.round_number or 0) == min_round + 1][:2]
@@ -175,22 +216,21 @@ def _render_pool_tournament(st, data: dict) -> None:
             for pool, m in sorted(current, key=lambda x: x[1].court or 0)
         ])
 
-    if next_up:
-        st.subheader("⬇️ Prochains appelés")
-        _cards(st, [
-            (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label())
-            for pool, m in sorted(next_up, key=lambda x: x[1].court or 0)
-        ])
-
     st.subheader("Classements")
     for pool in phase.pools:
         st.markdown(f"**{pool.name}**")
-        from table_rendering import render_ranking_table
         standings = rank_pool(pool)
         render_ranking_table(st, [
             {"#": i + 1, "Équipe": s.team.label(), "V": s.wins, "D": s.losses, "+/-": s.point_diff}
             for i, s in enumerate(standings)
         ])
+
+    if next_up:
+        st.subheader("⬇️ Prochains appelés")
+        st.html(_next_cards_html([
+            (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label())
+            for pool, m in sorted(next_up, key=lambda x: x[1].court or 0)
+        ]))
 
 
 def _render_knockout_bracket(st, data: dict) -> None:
@@ -228,16 +268,8 @@ def _render_knockout_bracket(st, data: dict) -> None:
                 m.team1.label if m.team1 else "?",
                 m.team2.label if m.team2 else "?",
             )
-            for m in pending[:4]
+            for m in pending
         ])
-        if len(pending) > 2:
-            upcoming = pending[2:4]
-            if upcoming:
-                st.subheader("⬇️ Prochains appelés")
-                _cards(st, [
-                    (f"Match {m.position}", m.team1.label if m.team1 else "?", m.team2.label if m.team2 else "?")
-                    for m in upcoming
-                ])
 
 
 def _render_round_tournament(st, data: dict) -> None:
