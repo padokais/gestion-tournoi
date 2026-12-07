@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -91,9 +92,9 @@ def test_requirements_keep_legacy_numpy_bound_and_streamlit_sortables():
         for line in Path("requirements.txt").read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     }
+    names = {re.split(r"[<>=!~ ]", line, maxsplit=1)[0] for line in requirements}
     assert "numpy<2.4" in requirements
-    assert "streamlit" in requirements
-    assert "streamlit-sortables" in requirements
+    assert {"streamlit", "streamlit-sortables"} <= names
 
 
 def test_long_ranking_is_split_in_two_tables_keeping_last_place_color(monkeypatch):
