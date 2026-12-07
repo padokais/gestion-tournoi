@@ -8,10 +8,8 @@ quelques secondes. Rien n'y est modifiable.
 
 from __future__ import annotations
 
-import io
 import json
 from pathlib import Path
-import socket
 
 from table_rendering import render_ranking_table
 
@@ -21,80 +19,14 @@ REFRESH_SECONDS = 10
 MAX_CARDS_PER_ROW = 6
 
 
-def lan_addresses() -> list[str]:
-    """Adresses IPv4 du PC sur le réseau local (Wi-Fi, câble, partage de connexion)."""
-    addresses: list[str] = []
-    try:
-        # Aucun paquet n'est envoyé : on demande seulement au système quelle interface il utiliserait.
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.connect(("10.255.255.255", 1))
-            addresses.append(sock.getsockname()[0])
-    except OSError:
-        pass
-    try:
-        infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-    except OSError:
-        infos = []
-    addresses.extend(info[4][0] for info in infos)
-    usable = [ip for ip in addresses if not ip.startswith(("127.", "169.254.", "0."))]
-    return list(dict.fromkeys(usable))
-
-
-def is_remote_viewer(st) -> bool:
-    """Vrai pour un téléphone ou un autre appareil : il n'a accès qu'à l'écran public."""
-    ip = st.context.ip_address
-    if not isinstance(ip, str) or not ip:
-        return False
-    # Localhost (127.x ou ::1) = navigateur du PC de l'organisateur
-    if ip.startswith("127.") or ip == "::1":
-        return False
-    return ip not in lan_addresses()
-
-
-def public_url(port: int | None) -> str | None:
-    addresses = lan_addresses()
-    if not addresses or not port:
-        return None
-    return f"http://{addresses[0]}:{port}/?{PUBLIC_QUERY_KEY}={PUBLIC_QUERY_VALUE}"
-
-
-def qr_png(text: str, scale: int = 6) -> bytes:
-    import segno
-
-    buffer = io.BytesIO()
-    segno.make(text, error="m").save(buffer, kind="png", scale=scale, border=2)
-    return buffer.getvalue()
-
-
-def _server_port(st) -> int | None:
-    try:
-        return int(st.get_option("server.port"))
-    except (TypeError, ValueError, RuntimeError):
-        return None
-
-
 def render_public_link(st) -> None:
-    """Lien vers l'écran public et QR code pour les téléphones, dans l'écran du tournoi en cours."""
-    with st.popover("📱 Écran public"):
+    """Bouton vers l'écran public (vidéoprojecteur, second écran)."""
+    with st.popover("📺 Écran public"):
         st.link_button(
             "Ouvrir sur ce PC ↗",
             f"?{PUBLIC_QUERY_KEY}={PUBLIC_QUERY_VALUE}",
-            help="Matchs en cours, prochains appelés et classement, en lecture seule et mis à "
-            "jour automatiquement (vidéoprojecteur, second écran).",
-        )
-        url = public_url(_server_port(st))
-        if url is None:
-            st.warning(
-                "Pas de réseau : branchez le PC sur le Wi-Fi ou sur le partage de connexion "
-                "d'un téléphone, puis rouvrez ce menu."
-            )
-            return
-        st.image(qr_png(url), width=220)
-        st.caption(
-            f"À scanner avec l'appareil photo (iPhone ou Android) : `{url}`  \n"
-            "Le téléphone doit être sur le même réseau que ce PC. Il ne voit que l'écran "
-            "public : aucun score n'est modifiable depuis un téléphone. Sous Windows, "
-            "autorisez Tournoi dans le pare-feu (réseau privé) si la page ne s'ouvre pas."
+            help="Matchs en cours, prochains appelés et classement — lecture seule, "
+            "mis à jour automatiquement. À ouvrir en plein écran sur le projecteur.",
         )
 
 
@@ -148,11 +80,6 @@ def render_public_view(st) -> None:
         st.caption(f"Mise à jour automatique toutes les {REFRESH_SECONDS} secondes.")
 
     refresh()
-    if not is_remote_viewer(st):
-        # Sur le vidéoprojecteur : les joueurs scannent pour suivre sur leur téléphone.
-        url = public_url(_server_port(st))
-        if url:
-            st.image(qr_png(url), width=160, caption="Suivre sur votre téléphone")
 
 
 def _cards(st, items: list[tuple[str, str, str]]) -> None:

@@ -61,7 +61,7 @@ from app_paths import application_paths, is_frozen
 from continuous_ui import clear_continuous_widgets, render_continuous_app
 from knockout_ui import render_knockout_app, render_knockout_configuration_form
 from pool_ui import render_pool_app, render_pool_configuration_form
-from public_view import is_public_view, is_remote_viewer, render_public_link, render_public_view
+from public_view import is_public_view, render_public_link, render_public_view
 from ui_components import match_grid as _match_grid, render_match_card as _render_match_card
 from team_formats import FORMAT_LABELS as TEAM_FORMAT_LABELS
 from team_formats import TEAM_FORMATS, is_team_tournament_data, load_tournament_bytes
@@ -301,9 +301,8 @@ def render_app() -> None:
         layout="wide",
     )
     _apply_global_style(st)
-    if is_public_view(st) or is_remote_viewer(st):
-        # Écran des joueurs (et tout appareil autre que ce PC) : lecture seule, sans bouton
-        # pour quitter l'application.
+    if is_public_view(st):
+        # Écran public (vidéoprojecteur, second écran) : ?vue=public dans l'URL.
         render_public_view(st)
         return
     st.title("Gestionnaire de tournois")
