@@ -18,7 +18,6 @@ from pool_generator import (
 )
 from pool_models import (
     FixedTeam,
-    Pool,
     PoolMatch,
     PoolPhase,
     PoolPlayer,

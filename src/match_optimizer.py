@@ -1,7 +1,6 @@
 from collections import defaultdict
-from itertools import combinations
 
-from models import Team, Match, Round, Tournament
+from models import Team, Match, Tournament
 
 
 class MatchOptimizer:

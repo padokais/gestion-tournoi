@@ -463,7 +463,6 @@ POOL_STATE_SCHEMA_VERSION = 1
 
 def save_pool_tournament(tournament, path: str | Path | None = None) -> Path:
     """Sérialise un PoolTournament en JSON et retourne le chemin du fichier."""
-    from pool_models import PoolTournament
     if path is None:
         STATE_DIRECTORY.mkdir(parents=True, exist_ok=True)
         name_slug = re.sub(r"[^A-Za-z0-9]+", "_", (tournament.name or "poules")).strip("_")
@@ -488,7 +487,6 @@ def load_pool_tournament_bytes(content: bytes):
 
 
 def pool_tournament_to_dict(tournament) -> dict:
-    teams_by_id = {t.id: t for t in tournament.teams}
     return {
         "pool_schema_version": POOL_STATE_SCHEMA_VERSION,
         "saved_at": datetime.now(timezone.utc).isoformat(),

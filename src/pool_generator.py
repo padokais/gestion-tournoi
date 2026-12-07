@@ -13,7 +13,7 @@ from __future__ import annotations
 import random
 from itertools import count
 
-from pool_models import FixedTeam, Pool, PoolMatch, PoolPhase, PoolTournament
+from pool_models import FixedTeam, Pool, PoolMatch, PoolPhase
 
 
 _match_id = count(1)
