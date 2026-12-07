@@ -6,6 +6,28 @@ from config import GAMES, GAME_MATCH_COUNTS
 from models import Match, Player, Tournament
 
 
+class _GameCounts(dict):
+    """Compteur léger (copie en C) : une clé absente vaut 0 sans être ajoutée."""
+
+    def __missing__(self, key):
+        return 0
+
+
+def _repeat_penalty(count: int) -> int:
+    if count >= 4:
+        return 500
+    return {2: 2, 3: 50}.get(count, 0)
+
+
+# Variation du score partiel quand un joueur fait un jeu une fois de plus,
+# selon le nombre de fois où il l'a déjà fait (au-delà de 3 : plus de variation).
+# Le premier passage retire aussi la pénalité de jeu manquant (500).
+_PLAY_DELTA = tuple(
+    _repeat_penalty(played + 1) - _repeat_penalty(played) - (500 if played == 0 else 0)
+    for played in range(4)
+)
+
+
 class GameAllocator:
     EXACT_MATCH_LIMIT = 2
 
@@ -55,32 +77,9 @@ class GameAllocator:
         ]
 
         for rnd in tournament.rounds:
-            new_states = []
-
-            for state in states:
-                for games_for_round in self._round_game_candidates(
-                    rnd,
-                    state,
-                    target_counts,
-                    candidate_limit,
-                ):
-                    if not self._can_use_games(games_for_round, state["game_usage"], target_counts):
-                        continue
-
-                    next_state = self._apply_round_assignment(
-                        state,
-                        rnd,
-                        games_for_round,
-                        target_counts,
-                    )
-
-                    new_states.append(next_state)
-
-            if not new_states:
+            states = self._next_beam(states, rnd, target_counts, candidate_limit, beam_width)
+            if not states:
                 raise RuntimeError("Impossible d'affecter les jeux avec les contraintes actuelles.")
-
-            new_states.sort(key=lambda s: s["score"])
-            states = new_states[:beam_width]
 
         best = min(states, key=lambda s: self._final_score(s, tournament))
 
@@ -269,33 +268,117 @@ class GameAllocator:
 
         return True
 
+    def _next_beam(
+        self,
+        states: list[dict],
+        rnd,
+        target_counts: dict[str, int],
+        candidate_limit: int | None,
+        beam_width: int,
+    ) -> list[dict]:
+        """
+        Étend chaque état avec les jeux possibles pour ``rnd`` et garde les
+        ``beam_width`` meilleurs. Les candidats sont d'abord seulement notés ;
+        seuls les états conservés sont construits (même ordre, mêmes scores).
+        """
+        scored = []
+        for state in states:
+            for games_for_round in self._round_game_candidates(
+                rnd,
+                state,
+                target_counts,
+                candidate_limit,
+            ):
+                if not self._can_use_games(games_for_round, state["game_usage"], target_counts):
+                    continue
+                score = self._assignment_score(state, rnd, games_for_round, target_counts)
+                scored.append((score, state, games_for_round))
+        scored.sort(key=lambda item: item[0])
+        return [
+            self._apply_round_assignment(state, rnd, games_for_round, target_counts, score)
+            for score, state, games_for_round in scored[:beam_width]
+        ]
+
+    def _assignment_score(
+        self,
+        state: dict,
+        rnd,
+        games_for_round: tuple[str, ...],
+        target_counts: dict[str, int],
+    ) -> int:
+        """Score qu'aurait l'état après cette manche, sans le construire."""
+        get_usage = state["player_game_usage"].get
+        score = self._current_partial_score(state, target_counts)
+        new_player_penalty = len(self.games) * 500
+        play_delta = _PLAY_DELTA
+        added: dict[str, int] = {}
+        for match, game in zip(rnd.matches, games_for_round):
+            added[game] = added.get(game, 0) + 1
+            for player in (match.team1.player1, match.team1.player2, match.team2.player1, match.team2.player2):
+                previous = get_usage(player.id)
+                if previous is None:
+                    score += new_player_penalty + play_delta[0]
+                    continue
+                played = previous[game]
+                if played < 4:
+                    score += play_delta[played]
+        for game, count in added.items():
+            target = target_counts[game]
+            before = state["game_usage"][game]
+            score += 10_000 * (max(0, before + count - target) - max(0, before - target))
+        return score
+
     def _apply_round_assignment(
         self,
         state: dict,
         rnd,
         games_for_round: tuple[str, ...],
         target_counts: dict[str, int],
+        score: int | None = None,
     ) -> dict:
+        if score is None:
+            score = self._assignment_score(state, rnd, games_for_round, target_counts)
+        parent_usage = state["player_game_usage"]
         game_usage = state["game_usage"].copy()
 
-        player_game_usage = defaultdict(Counter)
-        for player_id, counter in state["player_game_usage"].items():
-            player_game_usage[player_id] = counter.copy()
-
+        # Seuls les compteurs des joueurs de la manche changent : les autres sont
+        # partagés avec l'état parent (jamais modifiés en place ensuite).
+        player_game_usage = defaultdict(_GameCounts, parent_usage)
+        touched: set[int] = set()
         for match, game in zip(rnd.matches, games_for_round):
             game_usage[game] += 1
 
             for player in self._players_in_match(match):
+                if player.id not in touched:
+                    touched.add(player.id)
+                    previous = parent_usage.get(player.id)
+                    player_game_usage[player.id] = (
+                        _GameCounts() if previous is None else _GameCounts(previous)
+                    )
                 player_game_usage[player.id][game] += 1
-
-        score = self._partial_score(game_usage, player_game_usage, target_counts)
 
         return {
             "assignments": state["assignments"] + [games_for_round],
             "game_usage": game_usage,
             "player_game_usage": player_game_usage,
             "score": score,
+            "_partial": (score, len(player_game_usage)),
         }
+
+    def _current_partial_score(self, state: dict, target_counts: dict[str, int]) -> int:
+        """
+        Score partiel de l'état tel qu'il est maintenant. Les lectures d'un
+        joueur absent ajoutent un compteur vide au defaultdict, qui compte comme
+        tous les jeux manquants : on en tient compte pour rester exact.
+        """
+        usage = state["player_game_usage"]
+        cached = state.get("_partial")
+        if cached is None:
+            score = self._partial_score(state["game_usage"], usage, target_counts)
+            state["_partial"] = (score, len(usage))
+            return score
+        score, known_entries = cached
+        return score + (len(usage) - known_entries) * len(self.games) * 500
 
     def _partial_score(
         self,

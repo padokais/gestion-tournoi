@@ -425,36 +425,9 @@ def _assign_games_with_state(
     ]
 
     for rnd in tournament.rounds:
-        new_states = []
-
-        for current_state in states:
-            for games_for_round in allocator._round_game_candidates(
-                rnd,
-                current_state,
-                remaining_targets,
-                candidate_limit,
-            ):
-                if not allocator._can_use_games(
-                    games_for_round,
-                    current_state["game_usage"],
-                    remaining_targets,
-                ):
-                    continue
-
-                new_states.append(
-                    allocator._apply_round_assignment(
-                        current_state,
-                        rnd,
-                        games_for_round,
-                        remaining_targets,
-                    )
-                )
-
-        if not new_states:
+        states = allocator._next_beam(states, rnd, remaining_targets, candidate_limit, beam_width)
+        if not states:
             raise RuntimeError("Impossible d'affecter les jeux avec l'état dynamique actuel.")
-
-        new_states.sort(key=lambda item: item["score"])
-        states = new_states[:beam_width]
 
     best = min(states, key=lambda item: allocator._final_score(item, tournament))
     for rnd, games_for_round in zip(tournament.rounds, best["assignments"]):
