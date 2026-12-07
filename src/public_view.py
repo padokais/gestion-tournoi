@@ -133,6 +133,10 @@ def render_public_view(st) -> None:
 
         if is_team_tournament_data(data):
             _render_team_tournament(st, data)
+        elif "pool_schema_version" in data:
+            _render_pool_tournament(st, data)
+        elif "knockout_version" in data:
+            _render_knockout_bracket(st, data)
         elif "schema_version" in data:
             _render_round_tournament(st, data)
         else:
@@ -192,6 +196,117 @@ def _render_team_tournament(st, data: dict) -> None:
         {key: value for key, value in row.items() if not key.startswith("_")}
         for row in standings_rows(tournament)
     ])
+
+
+def _render_pool_tournament(st, data: dict) -> None:
+    from state_persistence import load_pool_tournament_bytes
+    import json
+
+    try:
+        tournament = load_pool_tournament_bytes(json.dumps(data).encode())
+    except Exception:
+        st.info("Impossible de lire l'état du tournoi par poules.")
+        return
+
+    from pool_ranking import rank_pool
+
+    phase = tournament.current_phase or (tournament.phases[-1] if tournament.phases else None)
+    st.title(public_title(tournament.name or "Tournoi par poules", tournament.date))
+
+    if tournament.paused:
+        st.warning("⏸️ Tournoi en pause")
+        return
+
+    if tournament.is_complete:
+        from pool_ranking import final_rankings
+        st.success("Tournoi terminé.")
+        try:
+            for s in final_rankings(tournament)[:8]:
+                medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(s.rank, f"{s.rank}.")
+                st.markdown(f"### {medal} {s.team.label()}")
+        except Exception:
+            pass
+        return
+
+    if phase is None:
+        return
+
+    all_matches = [(pool, m) for pool in phase.pools for m in pool.matches]
+    pending = [(pool, m) for pool, m in all_matches if not m.is_played]
+    min_round = min((m.round_number or 0) for _, m in pending) if pending else 0
+    current = [(pool, m) for pool, m in pending if (m.round_number or 0) == min_round]
+    next_up = [(pool, m) for pool, m in pending if (m.round_number or 0) == min_round + 1][:2]
+
+    if current:
+        st.subheader("Matchs en cours")
+        _cards(st, [
+            (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label())
+            for pool, m in sorted(current, key=lambda x: x[1].court or 0)
+        ])
+
+    if next_up:
+        st.subheader("⬇️ Prochains appelés")
+        _cards(st, [
+            (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label())
+            for pool, m in sorted(next_up, key=lambda x: x[1].court or 0)
+        ])
+
+    st.subheader("Classements")
+    for pool in phase.pools:
+        st.markdown(f"**{pool.name}**")
+        from table_rendering import render_ranking_table
+        standings = rank_pool(pool)
+        render_ranking_table(st, [
+            {"#": i + 1, "Équipe": s.team.label(), "V": s.wins, "D": s.losses, "+/-": s.point_diff}
+            for i, s in enumerate(standings)
+        ])
+
+
+def _render_knockout_bracket(st, data: dict) -> None:
+    try:
+        from knockout_workflow import final_result
+        from state_persistence import knockout_bracket_from_dict
+        bracket = knockout_bracket_from_dict(data)
+    except Exception:
+        st.info("Impossible de lire l'état du tableau éliminatoire.")
+        return
+
+    st.title(public_title(bracket.name or "Tableau éliminatoire", bracket.date))
+
+    if bracket.paused:
+        st.warning("⏸️ Tournoi en pause")
+        return
+
+    if bracket.is_complete:
+        st.success("Tournoi terminé.")
+        res = final_result(bracket)
+        for medal, key in [("🥇", "winner"), ("🥈", "runner_up"), ("🥉", "third")]:
+            team = res.get(key)
+            if team:
+                st.markdown(f"### {medal} {team.label}")
+        return
+
+    from knockout_workflow import next_pending_matches
+    pending = next_pending_matches(bracket)
+    rnd_name = bracket.current_round.name if bracket.current_round else ""
+    if pending:
+        st.subheader(rnd_name)
+        _cards(st, [
+            (
+                f"Match {m.position}",
+                m.team1.label if m.team1 else "?",
+                m.team2.label if m.team2 else "?",
+            )
+            for m in pending[:4]
+        ])
+        if len(pending) > 2:
+            upcoming = pending[2:4]
+            if upcoming:
+                st.subheader("⬇️ Prochains appelés")
+                _cards(st, [
+                    (f"Match {m.position}", m.team1.label if m.team1 else "?", m.team2.label if m.team2 else "?")
+                    for m in upcoming
+                ])
 
 
 def _render_round_tournament(st, data: dict) -> None:

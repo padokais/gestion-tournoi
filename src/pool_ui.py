@@ -143,7 +143,7 @@ def render_pool_app(st, tournament) -> None:
     name = tournament.name or "Tournoi par poules"
     st.header(name)
 
-    btn_col1, btn_col2, btn_col3 = st.columns([2, 2, 3])
+    btn_col1, btn_col2, btn_col3, btn_col4, btn_col5 = st.columns([2, 2, 2, 2, 2])
     with btn_col1:
         if st.button("← Nouveau tournoi", key="pool_new_tournament"):
             st.session_state.pop("pool_tournament", None)
@@ -169,6 +169,30 @@ def render_pool_app(st, tournament) -> None:
             )
         except Exception as e:
             st.caption(f"Export indisponible : {e}")
+    with btn_col4:
+        try:
+            from html_export import export_pool_tournament_to_html
+            html_str = export_pool_tournament_to_html(tournament)
+            fname_html = f"{(tournament.name or 'tournoi_poules').replace(' ', '_')}.html"
+            st.download_button(
+                "🖨️ Exporter HTML",
+                data=html_str.encode("utf-8"),
+                file_name=fname_html,
+                mime="text/html",
+                key="pool_export_html",
+            )
+        except Exception as e:
+            st.caption(f"Export HTML indisponible : {e}")
+    with btn_col5:
+        pause_label = "▶️ Reprendre" if tournament.paused else "⏸️ Pause"
+        if st.button(pause_label, key="pool_pause"):
+            tournament.paused = not tournament.paused
+            _autosave(tournament)
+            st.rerun()
+
+    if tournament.paused:
+        st.warning("⏸️ Tournoi en pause — les matchs sont suspendus.")
+        return
 
     phase = tournament.current_phase
     phase_number = phase.number if phase else len(tournament.phases)
@@ -324,6 +348,7 @@ def _render_single_match(st, tournament, match) -> None:
         with col2:
             if st.button("✏️", key=f"pool_edit_{match.id}", help="Modifier le score"):
                 reset_match_score(tournament, match.id)
+                _autosave(tournament)
                 st.rerun()
     else:
         st.markdown(
@@ -348,6 +373,7 @@ def _render_single_match(st, tournament, match) -> None:
                 if error:
                     st.error(error)
                 else:
+                    _autosave(tournament)
                     st.rerun()
 
 
@@ -396,3 +422,11 @@ def _render_final_standings(st, tournament) -> None:
         html += "<tr>" + "".join(f"<td style='border:1px solid #ddd;padding:6px;text-align:center'>{v}</td>" for v in row) + "</tr>"
     html += "</table>"
     st.html(html)
+
+
+def _autosave(tournament) -> None:
+    """Sauvegarde silencieuse pour mettre à jour l'écran public."""
+    try:
+        save_pool_tournament(tournament)
+    except Exception:
+        pass

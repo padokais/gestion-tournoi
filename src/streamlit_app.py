@@ -59,6 +59,7 @@ from unusual_games_workflow import (
 from table_rendering import render_ranking_table, table_backend
 from app_paths import application_paths, is_frozen
 from continuous_ui import clear_continuous_widgets, render_continuous_app
+from knockout_ui import render_knockout_app, render_knockout_configuration_form
 from pool_ui import render_pool_app, render_pool_configuration_form
 from public_view import is_public_view, is_remote_viewer, render_public_link, render_public_view
 from ui_components import match_grid as _match_grid, render_match_card as _render_match_card
@@ -82,6 +83,7 @@ USER_MODE_LABELS = {
     "jeux_insolites": "Jeux insolites",
     "badminton": "Badminton",
     "poules": "Tournoi par poules",
+    "elimination": "Tableau éliminatoire",
     **TEAM_FORMAT_LABELS,
 }
 
@@ -314,6 +316,12 @@ def render_app() -> None:
     if st.session_state.get("pool_tournament") is not None:
         render_pool_app(st, st.session_state.pool_tournament)
         return
+
+    # Mode éliminatoire : stocké dans knockout_bracket
+    if st.session_state.get("knockout_bracket") is not None:
+        render_knockout_app(st, st.session_state.knockout_bracket)
+        return
+
     if st.session_state.get(TEAM_TOURNAMENT_KEY) is not None:
         render_team_tournament(st, st.session_state[TEAM_TOURNAMENT_KEY])
         return
@@ -485,6 +493,9 @@ def _render_configuration_form(st) -> None:
 
     if mode == "poules":
         render_pool_configuration_form(st)
+        return
+    if mode == "elimination":
+        render_knockout_configuration_form(st)
         return
     if mode in TEAM_FORMATS:
         render_team_format_form(st, mode)

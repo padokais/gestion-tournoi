@@ -119,6 +119,7 @@ class PoolTournament:
     name: str | None = None
     date: str | None = None
     finished: bool = False
+    paused: bool = False
 
     @property
     def players(self) -> list[PoolPlayer]:

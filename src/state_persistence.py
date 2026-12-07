@@ -498,6 +498,7 @@ def pool_tournament_to_dict(tournament) -> dict:
         "date": tournament.date,
         "courts": tournament.courts,
         "finished": tournament.finished,
+        "paused": tournament.paused,
         "score_config": {
             "target": tournament.score_config.target,
             "min_lead": tournament.score_config.min_lead,
@@ -600,4 +601,102 @@ def pool_tournament_from_dict(data: dict):
         name=data.get("name"),
         date=data.get("date"),
         finished=bool(data.get("finished", False)),
+        paused=bool(data.get("paused", False)),
     )
+
+
+# ---------------------------------------------------------------------------
+# Sauvegarde du tableau éliminatoire (knockout)
+# ---------------------------------------------------------------------------
+
+KNOCKOUT_VERSION = 1
+
+
+def knockout_bracket_to_dict(bracket) -> dict:
+    from knockout_models import KnockoutBracket
+    return {
+        "knockout_version": KNOCKOUT_VERSION,
+        "name": bracket.name,
+        "date": bracket.date,
+        "courts": bracket.courts,
+        "finished": bracket.finished,
+        "paused": bracket.paused,
+        "score_config": {
+            "target": bracket.score_config.target,
+            "min_lead": bracket.score_config.min_lead,
+            "max_score": bracket.score_config.max_score,
+        },
+        "teams": [{"id": t.id, "label": t.label} for t in bracket.teams],
+        "rounds": [
+            {
+                "number": r.number,
+                "name": r.name,
+                "matches": [
+                    {
+                        "id": m.id,
+                        "round_number": m.round_number,
+                        "position": m.position,
+                        "team1_id": m.team1.id if m.team1 else None,
+                        "team2_id": m.team2.id if m.team2 else None,
+                        "score1": m.score1,
+                        "score2": m.score2,
+                        "is_bye": m.is_bye,
+                    }
+                    for m in r.matches
+                ],
+            }
+            for r in bracket.rounds
+        ],
+    }
+
+
+def knockout_bracket_from_dict(data: dict):
+    from knockout_models import KnockoutBracket, KnockoutMatch, KnockoutRound, KnockoutTeam
+    from pool_models import ScoreConfig
+
+    teams_by_id = {t["id"]: KnockoutTeam(id=t["id"], label=t["label"]) for t in data["teams"]}
+    sc = data.get("score_config") or {}
+    rounds = []
+    for rd in data["rounds"]:
+        matches = [
+            KnockoutMatch(
+                id=m["id"],
+                round_number=m["round_number"],
+                position=m["position"],
+                team1=teams_by_id.get(m["team1_id"]) if m.get("team1_id") is not None else None,
+                team2=teams_by_id.get(m["team2_id"]) if m.get("team2_id") is not None else None,
+                score1=m.get("score1"),
+                score2=m.get("score2"),
+                is_bye=bool(m.get("is_bye", False)),
+            )
+            for m in rd["matches"]
+        ]
+        rounds.append(KnockoutRound(number=rd["number"], name=rd["name"], matches=matches))
+    return KnockoutBracket(
+        teams=list(teams_by_id.values()),
+        rounds=rounds,
+        courts=int(data["courts"]),
+        score_config=ScoreConfig(
+            target=int(sc.get("target", 15)),
+            min_lead=int(sc.get("min_lead", 2)),
+            max_score=int(sc.get("max_score", 21)),
+        ),
+        name=data.get("name"),
+        date=data.get("date"),
+        finished=bool(data.get("finished", False)),
+        paused=bool(data.get("paused", False)),
+    )
+
+
+def save_knockout_bracket(bracket, path=None) -> "Path":
+    import json
+    STATE_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    if path is None:
+        name_slug = (bracket.name or "knockout").replace(" ", "_").lower()
+        path = STATE_DIRECTORY / f"{name_slug}_{bracket.date or 'sans_date'}_knockout.json"
+    path = Path(path)
+    path.write_text(
+        json.dumps(knockout_bracket_to_dict(bracket), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return path
