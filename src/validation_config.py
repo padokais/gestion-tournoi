@@ -28,16 +28,20 @@ def validate_configuration(
     tournament_courts: int | None = None,
     tournament_rounds: int | None = None,
     absences: list[dict] | None = None,
+    continuous: bool = False,
 ) -> None:
+    """``continuous`` : rotation continue, sans planning de manches (limite haute du badminton)."""
     errors = []
     cleaned_players = [player.strip() for player in players]
     cleaned_games = [game.strip() for game in games]
 
-    _validate_players(cleaned_players, tournament_mode, errors)
+    _validate_players(cleaned_players, tournament_mode, errors, continuous)
     _validate_tournament_mode(tournament_mode, errors)
     _validate_tournament_courts(tournament_mode, tournament_courts, errors)
     _validate_tournament_rounds(tournament_rounds, errors)
-    if tournament_mode == "jeux_insolites":
+    if tournament_mode == "jeux_insolites" and continuous:
+        _validate_game_names(cleaned_games, errors)
+    elif tournament_mode == "jeux_insolites":
         _validate_games(
             cleaned_players,
             cleaned_games,
@@ -93,6 +97,7 @@ def _validate_players(
     players: list[str],
     tournament_mode: str,
     errors: list[str],
+    continuous: bool = False,
 ) -> None:
     if not players:
         errors.append("la liste PLAYERS ne doit pas être vide.")
@@ -119,11 +124,22 @@ def _validate_players(
 
     max_players = (
         MAX_BADMINTON_PLAYERS
-        if tournament_mode == "badminton"
+        if tournament_mode == "badminton" or continuous
         else MAX_PLAYERS
     )
     if len(players) > max_players:
         errors.append(f"le tournoi doit contenir au maximum {max_players} joueurs.")
+
+
+def _validate_game_names(games: list[str], errors: list[str]) -> None:
+    """Rotation continue : chaque jeu est un atelier, sans quota par manche."""
+    if not games:
+        errors.append("la liste GAMES ne doit pas être vide.")
+        return
+    if any(not game for game in games):
+        errors.append("les noms des jeux ne doivent pas être vides.")
+    for game in sorted({game for game in games if game and games.count(game) > 1}):
+        errors.append(f'le jeu "{game}" est présent plusieurs fois.')
 
 
 def _validate_games(

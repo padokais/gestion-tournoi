@@ -108,6 +108,7 @@ def build_streamlit_config(
         tournament_courts=courts if mode == "badminton" else None,
         tournament_rounds=round_count,
         absences=parsed_absences,
+        continuous=continuous,
     )
 
     return StreamlitTournamentConfig(
