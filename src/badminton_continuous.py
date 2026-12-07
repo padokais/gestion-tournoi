@@ -7,6 +7,8 @@ sans vainqueur correspond donc à un match en cours sur son terrain.
 from collections import Counter
 from dataclasses import replace
 from itertools import combinations
+from statistics import median
+import time
 
 from models import Match, Player, Round, Team, Tournament
 from strategies import get_strategy
@@ -42,6 +44,9 @@ def create_continuous_tournament(
         for number, match in enumerate(tournament.rounds[0].matches, start=1)
     ]
     tournament.rotation = CONTINUOUS_ROTATION
+    started = time.time()
+    for rnd in tournament.rounds:
+        rnd.started_at = started
     if games:
         tournament.mode = "jeux_insolites"
         tournament.game_order = list(games)
@@ -285,6 +290,7 @@ def start_match(tournament: Tournament, match: Match) -> Round:
         number=max((rnd.number for rnd in tournament.rounds), default=0) + 1,
         teams=[match.team1, match.team2],
         matches=[match],
+        started_at=time.time(),
     )
     tournament.rounds.append(new_round)
     return new_round
@@ -293,7 +299,29 @@ def start_match(tournament: Tournament, match: Match) -> Round:
 def record_result(tournament: Tournament, match_number: int, winner: int) -> None:
     if winner not in (1, 2):
         raise ValueError("Le gagnant doit être Équipe A ou Équipe B.")
-    _round_by_number(tournament, match_number).matches[0].winner = winner
+    rnd = _round_by_number(tournament, match_number)
+    rnd.matches[0].winner = winner
+    if rnd.finished_at is None:  # une correction ultérieure ne change pas la durée
+        rnd.finished_at = time.time()
+
+
+def average_match_minutes(tournament: Tournament) -> float | None:
+    """Durée médiane d'un match terminé (en minutes), si elle est connue."""
+    durations = [
+        (rnd.finished_at - rnd.started_at) / 60
+        for rnd in tournament.rounds
+        if rnd.started_at is not None and rnd.finished_at is not None and rnd.finished_at > rnd.started_at
+    ]
+    return median(durations) if durations else None
+
+
+def estimated_minutes(tournament: Tournament, match_count: int) -> int | None:
+    """Temps estimé pour jouer ``match_count`` matchs sur tous les terrains."""
+    average = average_match_minutes(tournament)
+    if average is None or not tournament.courts:
+        return None
+    waves = -(-match_count // tournament.courts)
+    return round(waves * average)
 
 
 def cancel_match(tournament: Tournament, match_number: int) -> None:

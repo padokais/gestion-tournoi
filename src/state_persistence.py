@@ -332,6 +332,8 @@ def round_to_dict(rnd: Round) -> dict:
         "matches": [match_to_dict(match) for match in rnd.matches],
         "resting_players": [player.id for player in rnd.resting_players],
         "absent_players": [player.id for player in rnd.absent_players],
+        "started_at": rnd.started_at,
+        "finished_at": rnd.finished_at,
     }
 
 
@@ -348,6 +350,8 @@ def round_from_dict(data: dict, players_by_id: dict[int, Player]) -> Round:
             _player_by_id(players_by_id, int(player_id))
             for player_id in data.get("absent_players") or []
         ],
+        started_at=data.get("started_at"),
+        finished_at=data.get("finished_at"),
     )
 
 

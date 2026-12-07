@@ -6,6 +6,8 @@ from collections import Counter
 
 from badminton_continuous import (
     active_players,
+    average_match_minutes,
+    estimated_minutes,
     cancel_match,
     court_game,
     extra_match_player_count,
@@ -57,9 +59,12 @@ def render_continuous_app(st, tournament, configuration) -> None:
     match_counts = started_match_counts(tournament)
     finished_count = len(finished_rounds(tournament))
 
+    average = average_match_minutes(tournament)
+    duration = f" · match moyen **{round(average)} min**" if average is not None else ""
     st.markdown(
         f"**{finished_count}** matchs terminés · **{len(ongoing)}** en cours · "
         f"**{len(queue)}** joueurs en attente · **{len(tournament.paused_players)}** en pause"
+        + duration
     )
     _render_continuous_balance(st, tournament, ongoing)
 
@@ -357,6 +362,9 @@ def _render_continuous_target_choices(st, tournament) -> None:
             f"Encore {remaining} match(s) à lancer, environ {-(-remaining // courts)} "
             "par terrain."
         )
+        minutes = estimated_minutes(tournament, remaining)
+        if minutes is not None:
+            detail += f" Fin dans ≈ {_duration_text(minutes)}."
         if option["extra_players"]:
             detail += f" {option['extra_players']} joueur(s) avec un match de plus."
         column.caption(detail)
@@ -372,6 +380,12 @@ def _render_continuous_target_choices(st, tournament) -> None:
         )
         if st.button("Valider", key="continuous_target_set"):
             _set_continuous_target(st, tournament, int(target_value))
+
+
+def _duration_text(minutes: int) -> str:
+    if minutes < 60:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60:02d}"
 
 
 def _set_continuous_target(st, tournament, target: int) -> None:

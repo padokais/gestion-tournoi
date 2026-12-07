@@ -57,6 +57,9 @@ class Round:
     matches: list[Match] = field(default_factory=list)
     resting_players: list[Player] = field(default_factory=list)
     absent_players: list[Player] = field(default_factory=list)
+    # Rotation continue : début et fin du match (secondes depuis l'époque Unix).
+    started_at: float | None = None
+    finished_at: float | None = None
 
 
 @dataclass
