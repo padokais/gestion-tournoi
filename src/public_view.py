@@ -17,6 +17,7 @@ PUBLIC_QUERY_KEY = "vue"
 PUBLIC_QUERY_VALUE = "public"
 REFRESH_SECONDS = 10
 MAX_CARDS_PER_ROW = 6
+_NEW_MATCH_WINDOW = 60  # secondes pendant lesquelles un match clignote
 
 
 def render_public_link(st) -> None:
@@ -82,52 +83,59 @@ def render_public_view(st) -> None:
     refresh()
 
 
-def _cards(st, items: list[tuple[str, str, str]]) -> None:
-    """Cartes en lecture seule : (titre, équipe A, équipe B)."""
-    if not items:
-        return
-    per_row = min(MAX_CARDS_PER_ROW, len(items))
-    for start in range(0, len(items), per_row):
-        for column, (title, first, second) in zip(st.columns(per_row), items[start:start + per_row]):
-            with column.container(border=True):
-                st.markdown(f"**{title}**  \n{first}  \n*contre*  \n{second}")
+
+def _is_new(started_at: float | None) -> bool:
+    """Vrai si le match a démarré il y a moins de `_NEW_MATCH_WINDOW` secondes."""
+    import time
+    return started_at is not None and (time.time() - started_at) < _NEW_MATCH_WINDOW
 
 
-def _next_cards_html(items: list[tuple[str, str, str]]) -> str:
-    """Cartes 'prochains appelés' avec bordure rouge clignotante."""
-    if not items:
-        return ""
-    css = """
+_CARDS_CSS = """
 <style>
 @keyframes pulse-red {
   0%,100% { border-color:#e74c3c; box-shadow:0 0 8px rgba(231,76,60,.5); }
-  50%      { border-color:#ff0000; box-shadow:0 0 20px rgba(255,0,0,.85); }
+  50%      { border-color:#ff0000; box-shadow:0 0 22px rgba(255,0,0,.9); }
 }
-.next-card {
-  border: 3px solid #e74c3c;
+.pub-card {
+  border: 2px solid #ddd;
   border-radius: 8px;
   padding: 14px 18px;
-  animation: pulse-red 1.2s ease-in-out infinite;
-  background: #fff8f8;
+  background: #fff;
   flex: 1;
   min-width: 160px;
 }
-.next-card .court { font-size:.85rem; color:#e74c3c; font-weight:bold;
-                    text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
-.next-card .team  { font-size:1.15rem; font-weight:bold; line-height:1.5; }
-.next-card .vs    { color:#888; font-size:.85rem; }
-.next-wrap        { display:flex; gap:16px; flex-wrap:wrap; margin-top:4px; }
+.pub-card.blink {
+  border: 3px solid #e74c3c;
+  background: #fff8f8;
+  animation: pulse-red 1.0s ease-in-out infinite;
+}
+.pub-card .court { font-size:.85rem; color:#555; font-weight:bold;
+                   text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
+.pub-card.blink .court { color:#e74c3c; }
+.pub-card .team  { font-size:1.15rem; font-weight:bold; line-height:1.5; }
+.pub-card .vs    { color:#888; font-size:.85rem; }
+.pub-wrap        { display:flex; gap:16px; flex-wrap:wrap; margin-top:4px; }
 </style>"""
+
+
+def _cards_html(items: list[tuple[str, str, str, bool]]) -> str:
+    """Cartes HTML. items = (titre, équipe1, équipe2, blink).
+    blink=True → bordure rouge clignotante (match venant de démarrer).
+    """
+    if not items:
+        return ""
     cards = ""
-    for title, t1, t2 in items:
-        cards += f"""
-<div class="next-card">
-  <div class="court">{title}</div>
-  <div class="team">{t1}</div>
-  <div class="vs">contre</div>
-  <div class="team">{t2}</div>
-</div>"""
-    return css + f'<div class="next-wrap">{cards}</div>'
+    for title, t1, t2, blink in items:
+        cls = "pub-card blink" if blink else "pub-card"
+        cards += (
+            f'<div class="{cls}">'
+            f'<div class="court">{title}</div>'
+            f'<div class="team">{t1}</div>'
+            f'<div class="vs">contre</div>'
+            f'<div class="team">{t2}</div>'
+            f"</div>"
+        )
+    return _CARDS_CSS + f'<div class="pub-wrap">{cards}</div>'
 
 
 def _render_team_tournament(st, data: dict) -> None:
@@ -145,14 +153,15 @@ def _render_team_tournament(st, data: dict) -> None:
     st.title(public_title(tournament.name or FORMAT_LABELS[tournament.format], tournament.date))
     if is_finished(tournament):
         st.success("Tournoi terminé.")
-    _cards(st, [
+    st.html(_cards_html([
         (
             f"Terrain {game.court} · {round_label(tournament, game.bracket, game.round)}",
             tournament.label(game.team1),
             tournament.label(game.team2),
+            _is_new(game.started_at),
         )
         for game in games_on_court(tournament)
-    ])
+    ]))
     st.subheader("Classement")
     render_ranking_table(st, [
         {key: value for key, value in row.items() if not key.startswith("_")}
@@ -161,12 +170,8 @@ def _render_team_tournament(st, data: dict) -> None:
     waiting = games_waiting(tournament)
     if waiting:
         st.subheader("⬇️ Prochains appelés")
-        st.html(_next_cards_html([
-            (
-                f"Terrain {g.court}",
-                tournament.label(g.team1),
-                tournament.label(g.team2),
-            )
+        st.html(_cards_html([
+            (f"Terrain {g.court}", tournament.label(g.team1), tournament.label(g.team2), False)
             for g in waiting[:2]
         ]))
 
@@ -211,10 +216,10 @@ def _render_pool_tournament(st, data: dict) -> None:
 
     if current:
         st.subheader("Matchs en cours")
-        _cards(st, [
-            (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label())
+        st.html(_cards_html([
+            (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label(), False)
             for pool, m in sorted(current, key=lambda x: x[1].court or 0)
-        ])
+        ]))
 
     st.subheader("Classements")
     for pool in phase.pools:
@@ -227,8 +232,8 @@ def _render_pool_tournament(st, data: dict) -> None:
 
     if next_up:
         st.subheader("⬇️ Prochains appelés")
-        st.html(_next_cards_html([
-            (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label())
+        st.html(_cards_html([
+            (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label(), False)
             for pool, m in sorted(next_up, key=lambda x: x[1].court or 0)
         ]))
 
@@ -262,14 +267,15 @@ def _render_knockout_bracket(st, data: dict) -> None:
     rnd_name = bracket.current_round.name if bracket.current_round else ""
     if pending:
         st.subheader(rnd_name)
-        _cards(st, [
+        st.html(_cards_html([
             (
                 f"Match {m.position}",
                 m.team1.label if m.team1 else "?",
                 m.team2.label if m.team2 else "?",
+                False,
             )
             for m in pending
-        ])
+        ]))
 
 
 def _render_round_tournament(st, data: dict) -> None:
@@ -281,37 +287,38 @@ def _render_round_tournament(st, data: dict) -> None:
     st.title(public_title(tournament.name, tournament.date))
     if is_continuous(tournament):
         workshops = tournament.mode == "jeux_insolites"
+        ongoing = sorted(ongoing_matches(tournament).items())
         st.subheader("Ateliers en cours" if workshops else "Matchs en cours")
-        _cards(st, [
+        st.html(_cards_html([
             (
                 f"{court_game(tournament, court)} (atelier {court})" if workshops else f"Terrain {court}",
                 str(rnd.matches[0].team1),
                 str(rnd.matches[0].team2),
+                _is_new(rnd.started_at),
             )
-            for court, rnd in sorted(ongoing_matches(tournament).items())
-        ])
-        # Prochains appelés : simuler les 2 prochains matchs via propose_match
+            for court, rnd in ongoing
+        ]))
         from badminton_continuous import propose_match
-        next_matches: list[tuple[str, str, str]] = []
+        next_matches: list[tuple[str, str, str, bool]] = []
         excluded: set[int] = set()
         for i in range(2):
             proposal = propose_match(tournament, 1, excluded_ids=excluded)
             if proposal is None:
                 break
-            next_matches.append((f"Prochain match {i + 1}", str(proposal.team1), str(proposal.team2)))
+            next_matches.append((f"Prochain match {i + 1}", str(proposal.team1), str(proposal.team2), False))
             excluded |= set(proposal.team1.ids()) | set(proposal.team2.ids())
         if next_matches:
             st.subheader("⬇️ Prochains appelés")
-            st.html(_next_cards_html(next_matches))
+            st.html(_cards_html(next_matches))
     else:
         played = len(state["played_rounds"])
         if played < len(tournament.rounds):
             current = tournament.rounds[played]
             st.subheader(f"Manche {current.number}")
-            _cards(st, [
-                (match.game or f"Terrain {match.court or index}", str(match.team1), str(match.team2))
+            st.html(_cards_html([
+                (match.game or f"Terrain {match.court or index}", str(match.team1), str(match.team2), False)
                 for index, match in enumerate(current.matches, start=1)
-            ])
+            ]))
             resting = [player.name for player in current.resting_players]
             if resting:
                 st.caption("Au repos : " + ", ".join(resting))
