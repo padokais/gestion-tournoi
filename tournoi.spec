@@ -20,7 +20,7 @@ project_hidden = [
     for path in Path("src").glob("*.py")
     if path.stem not in {"launcher"}
 ]
-project_hidden += ["strategies", "strategies.base", "strategies.badminton", "strategies.jeux_insolites"]
+project_hidden += ["segno", "strategies", "strategies.base", "strategies.badminton", "strategies.jeux_insolites"]
 
 a = Analysis(
     ["src/launcher.py"],

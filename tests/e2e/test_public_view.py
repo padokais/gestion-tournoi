@@ -72,3 +72,38 @@ def test_public_view_follows_continuous_badminton(monkeypatch, tmp_path):
 def test_public_title_shows_name_and_french_date():
     assert public_title("tournoi interne", "2026-12-13") == "Tournoi interne · 13/12/2026"
     assert public_title(None, None) == "Tournoi"
+
+
+def test_qr_code_points_phones_to_the_public_screen(monkeypatch):
+    import public_view
+
+    monkeypatch.setattr(public_view, "lan_addresses", lambda: ["192.168.1.20"])
+    url = public_view.public_url(8501)
+    assert url == "http://192.168.1.20:8501/?vue=public"
+    assert public_view.qr_png(url).startswith(b"\x89PNG")
+
+    monkeypatch.setattr(public_view, "lan_addresses", lambda: [])
+    assert public_view.public_url(8501) is None
+
+
+def test_only_this_pc_reaches_the_organiser_screens(monkeypatch):
+    import public_view
+
+    class Context:
+        ip_address = None
+
+    class FakeSt:
+        context = Context()
+
+    monkeypatch.setattr(public_view, "lan_addresses", lambda: ["192.168.1.20"])
+    assert not public_view.is_remote_viewer(FakeSt)
+    FakeSt.context.ip_address = "192.168.1.20"  # le PC lui-même, par son adresse réseau
+    assert not public_view.is_remote_viewer(FakeSt)
+    FakeSt.context.ip_address = "192.168.1.42"  # un téléphone
+    assert public_view.is_remote_viewer(FakeSt)
+
+
+def test_lan_addresses_never_returns_loopback():
+    import public_view
+
+    assert all(not ip.startswith("127.") for ip in public_view.lan_addresses())
