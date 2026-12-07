@@ -185,3 +185,23 @@ def test_pools_then_final_bracket(monkeypatch, tmp_path):
             app = app.button("tf_next").click().run()
     assert is_finished(tournament)
     assert [tab.label for tab in app.tabs][:2] == ["Tableau principal", "Consolante"]
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_forfeit_and_melee_pause_from_the_screen(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path, "championnat")
+    app.text_area("tf_teams_text").set_value("A1, A2, A3\nB1, B2, B3\nC1, C2, C3\nD1, D2, D3").run()
+    app = app.button("tf_launch").click().run()
+    app.selectbox("tf_forfeit_team").set_value(2).run()
+    app = app.button("tf_forfeit").click().run()
+    assert not list(app.exception)
+    assert any("déclare forfait : 3 match(s)" in e.value for e in app.success)
+
+    melee = _app(monkeypatch, tmp_path, "melee")
+    melee.text_area("tf_players_text").set_value("\n".join(f"J{i}" for i in range(1, 13))).run()
+    melee = melee.button("tf_launch").click().run()
+    melee.multiselect("tf_paused").set_value([1]).run()
+    melee = melee.button("tf_apply_pauses").click().run()
+    assert not list(melee.exception)
+    assert melee.session_state.team_tournament.absent == [1]

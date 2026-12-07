@@ -25,6 +25,7 @@ from team_formats import (
     can_start_next_round,
     clear_score,
     create_team_tournament,
+    declare_forfeit,
     draw_random_teams,
     export_to_bytes,
     games_on_court,
@@ -42,6 +43,7 @@ from team_formats import (
     round_label,
     rounds,
     save_tournament,
+    set_melee_paused,
     settings_to_yaml_data,
     standings_rows,
     start_next_round,
@@ -497,6 +499,8 @@ def render_team_tournament(st, tournament) -> None:
                 st.rerun()
 
     _render_byes(st, tournament)
+    if not finished:
+        _render_absences(st, tournament)
     _render_results(st, tournament)
     _render_standings(st, tournament)
 
@@ -621,6 +625,74 @@ def _next_call_notice(tournament, finished_game) -> str:
         f"Résultat enregistré : {result}. Terrain {replacement.court} : appelez "
         f"{tournament.label(replacement.team1)} contre {tournament.label(replacement.team2)}."
     )
+
+
+def _render_absences(st, tournament) -> None:
+    absent = [tournament.label(entrant_id) for entrant_id in tournament.absent]
+    if tournament.format == FORMAT_MELEE:
+        title = "Absences, pauses, retours" + (f" ({len(absent)} en pause)" if absent else "")
+        with st.expander(title):
+            st.caption(
+                "Un joueur en pause n'est plus tiré aux parties suivantes ; la partie en "
+                "cours n'est pas modifiée. Retirez-le de la liste quand il revient."
+            )
+            names = {entrant.id: entrant.label() for entrant in tournament.entrants}
+            selected = st.multiselect(
+                "Joueurs en pause",
+                options=list(names),
+                default=list(tournament.absent),
+                format_func=names.get,
+                key="tf_paused",
+            )
+            if st.button(
+                "Appliquer",
+                key="tf_apply_pauses",
+                disabled=sorted(selected) == sorted(tournament.absent),
+            ):
+                try:
+                    set_melee_paused(tournament, selected)
+                except ValueError as exception:
+                    st.error(str(exception))
+                    return
+                autosave(st)
+                st.session_state.tf_notice = "Pauses enregistrées : elles s'appliquent au prochain tirage."
+                st.rerun()
+        return
+
+    title = "Forfaits" + (f" ({len(absent)})" if absent else "")
+    with st.expander(title):
+        if absent:
+            st.caption("Forfait : " + ", ".join(absent))
+        st.caption(
+            "Une équipe qui abandonne perd ses matchs restants "
+            f"{forfeit_text(tournament)} et n'est plus tirée. C'est définitif."
+        )
+        present = {e.id: e.label() for e in tournament.entrants if e.id not in tournament.absent}
+        first, second = st.columns([3, 1])
+        team = first.selectbox(
+            "Équipe", options=list(present), format_func=present.get, index=None, key="tf_forfeit_team"
+        )
+        second.write("")
+        if second.button("Déclarer forfait", key="tf_forfeit", disabled=team is None, use_container_width=True):
+            try:
+                awarded = declare_forfeit(tournament, team)
+            except ValueError as exception:
+                st.error(str(exception))
+                return
+            _clear_game_widgets(st.session_state)
+            autosave(st)
+            st.session_state.tf_notice = (
+                f"{present[team]} déclare forfait : {len(awarded)} match(s) donné(s) aux adversaires."
+            )
+            st.rerun()
+
+
+def forfeit_text(tournament) -> str:
+    from team_formats import forfeit_score
+
+    if tournament.rules.winner_only:
+        return "par forfait"
+    return f"{forfeit_score(tournament)} à 0"
 
 
 def _render_byes(st, tournament) -> None:

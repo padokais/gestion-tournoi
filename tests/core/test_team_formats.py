@@ -387,3 +387,52 @@ def test_pools_reject_impossible_settings():
         create_team_tournament(FORMAT_POOLS, _teams(5), 2, pool_count=3)
     with pytest.raises(ValueError, match="Trop de qualifiés"):
         create_team_tournament(FORMAT_POOLS, _teams(8), 2, pool_count=2, qualifiers=5)
+
+
+def test_forfeit_gives_remaining_games_to_opponents():
+    from team_formats import declare_forfeit
+
+    tournament = create_team_tournament(FORMAT_ROUND_ROBIN, _teams(4), 2, rules=sport_rules("petanque"), shuffle=False)
+    awarded = declare_forfeit(tournament, 2)
+    assert len(awarded) == 3
+    assert all(g.is_played and g.winner != 2 and 13 in (g.score1, g.score2) for g in awarded)
+    with pytest.raises(ValueError, match="déjà déclaré forfait"):
+        declare_forfeit(tournament, 2)
+
+
+def test_swiss_stops_pairing_a_withdrawn_team():
+    from team_formats import declare_forfeit
+
+    tournament = create_team_tournament(FORMAT_SWISS, _teams(6), 3, rounds=3, seed=1)
+    _play_all(tournament)
+    declare_forfeit(tournament, 4)
+    start_next_round(tournament)
+    second = rounds(tournament)[1]
+    assert all(4 not in (g.team1, g.team2) for g in second)
+    assert sum(g.is_bye for g in second) == 1  # 5 équipes restantes : un exempt
+
+
+def test_knockout_forfeit_reaches_the_next_round():
+    from team_formats import declare_forfeit
+
+    tournament = create_team_tournament(FORMAT_KNOCKOUT, _teams(4), 2, shuffle=False, consolation=False)
+    _play_all(tournament)  # 1 et 2 en finale
+    declare_forfeit(tournament, 1)
+    final = start_next_round(tournament)[0]
+    assert final.is_played and final.winner == 2
+    assert is_finished(tournament)
+
+
+def test_melee_paused_players_are_not_drawn():
+    from team_formats import FORMAT_MELEE, set_melee_paused
+
+    tournament = create_team_tournament(FORMAT_MELEE, _players(10), 2, team_size=2, rounds=3, seed=3)
+    _play_all(tournament)
+    set_melee_paused(tournament, [1, 2])
+    start_next_round(tournament)
+    drawn = {m for g in rounds(tournament)[1] for side in (g.team1, g.team2) for m in tournament.entrant(side).members}
+    assert not drawn & {1, 2} and len(drawn) == 8
+    assert tournament.rests[2] == []
+    with pytest.raises(ValueError, match="au moins 4 joueurs"):
+        set_melee_paused(tournament, list(range(1, 8)))
+    assert tournament_from_dict(tournament_to_dict(tournament)).absent == [1, 2]

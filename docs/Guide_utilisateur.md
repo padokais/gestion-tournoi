@@ -171,6 +171,7 @@ Pendant le tournoi :
 - s'il y a plus de matchs que de terrains, les suivants attendent et prennent le premier terrain libéré : l'application annonce qui appeler ;
 - quand tous les résultats d'un tour sont saisis, cliquez sur « Lancer le tour suivant » (suisse), « Tirer les équipes de la partie suivante » (mêlée) ou « Lancer les matchs suivants » (élimination) ;
 - « Résultats et corrections » liste tous les scores et permet d'en effacer un pour le ressaisir (en suisse et en élimination, seulement tant que le tour suivant n'est pas tiré) ;
+- **absences** : en mêlée, « Absences, pauses, retours » met un joueur en pause pour les tirages suivants (retirez-le de la liste à son retour). Dans les autres formats, « Forfaits » retire une équipe : ses matchs restants sont donnés à l'adversaire sur le score de victoire (13-0 en pétanque) et elle n'est plus tirée ;
 - le tournoi est **sauvegardé automatiquement** à chaque résultat ; « Reprendre un tournoi » le retrouve. « Exporter vers Excel » produit les matchs et le classement.
 
 Classements :

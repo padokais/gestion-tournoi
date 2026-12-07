@@ -195,6 +195,8 @@ class TeamTournament:
     rests: dict[int, list[int]] = field(default_factory=dict)
     pool_count: int | None = None
     qualifiers: int | None = None  # qualifiés par poule pour le tableau final
+    # Mêlée : joueurs en pause ; autres formats : équipes forfait.
+    absent: list[int] = field(default_factory=list)
 
     def entrant(self, entrant_id: int | None) -> Entrant | None:
         return next((e for e in [*self.entrants, *self.sides] if e.id == entrant_id), None)
@@ -464,6 +466,33 @@ def clear_score(tournament: TeamTournament, game_id: int) -> None:
     _fill_free_courts(tournament)
 
 
+def forfeit_score(tournament: TeamTournament) -> int:
+    """Score donné au vainqueur par forfait (13 en pétanque, 1 en score libre)."""
+    return tournament.rules.target or 1
+
+
+def declare_forfeit(tournament: TeamTournament, entrant_id: int) -> list[Game]:
+    """
+    Retire une équipe : ses matchs non joués sont gagnés par forfait par
+    l'adversaire, et elle n'est plus appariée (suisse) ni tirée ensuite.
+    """
+    if tournament.format == FORMAT_MELEE:
+        raise ValueError("En mêlée, mettez plutôt le joueur en pause.")
+    if entrant_id in tournament.absent:
+        raise ValueError("Cette équipe a déjà déclaré forfait.")
+    tournament.absent.append(entrant_id)
+    won = forfeit_score(tournament)
+    awarded = []
+    for game in tournament.games:
+        if game.is_played or entrant_id not in (game.team1, game.team2):
+            continue
+        game.score1, game.score2 = (0, won) if game.team1 == entrant_id else (won, 0)
+        game.court = None
+        awarded.append(game)
+    _fill_free_courts(tournament)
+    return awarded
+
+
 def _ensure_editable(tournament: TeamTournament, game: Game) -> None:
     # En championnat et en mêlée, les tirages ne dépendent pas des scores.
     if tournament.format in (FORMAT_ROUND_ROBIN, FORMAT_MELEE):
@@ -528,6 +557,11 @@ def start_next_round(tournament: TeamTournament) -> list[Game]:
     created = []
     for bracket, round_number, pairs in plans:
         created += _add_round(tournament, round_number, pairs, bracket)
+    # Une équipe forfait encore qualifiée perd d'office ses nouveaux matchs.
+    won = forfeit_score(tournament)
+    for game in created:
+        if not game.is_bye and {game.team1, game.team2} & set(tournament.absent):
+            game.score1, game.score2 = (0, won) if game.team1 in tournament.absent else (won, 0)
     _assign_courts(tournament, created)
     return created
 
@@ -620,7 +654,7 @@ def swiss_pairs(tournament: TeamTournament) -> list[tuple[int | None, int | None
     standings = {row["id"]: row for row in _standing_stats(tournament)}
     rng = random.Random((tournament.seed or 0) * 1000 + len(rounds(tournament)))
     order = sorted(
-        standings,
+        (entrant_id for entrant_id in standings if entrant_id not in tournament.absent),
         key=lambda entrant_id: (
             -standings[entrant_id]["wins"],
             -standings[entrant_id]["buchholz"],
@@ -703,7 +737,7 @@ def melee_draw(tournament: TeamTournament, round_number: int) -> tuple[list[tupl
     """
     rng = random.Random((tournament.seed or 0) * 1000 + round_number)
     size = tournament.team_size
-    player_ids = [entrant.id for entrant in tournament.entrants]
+    player_ids = [entrant.id for entrant in tournament.entrants if entrant.id not in tournament.absent]
     game_count, _ = melee_layout(len(player_ids), size)
     rest_counts = Counter(pid for ids in tournament.rests.values() for pid in ids)
     partners, opponents = _melee_history(tournament)
@@ -759,6 +793,16 @@ def _start_melee_round(tournament: TeamTournament, round_number: int) -> list[Ga
         pairs.append(tuple(ids))
     tournament.rests[round_number] = resting
     return _add_round(tournament, round_number, pairs)
+
+
+def set_melee_paused(tournament: TeamTournament, player_ids: list[int]) -> None:
+    """Joueurs en pause : ils ne sont plus tirés aux parties suivantes."""
+    available = len(tournament.entrants) - len(set(player_ids))
+    if available < 2 * tournament.team_size:
+        raise ValueError(
+            f"Il faut au moins {2 * tournament.team_size} joueurs présents pour tirer une partie."
+        )
+    tournament.absent = sorted(set(player_ids))
 
 
 def melee_resting(tournament: TeamTournament, round_number: int) -> list[str]:
@@ -1045,6 +1089,7 @@ def tournament_to_dict(tournament: TeamTournament) -> dict:
         "rests": {str(number): ids for number, ids in tournament.rests.items()},
         "pool_count": tournament.pool_count,
         "qualifiers": tournament.qualifiers,
+        "absent": list(tournament.absent),
         "games": [
             {"id": g.id, "round": g.round, "team1": g.team1, "team2": g.team2,
              "bracket": g.bracket, "court": g.court, "score1": g.score1, "score2": g.score2}
@@ -1075,6 +1120,7 @@ def tournament_from_dict(data: dict) -> TeamTournament:
         rests={int(number): list(ids) for number, ids in data.get("rests", {}).items()},
         pool_count=data.get("pool_count"),
         qualifiers=data.get("qualifiers"),
+        absent=list(data.get("absent", [])),
     )
 
 
