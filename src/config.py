@@ -6,6 +6,7 @@ import yaml
 
 from game_catalog import game_metadata_for
 from app_paths import application_paths, is_frozen
+from team_formats import yaml_settings as team_yaml_settings
 
 # ----------------------------
 # Répertoires
@@ -149,6 +150,8 @@ def load_tournament_config(config_path: Path = CONFIG_FILE) -> dict:
         "pool_score_target": tournament.get("score_cible", 15),
         "pool_score_min_lead": tournament.get("ecart_min", 2),
         "pool_score_max": tournament.get("score_max", 21),
+        # Champs des tournois à équipes (mêlée, suisse, championnat, élimination)
+        "team_format": team_yaml_settings(data),
     }
 
 

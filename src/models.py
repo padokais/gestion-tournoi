@@ -42,12 +42,9 @@ class Match:
     court: int | None = None
 
     def opponent_pairs(self) -> list[tuple[int, int]]:
-        pairs = []
-        for p1 in self.team1.players():
-            for p2 in self.team2.players():
-                a, b = sorted((p1.id, p2.id))
-                pairs.append((a, b))
-        return pairs
+        first = (self.team1.player1.id, self.team1.player2.id)
+        second = (self.team2.player1.id, self.team2.player2.id)
+        return [(a, b) if a <= b else (b, a) for a in first for b in second]
 
     def __str__(self) -> str:
         return f"{self.team1}  VS  {self.team2}"
@@ -60,6 +57,9 @@ class Round:
     matches: list[Match] = field(default_factory=list)
     resting_players: list[Player] = field(default_factory=list)
     absent_players: list[Player] = field(default_factory=list)
+    # Rotation continue : début et fin du match (secondes depuis l'époque Unix).
+    started_at: float | None = None
+    finished_at: float | None = None
 
 
 @dataclass

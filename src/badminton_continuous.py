@@ -7,6 +7,8 @@ sans vainqueur correspond donc à un match en cours sur son terrain.
 from collections import Counter
 from dataclasses import replace
 from itertools import combinations
+from statistics import median
+import time
 
 from models import Match, Player, Round, Team, Tournament
 from strategies import get_strategy
@@ -17,6 +19,7 @@ CONTINUOUS_ROTATION = "continue"
 PROPOSAL_POOL_SIZE = 6
 DEFAULT_PLAYER_LEVEL = 2
 MAX_BALANCED_STRENGTH_GAP = 2
+MIN_MATCH_MINUTES = 1
 
 
 def is_continuous(tournament: Tournament | None) -> bool:
@@ -27,7 +30,11 @@ def create_continuous_tournament(
     players: list[Player],
     courts: int,
     seed_by_level: bool = False,
+    games: list[str] | None = None,
 ) -> Tournament:
+    """Rotation continue ; avec ``games``, chaque jeu est un atelier (jeux insolites)."""
+    if games:
+        courts = len(games)
     tournament = get_strategy("badminton").generate_tournament(
         players,
         courts=courts,
@@ -38,7 +45,22 @@ def create_continuous_tournament(
         for number, match in enumerate(tournament.rounds[0].matches, start=1)
     ]
     tournament.rotation = CONTINUOUS_ROTATION
+    started = time.time()
+    for rnd in tournament.rounds:
+        rnd.started_at = started
+    if games:
+        tournament.mode = "jeux_insolites"
+        tournament.game_order = list(games)
+        for rnd in tournament.rounds:
+            rnd.matches[0].game = court_game(tournament, rnd.matches[0].court)
     return tournament
+
+
+def court_game(tournament: Tournament, court: int) -> str:
+    """Jeu pratiqué sur un terrain : l'atelier correspondant en jeux insolites."""
+    if tournament.mode == "jeux_insolites" and 0 < court <= len(tournament.game_order):
+        return tournament.game_order[court - 1]
+    return "Badminton"
 
 
 def ongoing_matches(tournament: Tournament) -> dict[int, Round]:
@@ -233,18 +255,19 @@ def propose_match(
     if len(queue) < 4:
         return None
 
-    options = _ranked_match_options(tournament, queue, queue[:PROPOSAL_POOL_SIZE])
+    game = court_game(tournament, court)
+    options = _ranked_match_options(tournament, queue, queue[:PROPOSAL_POOL_SIZE], game)
     if tournament.target_matches is not None:
         options = _options_keeping_target_reachable(tournament, options)
         if not options:
             options = _options_keeping_target_reachable(
                 tournament,
-                _ranked_match_options(tournament, queue, queue),
+                _ranked_match_options(tournament, queue, queue, game),
             )
     if not options:
         return None
     team1, team2 = options[skip % len(options)]
-    return Match(team1, team2, game="Badminton", court=court)
+    return Match(team1, team2, game=game, court=court)
 
 
 def start_match(tournament: Tournament, match: Match) -> Round:
@@ -268,6 +291,7 @@ def start_match(tournament: Tournament, match: Match) -> Round:
         number=max((rnd.number for rnd in tournament.rounds), default=0) + 1,
         teams=[match.team1, match.team2],
         matches=[match],
+        started_at=time.time(),
     )
     tournament.rounds.append(new_round)
     return new_round
@@ -276,7 +300,34 @@ def start_match(tournament: Tournament, match: Match) -> Round:
 def record_result(tournament: Tournament, match_number: int, winner: int) -> None:
     if winner not in (1, 2):
         raise ValueError("Le gagnant doit être Équipe A ou Équipe B.")
-    _round_by_number(tournament, match_number).matches[0].winner = winner
+    rnd = _round_by_number(tournament, match_number)
+    rnd.matches[0].winner = winner
+    if rnd.finished_at is None:  # une correction ultérieure ne change pas la durée
+        rnd.finished_at = time.time()
+
+
+def average_match_minutes(tournament: Tournament) -> float | None:
+    """
+    Durée médiane d'un match terminé (en minutes), si elle est connue. Les
+    durées de moins d'une minute (résultats saisis en retard, d'un coup) ne
+    correspondent pas à un vrai match et sont ignorées.
+    """
+    durations = [
+        (rnd.finished_at - rnd.started_at) / 60
+        for rnd in tournament.rounds
+        if rnd.started_at is not None and rnd.finished_at is not None
+    ]
+    durations = [minutes for minutes in durations if minutes >= MIN_MATCH_MINUTES]
+    return median(durations) if durations else None
+
+
+def estimated_minutes(tournament: Tournament, match_count: int) -> int | None:
+    """Temps estimé pour jouer ``match_count`` matchs sur tous les terrains."""
+    average = average_match_minutes(tournament)
+    if average is None or not tournament.courts:
+        return None
+    waves = -(-match_count // tournament.courts)
+    return round(waves * average)
 
 
 def cancel_match(tournament: Tournament, match_number: int) -> None:
@@ -328,10 +379,14 @@ def _ranked_match_options(
     tournament: Tournament,
     queue: list[Player],
     pool: list[Player],
+    game: str | None = None,
 ) -> list[tuple[Team, Team]]:
     positions = {player.id: index for index, player in enumerate(queue)}
     partner_counts, opponent_counts = _pair_counts(tournament)
     strengths = _player_strengths(tournament)
+    # Jeux insolites : éviter de renvoyer un joueur sur un atelier déjà fait.
+    # Jeux insolites : d'abord envoyer sur l'atelier ceux qui l'ont le moins pratiqué.
+    game_counts = _player_game_counts(tournament, game) if tournament.mode == "jeux_insolites" else Counter()
 
     scored = []
     for companions in combinations(pool[1:], 3):
@@ -352,6 +407,7 @@ def _ranked_match_options(
                 - sum(strengths[player.id] for player in team2.players())
             )
             score = (
+                sum(game_counts[player.id] for player in group),
                 partner_repeats,
                 strength_gap > MAX_BALANCED_STRENGTH_GAP,
                 max(opponent_repeats),
@@ -364,6 +420,16 @@ def _ranked_match_options(
 
     scored.sort(key=lambda item: item[0])
     return [(team1, team2) for _score, team1, team2 in scored]
+
+
+def _player_game_counts(tournament: Tournament, game: str | None) -> Counter:
+    counts: Counter = Counter()
+    for rnd in tournament.rounds:
+        match = rnd.matches[0]
+        if match.game == game:
+            for player in match.team1.players() + match.team2.players():
+                counts[player.id] += 1
+    return counts
 
 
 def _team_splits(group: tuple[Player, Player, Player, Player]) -> list[tuple[Team, Team]]:

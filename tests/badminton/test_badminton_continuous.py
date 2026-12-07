@@ -270,3 +270,38 @@ def test_target_options_announce_extra_players_when_equality_is_impossible():
     assert [option["target"] for option in options] == [1, 2, 3]
     assert all(option["extra_players"] == 2 for option in options)
     assert options[0]["remaining_matches"] == 3
+
+
+def test_match_durations_give_an_end_estimate(monkeypatch):
+    import badminton_continuous
+    from badminton_continuous import average_match_minutes, estimated_minutes
+
+    clock = iter(range(0, 100_000, 600))  # chaque appel avance de 10 minutes
+    monkeypatch.setattr(badminton_continuous.time, "time", lambda: next(clock))
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    assert average_match_minutes(tournament) is None
+    assert estimated_minutes(tournament, 10) is None
+
+    _finish_and_replace(tournament, 1)
+    assert average_match_minutes(tournament) == 10
+    assert estimated_minutes(tournament, 12) == 30  # 3 vagues de 5 terrains
+
+    first = finished_rounds(tournament)[0]
+    record_result(tournament, first.number, 2)  # correction : la durée ne change pas
+    assert average_match_minutes(tournament) == 10
+    restored = tournament_from_dict(tournament_to_dict(tournament))
+    assert average_match_minutes(restored) == 10
+
+
+def test_player_history_lists_partners_opponents_and_results():
+    from continuous_ui import player_history_rows
+
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    first = ongoing_matches(tournament)[1]
+    player = first.matches[0].team1.player1
+    record_result(tournament, first.number, 1)
+
+    rows = player_history_rows(tournament, player.id)
+    assert rows[0]["Résultat"] == "Gagné"
+    assert rows[0]["Partenaire"] == first.matches[0].team1.player2.name
+    assert rows[0]["Lieu"] == "Terrain 1"

@@ -2,6 +2,16 @@
 
 ## Non publié
 
+- Rotation continue : durée moyenne d'un match mesurée et temps restant estimé pour chaque proposition de fin à égalité.
+- Rotation continue : historique des matchs de chaque joueur (partenaires, adversaires, résultats).
+- Écran public en lecture seule (`?vue=public`), mis à jour automatiquement : terrains en cours, prochains appelés, classement. Titre « nom du tournoi · date ».
+- QR code pour suivre l'écran public sur téléphone (iPhone, Android) via le réseau local ; l'application écoute sur le réseau et les autres appareils n'ont accès qu'à l'écran public. Nouvelle dépendance : `segno` (QR code, pur Python).
+- Nouveaux modes à équipes de 1 à 4 joueurs (tête-à-tête à quadrette) : **Mêlée** (équipes tirées à chaque partie, classement individuel), **Système suisse**, **Poules puis tableau final**, **Championnat** et **Élimination directe + consolante**. Jeux prédéfinis : pétanque, mölkky, palet breton, bibock, badminton, score libre ou gagnant seul. Équipes saisies ou tirées au sort, pauses (mêlée) et forfaits, annulation du dernier tirage, terrains attribués automatiquement, sauvegarde automatique, reprise, export Excel, configuration YAML.
+- Jeux insolites : pauses et retours en cours de tournoi (manches restantes recalculées) et rotation continue par ateliers, avec la règle du jeu sur chaque atelier.
+- Cartes de match en grille pour les modes par manches ; titre « Gestionnaire de tournois ».
+- Génération plus rapide à résultats identiques : répartition des jeux ×2,5, optimiseur de matchs ×1,7.
+- Dépendances bornées ; ortools, networkx et rich retirés (inutilisés). Testé avec Streamlit 1.68.
+- Interface des poules déplacée dans `pool_ui.py`.
 - Badminton : nouveau mode « rotation continue » : chaque terrain libéré reçoit aussitôt un match avec les joueurs qui attendent le plus (pauses, correction de résultat, export Excel).
 - Rotation continue : indicateur d'équilibre des matchs joués et fin de tournoi « à égalité » sur un nombre de matchs choisi.
 - Les fichiers YAML sont lus à la racine du dépôt (et non plus dans `src/`) ; restauration de `config_tournoi.yaml`.

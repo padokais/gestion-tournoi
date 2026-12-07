@@ -35,7 +35,7 @@ def test_unusual_games_results_save_resume_and_excel(monkeypatch, tmp_path):
     app.selectbox("config_mode").set_value("jeux_insolites").run()
     assert not list(app.exception), "Le mode HTML ne doit pas construire streamlit-sortables."
     app.text_input("config_name").set_value("Recette jeux insolites")
-    app.radio("config_rounds_mode").set_value("personnalise")
+    app.radio("config_rounds_mode").set_value("personnalise").run()
     app.number_input("config_rounds").set_value(3)
     app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 10)))
     app.run()
@@ -113,3 +113,70 @@ def test_unusual_games_results_save_resume_and_excel(monkeypatch, tmp_path):
         list(resumed.session_state.ranking),
         resumed.session_state.app_configuration,
     )
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_unusual_games_pause_replans_the_remaining_rounds(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
+    app = AppTest.from_file(str(app_path), default_timeout=60).run()
+    app.session_state["config_ordered_games"] = []
+    app.selectbox("config_mode").set_value("jeux_insolites").run()
+    app.radio("config_rounds_mode").set_value("personnalise").run()
+    app.number_input("config_rounds").set_value(3)
+    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 9)))
+    app.run()
+    app = _add_catalog_game(app, "Cornhole")
+    app = _add_catalog_game(app, "Kubb")
+    app = app.button("launch_tournament").click().run(timeout=60)
+    assert not list(app.exception)
+    app = _validate_current_round(app, 1)
+
+    app.multiselect("unusual_paused_1").set_value(["Joueur 2", "Joueur 5"]).run()
+    app = app.button("unusual_apply_pauses").click().run(timeout=60)
+    assert not list(app.exception)
+
+    tournament = app.session_state.tournament
+    for rnd in tournament.rounds[1:]:
+        assert {p.name for p in rnd.absent_players} == {"Joueur 2", "Joueur 5"}
+        assert len(rnd.matches) == 1  # 6 présents : 1 match, 2 au repos
+    app = _validate_current_round(app, 2)
+    assert not list(app.exception)
+    assert len(app.session_state.played_rounds) == 2
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_unusual_games_continuous_rotation_sends_players_to_free_workshops(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
+    app = AppTest.from_file(str(app_path), default_timeout=60).run()
+    app.session_state["config_ordered_games"] = []
+    app.selectbox("config_mode").set_value("jeux_insolites").run()
+    app.radio("config_badminton_rotation").set_value("continue").run()
+    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 15)))
+    app.run()
+    app = _add_catalog_game(app, "Cornhole")
+    app = _add_catalog_game(app, "Kubb")
+    app = _add_catalog_game(app, "Mölkky")
+    assert not list(app.exception)
+    app = app.button("launch_tournament").click().run(timeout=60)
+    assert not list(app.exception)
+
+    tournament = app.session_state.tournament
+    assert tournament.mode == "jeux_insolites" and tournament.courts == 3
+    assert [rnd.matches[0].game for rnd in tournament.rounds] == ["Cornhole", "Kubb", "Mölkky"]
+
+    kubb = next(rnd for rnd in tournament.rounds if rnd.matches[0].game == "Kubb")
+    app.radio(f"continuous_winner_{kubb.number}").set_value(1).run()
+    app = app.button(f"continuous_validate_{kubb.number}").click().run(timeout=60)
+    assert not list(app.exception)
+    new_match = tournament.rounds[-1].matches[0]
+    assert new_match.game == "Kubb" and new_match.winner is None
+    assert any("Kubb (atelier 2) : appelez" in element.value for element in app.success)
+    assert sum(row["Victoires"] for row in app.session_state.ranking) == 2
+    # Chaque atelier en cours rappelle sa règle.
+    assert len([m for m in app.markdown if "Objectif :" in m.value]) == 3

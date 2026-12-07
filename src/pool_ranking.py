@@ -10,9 +10,9 @@ Critères de départage (dans l'ordre) :
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from pool_models import FixedTeam, Pool, PoolMatch, PoolPhase, PoolTournament
+from pool_models import FixedTeam, Pool, PoolTournament
 
 
 @dataclass

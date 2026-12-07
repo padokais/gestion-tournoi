@@ -9,27 +9,7 @@ import tempfile
 import os
 from uuid import uuid4
 
-from badminton_continuous import (
-    CONTINUOUS_ROTATION,
-    ROUND_ROTATION,
-    active_players,
-    cancel_match,
-    finished_match_counts,
-    extra_match_player_count,
-    remaining_matches_to_target,
-    set_target,
-    target_options,
-    target_reached,
-    finished_rounds,
-    finished_tournament,
-    is_continuous,
-    ongoing_matches,
-    propose_match,
-    record_result,
-    start_match,
-    started_match_counts,
-    waiting_players,
-)
+from badminton_continuous import CONTINUOUS_ROTATION, ROUND_ROTATION, is_continuous
 from badminton_rounds import (
     MAXIMUM_PLAY_TIME,
     MINIMAL_DURATION,
@@ -41,25 +21,13 @@ from badminton_rounds import (
 )
 from badminton_workflow import (
     continuous_ranking_rows,
-    export_continuous_tournament,
     export_played_tournament,
     generate_next_round,
     ranking_rows,
     validate_current_round,
 )
-from config import (
-    ABSENCES,
-    GAMES,
-    PLAYERS,
-    TOURNAMENT_COURTS,
-    TOURNAMENT_DATE,
-    TOURNAMENT_MODE,
-    TOURNAMENT_NAME,
-    TOURNAMENT_ROUNDS,
-    manches_par_tournoi,
-)
+from config import manches_par_tournoi
 from dynamic_tournament import TournamentState
-from models import Match, Player, Team
 from main import main as generate_tournament
 from tournament import command_continue
 from game_catalog import catalog_game_names, formatted_game_rule, game_metadata_for
@@ -74,38 +42,39 @@ from state_persistence import (
     StatePersistenceError,
     UnknownStateSchemaError,
     available_state_files,
-    load_pool_tournament,
     load_pool_tournament_bytes,
     load_streamlit_state,
     load_streamlit_state_bytes,
-    save_pool_tournament,
     save_streamlit_state,
     state_summary_from_path,
 )
 from unusual_games_workflow import (
     export_tournament_with_results as export_unusual_games_tournament,
+    paused_players as unusual_paused_players,
+    replan_with_paused_players as replan_unusual_games,
     ranking_rows as unusual_games_ranking_rows,
     tournament_state as unusual_games_tournament_state,
     validate_current_round as validate_unusual_games_round,
 )
 from table_rendering import render_ranking_table, table_backend
 from app_paths import application_paths, is_frozen
-from pool_models import ScoreConfig
-from pool_workflow import (
-    advance_to_next_phase,
-    can_advance,
-    create_pool_tournament,
-    next_pending_matches,
-    pool_phase2_options,
-    reset_match_score,
-    submit_match_score,
+from continuous_ui import clear_continuous_widgets, render_continuous_app
+from pool_ui import render_pool_app, render_pool_configuration_form
+from public_view import is_public_view, is_remote_viewer, render_public_link, render_public_view
+from ui_components import match_grid as _match_grid, render_match_card as _render_match_card
+from team_formats import FORMAT_LABELS as TEAM_FORMAT_LABELS
+from team_formats import TEAM_FORMATS, is_team_tournament_data, load_tournament_bytes
+from team_formats_ui import (
+    SESSION_KEY as TEAM_TOURNAMENT_KEY,
+    prefill_form_from_yaml as prefill_team_form,
+    render_team_format_form,
+    render_team_tournament,
+    start_tournament as start_team_tournament,
 )
-from pool_ranking import final_rankings, rank_pool
 
 
 SORTABLE_GAME_SEPARATOR = "\x1f"
 
-CONTINUOUS_MAX_COURTS_PER_ROW = 6
 
 # Registre des modes disponibles. Ajouter une entrée ici pour qu'un nouveau mode
 # apparaisse dans le sélecteur de création.
@@ -113,6 +82,7 @@ USER_MODE_LABELS = {
     "jeux_insolites": "Jeux insolites",
     "badminton": "Badminton",
     "poules": "Tournoi par poules",
+    **TEAM_FORMAT_LABELS,
 }
 
 CONFIGURATION_STEPS = [
@@ -178,8 +148,12 @@ def _render_state_resume_section(st) -> None:
             format_func=lambda path: path.name,
             key="state_file_selector",
         )
-        _render_state_summary(st, selected_file)
-        if st.button(
+        team_content = _team_tournament_content(selected_file)
+        if team_content is not None:
+            _render_team_tournament_resume(st, team_content, "resume_local_team_state")
+        else:
+            _render_state_summary(st, selected_file)
+        if team_content is None and st.button(
             "Reprendre cette sauvegarde",
             key="resume_local_state",
             use_container_width=True,
@@ -207,7 +181,9 @@ def _render_state_resume_section(st) -> None:
             _raw = _json.loads(content.decode("utf-8"))
         except Exception:
             _raw = {}
-        if "pool_schema_version" in _raw:
+        if is_team_tournament_data(_raw):
+            _render_team_tournament_resume(st, content, "resume_uploaded_team_state")
+        elif "pool_schema_version" in _raw:
             try:
                 pool_t = load_pool_tournament_bytes(content)
                 st.info(f"Tournoi par poules : {pool_t.name or '(sans nom)'} · {len(pool_t.teams)} équipes")
@@ -230,6 +206,31 @@ def _render_state_resume_section(st) -> None:
                     st.rerun()
             except Exception as error:
                 st.error(_state_error_message(error))
+
+
+def _team_tournament_content(state_file: Path) -> bytes | None:
+    import json
+
+    try:
+        content = Path(state_file).read_bytes()
+        return content if is_team_tournament_data(json.loads(content.decode("utf-8"))) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _render_team_tournament_resume(st, content: bytes, key: str) -> None:
+    try:
+        tournament = load_tournament_bytes(content)
+    except (ValueError, KeyError, TypeError) as error:
+        st.error(_state_error_message(error))
+        return
+    st.info(
+        f"{TEAM_FORMAT_LABELS[tournament.format]} : {tournament.name or '(sans nom)'} · "
+        f"{len(tournament.entrants)} équipes"
+    )
+    if st.button("Reprendre ce tournoi", key=key, use_container_width=True):
+        start_team_tournament(st, tournament)
+        st.rerun()
 
 
 def _render_state_summary(st, state_file: Path) -> None:
@@ -285,7 +286,7 @@ def _restore_streamlit_state(st, loaded_state: dict, state_file: Path | None) ->
         st.session_state.state_file_path = str(state_file)
     st.session_state.pop("interactive_export", None)
     st.session_state.pop("generated_tournament", None)
-    _clear_continuous_widgets(st.session_state)
+    clear_continuous_widgets(st.session_state)
 
 
 def render_app() -> None:
@@ -294,11 +295,16 @@ def render_app() -> None:
     _initialize_configuration_session(st.session_state)
     _initialize_badminton_session(st.session_state)
     st.set_page_config(
-        page_title="Gestionnaire de tournois 2v2",
+        page_title="Gestionnaire de tournois",
         layout="wide",
     )
     _apply_global_style(st)
-    st.title("Tournois 2 contre 2")
+    if is_public_view(st) or is_remote_viewer(st):
+        # Écran des joueurs (et tout appareil autre que ce PC) : lecture seule, sans bouton
+        # pour quitter l'application.
+        render_public_view(st)
+        return
+    st.title("Gestionnaire de tournois")
     shutdown_file = os.environ.get("TOURNOI_SHUTDOWN_FILE")
     if shutdown_file and st.sidebar.button("Quitter l’application", key="quit_application"):
         Path(shutdown_file).touch()
@@ -306,7 +312,10 @@ def render_app() -> None:
         st.stop()
     # Mode poules : stocké dans pool_tournament (structure différente de Tournament)
     if st.session_state.get("pool_tournament") is not None:
-        _render_pool_app(st, st.session_state.pool_tournament)
+        render_pool_app(st, st.session_state.pool_tournament)
+        return
+    if st.session_state.get(TEAM_TOURNAMENT_KEY) is not None:
+        render_team_tournament(st, st.session_state[TEAM_TOURNAMENT_KEY])
         return
 
     tournament = st.session_state.tournament
@@ -324,7 +333,7 @@ def render_app() -> None:
 
     # Dispatch par mode — ajouter un elif pour chaque nouveau mode.
     if is_continuous(tournament):
-        _render_continuous_badminton_app(st, tournament, configuration)
+        render_continuous_app(st, tournament, configuration)
     elif tournament.mode == "badminton":
         _render_badminton_app(st, tournament, configuration)
     else:
@@ -363,7 +372,7 @@ def _render_round_count_inputs(st, rounds_mode: str):
 def _render_schedule_config(st, mode: str):
     """Rotation et nombre de manches. Retourne (rotation, continuous, rounds_mode, custom_rounds, target_rests)."""
     rotation = ROUND_ROTATION
-    if mode == "badminton":
+    if mode in ("badminton", "jeux_insolites"):
         rotation = st.radio(
             "Organisation des matchs",
             options=[ROUND_ROTATION, CONTINUOUS_ROTATION],
@@ -372,11 +381,12 @@ def _render_schedule_config(st, mode: str):
             horizontal=True,
             key="config_badminton_rotation",
         )
-    continuous = mode == "badminton" and rotation == CONTINUOUS_ROTATION
+    continuous = rotation == CONTINUOUS_ROTATION
     if continuous:
+        place = "atelier (un par jeu)" if mode == "jeux_insolites" else "terrain"
         st.caption(
             "Pas de nombre de manches : les matchs s'enchaînent sur chaque "
-            "terrain libéré jusqu'à ce que vous arrêtiez le tournoi."
+            f"{place} libéré jusqu'à ce que vous arrêtiez le tournoi."
         )
         rounds_mode = "auto"
         custom_rounds, target_rests = 1, 1
@@ -474,7 +484,10 @@ def _render_configuration_form(st) -> None:
     )
 
     if mode == "poules":
-        _render_pool_configuration_form(st)
+        render_pool_configuration_form(st)
+        return
+    if mode in TEAM_FORMATS:
+        render_team_format_form(st, mode)
         return
 
     st.divider()
@@ -626,7 +639,7 @@ def _store_new_tournament(st, tournament, configuration) -> None:
     st.session_state.ranking = _initial_ranking(tournament)
     st.session_state.pop("interactive_export", None)
     st.session_state.pop("generated_tournament", None)
-    _clear_continuous_widgets(st.session_state)
+    clear_continuous_widgets(st.session_state)
     st.session_state.pop("state_file_path", None)
     st.session_state.state_id = uuid4().hex
 
@@ -718,7 +731,14 @@ def configuration_summary(arguments: dict, configuration, error: str | None) -> 
     if configuration is None:
         return summary
 
-    if mode == "jeux_insolites":
+    if mode == "jeux_insolites" and configuration.badminton_rotation == CONTINUOUS_ROTATION:
+        summary["common"]["Manches"] = "Libre"
+        summary["details"] = {
+            "Ateliers (un par jeu)": len(configuration.games),
+            "Format": _badminton_rotation_label(CONTINUOUS_ROTATION),
+            "Joueurs en attente": max(0, len(players) - 4 * len(configuration.games)),
+        }
+    elif mode == "jeux_insolites":
         round_count = configuration.round_count or manches_par_tournoi(len(players))
         match_count_per_round = len(players) // 4
         summary["details"] = {
@@ -856,6 +876,7 @@ def _same_tournament_configuration(left, right) -> bool:
 
 def _render_badminton_app(st, tournament, configuration) -> None:
     st.header("Tournoi badminton")
+    render_public_link(st)
     played_round_count = len(st.session_state.played_rounds)
     has_pending_round = played_round_count < len(tournament.rounds)
 
@@ -935,403 +956,6 @@ def _render_badminton_export(st, configuration, *, disabled: bool, export) -> No
         "Télécharger l'export Excel",
     )
     _render_state_download(st)
-
-
-def _render_continuous_badminton_app(st, tournament, configuration) -> None:
-    st.header("Tournoi badminton · rotation continue")
-    ongoing = ongoing_matches(tournament)
-    queue = waiting_players(tournament)
-    match_counts = started_match_counts(tournament)
-    finished_count = len(finished_rounds(tournament))
-
-    st.markdown(
-        f"**{finished_count}** matchs terminés · **{len(ongoing)}** en cours · "
-        f"**{len(queue)}** joueurs en attente · **{len(tournament.paused_players)}** en pause"
-    )
-    _render_continuous_balance(st, tournament, ongoing)
-
-    notice = st.session_state.pop("continuous_notice", None)
-    if notice:
-        st.success(notice)
-
-    st.subheader("Terrains")
-    st.caption(
-        "Choisissez l'équipe gagnante puis « Match terminé » : le match suivant "
-        "démarre aussitôt sur ce terrain."
-    )
-    courts = list(range(1, (tournament.courts or 0) + 1))
-    # Tous les terrains sur une ligne tant que possible, sinon deux lignes égales.
-    rows_needed = -(-len(courts) // CONTINUOUS_MAX_COURTS_PER_ROW)
-    per_row = max(1, -(-len(courts) // max(rows_needed, 1)))
-    proposed_ids: set[int] = set()
-    for row_start in range(0, len(courts), per_row):
-        columns = st.columns(per_row)
-        for column, court in zip(columns, courts[row_start:row_start + per_row]):
-            with column:
-                if court in ongoing:
-                    _render_continuous_ongoing_match(st, tournament, ongoing[court])
-                else:
-                    proposed_ids |= _render_continuous_free_court(
-                        st,
-                        tournament,
-                        court,
-                        queue,
-                        proposed_ids,
-                        match_counts,
-                    )
-
-    _render_continuous_queue(st, queue, match_counts)
-    _render_continuous_pauses(st, tournament)
-    _render_continuous_corrections(st, tournament)
-
-    st.subheader("Classement")
-    _render_badminton_tiebreakers(st)
-    render_ranking_table(st, st.session_state.ranking)
-    _render_badminton_export(
-        st,
-        configuration,
-        disabled=finished_count == 0,
-        export=lambda output_path: export_continuous_tournament(tournament, output_path),
-    )
-
-
-def _render_continuous_ongoing_match(st, tournament, rnd) -> None:
-    match = rnd.matches[0]
-    winner = _render_match_card(
-        st,
-        f"Terrain {match.court} · match n°{rnd.number}",
-        match.team1,
-        match.team2,
-        result_key=f"continuous_winner_{rnd.number}",
-        compact=True,
-    )
-    validate_column, cancel_column = st.columns([3, 2])
-    if validate_column.button(
-        "Match terminé",
-        key=f"continuous_validate_{rnd.number}",
-        type="primary",
-        disabled=winner is None,
-        use_container_width=True,
-    ):
-        record_result(tournament, rnd.number, winner)
-        _start_next_continuous_match(st, tournament, match.court)
-        _refresh_continuous_state(st)
-        st.rerun()
-    if cancel_column.button(
-        "Annuler",
-        help="Annuler ce match : les joueurs retournent dans la file d'attente.",
-        key=f"continuous_cancel_{rnd.number}",
-        use_container_width=True,
-    ):
-        cancel_match(tournament, rnd.number)
-        _refresh_continuous_state(st)
-        st.rerun()
-
-
-def _start_next_continuous_match(st, tournament, court: int) -> None:
-    proposal = propose_match(tournament, court)
-    if proposal is None:
-        st.session_state.continuous_notice = f"Terrain {court} libéré : aucun match à lancer."
-        return
-    start_match(tournament, proposal)
-    st.session_state.continuous_notice = (
-        f"Terrain {court} : appelez {proposal.team1} contre {proposal.team2}."
-    )
-
-
-def _render_continuous_free_court(
-    st,
-    tournament,
-    court: int,
-    queue: list[Player],
-    excluded_ids: set[int],
-    match_counts: Counter,
-) -> set[int]:
-    skips = st.session_state.setdefault("continuous_skips", {})
-    proposal = propose_match(tournament, court, excluded_ids, skips.get(court, 0))
-    with st.container(border=True):
-        st.markdown(f"**Terrain {court}** · libre")
-        if proposal is None:
-            if tournament.target_matches is not None:
-                st.info("Rien à lancer ici : l'objectif se termine sur les autres terrains.")
-            else:
-                st.info("Pas assez de joueurs disponibles pour lancer un match.")
-            return set()
-
-        players_by_id = {player.id: player for player in tournament.players}
-        options = [player.id for player in queue]
-        proposed_ids = list(proposal.team1.ids() + proposal.team2.ids())
-        signature_key = f"continuous_proposal_{court}"
-        slot_keys = [f"continuous_slot_{court}_{slot}" for slot in range(4)]
-        if st.session_state.get(signature_key) != proposed_ids:
-            st.session_state[signature_key] = proposed_ids
-            for slot_key, player_id in zip(slot_keys, proposed_ids):
-                st.session_state[slot_key] = player_id
-        for slot_key, player_id in zip(slot_keys, proposed_ids):
-            if st.session_state.get(slot_key) not in options:
-                st.session_state[slot_key] = player_id
-
-        selected_ids = [st.session_state[slot_key] for slot_key in slot_keys]
-        st.markdown(
-            "**A** · "
-            + " + ".join(players_by_id[player_id].name for player_id in selected_ids[:2])
-            + "  \n**B** · "
-            + " + ".join(players_by_id[player_id].name for player_id in selected_ids[2:])
-        )
-        start_column, change_column = st.columns([3, 2])
-        start_clicked = start_column.button(
-            "Lancer",
-            key=f"continuous_start_{court}",
-            type="primary",
-            use_container_width=True,
-        )
-        with change_column.popover("Changer", use_container_width=True):
-            selected_ids = _render_continuous_player_choices(
-                st, options, slot_keys, players_by_id, match_counts
-            )
-            if st.button(
-                "Autre proposition",
-                key=f"continuous_reroll_{court}",
-                use_container_width=True,
-            ):
-                skips[court] = skips.get(court, 0) + 1
-                st.rerun()
-
-        if start_clicked:
-            chosen = [players_by_id[player_id] for player_id in selected_ids]
-            try:
-                start_match(
-                    tournament,
-                    Match(
-                        Team(chosen[0], chosen[1]),
-                        Team(chosen[2], chosen[3]),
-                        game="Badminton",
-                        court=court,
-                    ),
-                )
-            except ValueError as error:
-                st.error(str(error))
-            else:
-                skips.pop(court, None)
-                st.session_state.continuous_notice = (
-                    f"Terrain {court} : appelez {chosen[0].name} + {chosen[1].name} "
-                    f"contre {chosen[2].name} + {chosen[3].name}."
-                )
-                _refresh_continuous_state(st)
-                st.rerun()
-    return set(selected_ids)
-
-
-def _render_continuous_player_choices(
-    st,
-    options: list[int],
-    slot_keys: list[str],
-    players_by_id: dict,
-    match_counts: Counter,
-) -> list[int]:
-    st.caption("Remplacez un joueur absent ou indisponible. (n) = matchs joués.")
-    selected_ids = []
-    for team_index in range(2):
-        team_label = "Équipe A" if team_index == 0 else "Équipe B"
-        for slot in range(2):
-            selected_ids.append(st.selectbox(
-                f"{team_label} · joueur {slot + 1}",
-                options=options,
-                format_func=lambda player_id: (
-                    f"{players_by_id[player_id].name} ({match_counts[player_id]})"
-                ),
-                key=slot_keys[team_index * 2 + slot],
-            ))
-    return selected_ids
-
-
-def _render_continuous_balance(st, tournament, ongoing: dict) -> None:
-    players = active_players(tournament)
-    if not players:
-        return
-    finished = finished_match_counts(tournament)
-    lowest = min(finished[player.id] for player in players)
-    highest = max(finished[player.id] for player in players)
-    target = tournament.target_matches
-
-    extra_players = extra_match_player_count(tournament)
-    if target is not None and target_reached(tournament):
-        extra_text = (
-            f" {extra_players} joueur(s) en ont joué {target + 1} pour compléter le dernier match."
-            if extra_players
-            else ""
-        )
-        st.success(
-            f"Objectif atteint : tous les joueurs ont joué {target} matchs.{extra_text} "
-            "Vous pouvez arrêter le tournoi."
-        )
-    elif target is not None:
-        extra_text = (
-            f" {extra_players} joueur(s) en joueront {target + 1} pour compléter le "
-            "dernier match (un match occupe 4 places)."
-            if extra_players
-            else ""
-        )
-        st.info(
-            f"Fin à égalité en cours : {target} matchs par joueur. "
-            f"Encore {remaining_matches_to_target(tournament)} match(s) à lancer.{extra_text}"
-        )
-    elif lowest == highest and not ongoing:
-        st.success(f"Équilibre : tous les joueurs ont joué {lowest} match(s).")
-    else:
-        behind = [player.name for player in players if finished[player.id] == lowest]
-        behind_text = ", ".join(behind) if len(behind) <= 10 else f"{len(behind)} joueurs"
-        st.info(
-            f"Matchs terminés par joueur : de {lowest} à {highest}. "
-            f"À {lowest} match(s) : {behind_text}."
-        )
-
-    with st.expander("Terminer le tournoi à égalité de matchs", expanded=target is not None):
-        if target is not None:
-            if st.button("Annuler l'objectif", key="continuous_target_clear"):
-                set_target(tournament, None)
-                _refresh_continuous_state(st)
-                st.rerun()
-            return
-        _render_continuous_target_choices(st, tournament)
-
-
-def _render_continuous_target_choices(st, tournament) -> None:
-    options = target_options(tournament)
-    st.caption(
-        "Choisissez combien de matchs chaque joueur aura joués à la fin. Seuls les "
-        "nombres donnant une égalité parfaite sont proposés. L'application ne lance "
-        "plus que les matchs nécessaires, puis laisse les terrains libres."
-    )
-    if options[0]["extra_players"]:
-        st.warning(
-            "Égalité parfaite impossible avec les joueurs en pause : quelques joueurs "
-            "feront un match de plus pour compléter le dernier match."
-        )
-    courts = tournament.courts or 1
-    columns = st.columns(len(options))
-    for index, (column, option) in enumerate(zip(columns, options)):
-        if column.button(
-            f"Tous à {option['target']} matchs",
-            key=f"continuous_target_{option['target']}",
-            type="primary" if index == 0 else "secondary",
-            use_container_width=True,
-        ):
-            _set_continuous_target(st, tournament, option["target"])
-        remaining = option["remaining_matches"]
-        detail = (
-            f"Encore {remaining} match(s) à lancer, environ {-(-remaining // courts)} "
-            "par terrain."
-        )
-        if option["extra_players"]:
-            detail += f" {option['extra_players']} joueur(s) avec un match de plus."
-        column.caption(detail)
-
-    with st.popover("Autre nombre"):
-        first_target = options[0]["target"]
-        target_value = st.number_input(
-            "Matchs par joueur",
-            min_value=1,
-            step=1,
-            value=first_target,
-            key=f"continuous_target_value_{first_target}",
-        )
-        if st.button("Valider", key="continuous_target_set"):
-            _set_continuous_target(st, tournament, int(target_value))
-
-
-def _set_continuous_target(st, tournament, target: int) -> None:
-    try:
-        set_target(tournament, target)
-    except ValueError as error:
-        st.error(str(error))
-        return
-    _refresh_continuous_state(st)
-    st.rerun()
-
-
-def _render_continuous_queue(st, queue: list[Player], match_counts: Counter) -> None:
-    with st.expander(f"File d'attente ({len(queue)} joueurs)"):
-        if not queue:
-            st.caption("Tous les joueurs disponibles sont sur un terrain.")
-            return
-        st.caption(
-            "Priorité : le moins de matchs joués, puis l'attente la plus longue. "
-            "Entre parenthèses : matchs joués."
-        )
-        st.markdown(" · ".join(
-            f"{position}. {player.name} ({match_counts[player.id]})"
-            for position, player in enumerate(queue, start=1)
-        ))
-
-
-def _render_continuous_pauses(st, tournament) -> None:
-    players_by_id = {player.id: player for player in tournament.players}
-    if "continuous_paused" not in st.session_state:
-        st.session_state.continuous_paused = list(tournament.paused_players)
-
-    def update_paused_players() -> None:
-        tournament.paused_players = list(st.session_state.continuous_paused)
-        _refresh_continuous_state(st)
-
-    with st.expander("Absences, blessures, retards : mettre des joueurs en pause"):
-        st.caption(
-            "Un joueur en pause n'est plus proposé. S'il est sur un terrain, "
-            "il termine d'abord son match. Retirez-le de la liste quand il revient."
-        )
-        st.multiselect(
-            "Joueurs en pause",
-            options=list(players_by_id),
-            format_func=lambda player_id: players_by_id[player_id].name,
-            key="continuous_paused",
-            on_change=update_paused_players,
-        )
-
-
-def _render_continuous_corrections(st, tournament) -> None:
-    done = finished_rounds(tournament)
-    if not done:
-        return
-    rounds_by_number = {rnd.number: rnd for rnd in done}
-    with st.expander("Corriger un résultat"):
-        number = st.selectbox(
-            "Match",
-            options=[rnd.number for rnd in reversed(done)],
-            format_func=lambda value: (
-                f"n°{value} · Terrain {rounds_by_number[value].matches[0].court} · "
-                f"{rounds_by_number[value].matches[0]}"
-            ),
-            key="continuous_fix_match",
-        )
-        match = rounds_by_number[number].matches[0]
-        winner = st.radio(
-            "Gagnant",
-            options=[1, 2],
-            format_func=lambda value: (
-                f"Équipe A ({match.team1})" if value == 1 else f"Équipe B ({match.team2})"
-            ),
-            index=match.winner - 1,
-            key=f"continuous_fix_winner_{number}",
-        )
-        if st.button("Enregistrer la correction", key="continuous_fix_save"):
-            record_result(tournament, number, winner)
-            _refresh_continuous_state(st)
-            st.rerun()
-
-
-def _refresh_continuous_state(st) -> None:
-    tournament = st.session_state.tournament
-    state = TournamentState.from_tournament(finished_tournament(tournament))
-    st.session_state.tournament_state = state
-    st.session_state.results = dict(state.known_results)
-    st.session_state.ranking = continuous_ranking_rows(tournament)
-    _auto_save_streamlit_state(st)
-
-
-def _clear_continuous_widgets(session_state) -> None:
-    for key in list(session_state.keys()):
-        if str(key).startswith("continuous_"):
-            del session_state[key]
 
 
 def _render_reconfigure_section(st, tournament, configuration) -> None:
@@ -1505,6 +1129,7 @@ def _reinstate_player(
 
 def _render_unusual_games_app(st, tournament) -> None:
     st.header("Tournoi jeux insolites")
+    render_public_link(st)
     played_round_count = len(st.session_state.played_rounds)
     current_round_index = min(
         st.session_state.get("current_unusual_round", played_round_count),
@@ -1516,6 +1141,7 @@ def _render_unusual_games_app(st, tournament) -> None:
     )
 
     _render_unusual_games_resume(st, tournament)
+    _render_unusual_pauses(st, tournament, played_round_count)
     current_round_index = _render_unusual_games_navigation(
         st,
         tournament,
@@ -1573,6 +1199,46 @@ def _render_unusual_games_app(st, tournament) -> None:
         "Télécharger l'export Excel",
     )
     _render_state_download(st)
+
+
+def _render_unusual_pauses(st, tournament, played_round_count: int) -> None:
+    if played_round_count >= len(tournament.rounds):
+        return
+    current = unusual_paused_players(tournament, played_round_count)
+    title = "Absences, pauses, retours"
+    if current:
+        title += f" ({len(current)} en pause)"
+    with st.expander(title):
+        st.caption(
+            "Un joueur en pause ne joue plus jusqu'à son retour : retirez-le de la liste "
+            f"quand il revient. Les manches {played_round_count + 1} à {len(tournament.rounds)} "
+            "sont alors recalculées (équipes, adversaires, jeux) ; les manches validées ne changent pas."
+        )
+        selected = st.multiselect(
+            "Joueurs en pause",
+            options=[player.name for player in tournament.players],
+            default=current,
+            key=f"unusual_paused_{played_round_count}",
+        )
+        if st.button(
+            "Recalculer les manches restantes",
+            key="unusual_apply_pauses",
+            disabled=sorted(selected) == sorted(current),
+            use_container_width=True,
+        ):
+            try:
+                replan_unusual_games(tournament, played_round_count, selected)
+            except ValueError as error:
+                st.error(str(error))
+                return
+            for key in [k for k in st.session_state if str(k).startswith("unusual_winner_")]:
+                del st.session_state[key]
+            if st.session_state.get("app_configuration") is not None:
+                st.session_state.app_configuration = replace(
+                    st.session_state.app_configuration, absences=list(tournament.absences)
+                )
+            _auto_save_streamlit_state(st)
+            st.rerun()
 
 
 def _render_unusual_games_resume(st, tournament) -> None:
@@ -1640,9 +1306,12 @@ def _render_unusual_games_navigation(st, tournament, current_round_index: int) -
 def _render_locked_unusual_round(st, rnd) -> None:
     st.subheader(f"Manche {rnd.number} validée")
     _render_round_availability(st, rnd, None)
-    for match in rnd.matches:
-        winner = "Équipe A" if match.winner == 1 else "Équipe B"
-        _render_match_card(st, match.game, match.team1, match.team2, winner_label=f"{winner} gagne")
+    for column, match in zip(_match_grid(st, len(rnd.matches)), rnd.matches):
+        with column:
+            winner = "Éq. A" if match.winner == 1 else "Éq. B"
+            _render_match_card(
+                st, match.game, match.team1, match.team2, winner_label=f"{winner} gagne", compact=True
+            )
     _render_round_inactive_players(st, rnd)
 
 
@@ -1655,14 +1324,17 @@ def _render_unusual_current_round(st, current_round, played_round_count: int) ->
     _render_round_availability(st, current_round, None)
     winners = []
 
-    for match_index, match in enumerate(current_round.matches, start=1):
-        winner = _render_match_card(
-            st,
-            match.game,
-            match.team1,
-            match.team2,
-            result_key=f"unusual_winner_{current_round.number}_{match_index}",
-        )
+    columns = _match_grid(st, len(current_round.matches))
+    for match_index, (column, match) in enumerate(zip(columns, current_round.matches), start=1):
+        with column:
+            winner = _render_match_card(
+                st,
+                match.game,
+                match.team1,
+                match.team2,
+                result_key=f"unusual_winner_{current_round.number}_{match_index}",
+                compact=True,
+            )
         winners.append(winner)
 
     _render_round_inactive_players(st, current_round)
@@ -2291,14 +1963,17 @@ def _render_current_round(st, current_round, played_round_count: int) -> None:
     )
     winners = []
 
-    for match_index, match in enumerate(current_round.matches, start=1):
-        winner = _render_match_card(
-            st,
-            f"Terrain {match.court or match_index}",
-            match.team1,
-            match.team2,
-            result_key=f"winner_{current_round.number}_{match_index}",
-        )
+    columns = _match_grid(st, len(current_round.matches))
+    for match_index, (column, match) in enumerate(zip(columns, current_round.matches), start=1):
+        with column:
+            winner = _render_match_card(
+                st,
+                f"Terrain {match.court or match_index}",
+                match.team1,
+                match.team2,
+                result_key=f"winner_{current_round.number}_{match_index}",
+                compact=True,
+            )
         winners.append(winner)
 
     _render_round_inactive_players(st, current_round)
@@ -2337,42 +2012,6 @@ def _render_round_availability(st, rnd, available_courts: int | None) -> None:
         st.caption(f"Terrains utilisés : {len(rnd.matches)}")
     else:
         st.caption(f"Terrains utilisés : {len(rnd.matches)} / {available_courts}")
-
-
-def _render_match_card(
-    st,
-    title: str,
-    team1,
-    team2,
-    *,
-    result_key: str | None = None,
-    winner_label: str | None = None,
-    compact: bool = False,
-):
-    with st.container(border=True):
-        st.markdown(f"**{title}**")
-        if compact:
-            st.markdown(f"**Éq. A** · {team1}  \n**Éq. B** · {team2}")
-        else:
-            first_column, second_column = st.columns(2)
-            first_column.markdown(f"**Équipe A**  \n{team1}")
-            second_column.markdown(f"**Équipe B**  \n{team2}")
-        if winner_label:
-            st.success(winner_label)
-            return None
-        return st.radio(
-            "Gagnant" if compact else "Résultat",
-            options=[1, 2],
-            format_func=lambda value: (
-                ("Éq. A gagne" if value == 1 else "Éq. B gagne")
-                if compact
-                else ("Équipe A gagne" if value == 1 else "Équipe B gagne")
-            ),
-            index=None,
-            horizontal=True,
-            key=result_key,
-            label_visibility="collapsed" if compact else "visible",
-        )
 
 
 def _render_round_inactive_players(st, rnd) -> None:
@@ -2418,6 +2057,10 @@ def _load_yaml_config(session_state) -> dict:
         path = Path(selected)
         if path.exists():
             return load_tournament_config(path)
+    # Sans sélection, charger le fichier que la liste affiche en premier.
+    yaml_files = _yaml_files()
+    if len(yaml_files) > 1:
+        return load_tournament_config(yaml_files[0])
     return load_tournament_config()
 
 
@@ -2430,7 +2073,7 @@ def _render_yaml_selector(st) -> None:
     def _on_yaml_change():
         keys_to_clear = [
             k for k in st.session_state
-            if k.startswith("config_") and k != "config_yaml_file"
+            if k.startswith(("config_", "tf_")) and k != "config_yaml_file"
         ]
         for k in keys_to_clear:
             del st.session_state[k]
@@ -2491,6 +2134,9 @@ def _initialize_configuration_session(session_state) -> None:
         if rounds_key not in session_state:
             session_state[rounds_key] = absence.get("manches", [])
 
+    if cfg["tournament_mode"] in TEAM_FORMATS:
+        prefill_team_form(session_state, cfg)
+
     # Pré-remplissage du formulaire poules depuis YAML
     pool_teams = cfg.get("pool_teams") or []
     if pool_teams and cfg["tournament_mode"] == "poules":
@@ -2537,8 +2183,10 @@ def _badminton_rotation_help() -> str:
     return (
         "Par manches : tous les terrains démarrent ensemble et la manche suivante "
         "est générée quand tous les résultats sont saisis.\n\n"
-        "Rotation continue : dès qu'un terrain se libère, l'application propose un "
-        "nouveau match avec les joueurs qui attendent depuis le plus longtemps."
+        "Rotation continue : dès qu'un terrain (ou un atelier de jeu) se libère, "
+        "l'application propose un nouveau match avec les joueurs qui attendent "
+        "depuis le plus longtemps ; en jeux insolites, ceux qui ont le moins "
+        "pratiqué ce jeu passent en priorité."
     )
 
 
@@ -2733,395 +2381,6 @@ def _render_state_download(st) -> None:
 def _error_message(output: str, fallback: str) -> str:
     message = output.strip()
     return message if message else fallback
-
-
-# ===========================================================================
-# Mode tournoi par poules
-# ===========================================================================
-
-def _render_pool_configuration_form(st) -> None:
-    """Formulaire de création d'un tournoi par poules."""
-    st.divider()
-    st.subheader("Informations générales")
-    col1, col2 = st.columns(2)
-    with col1:
-        name = st.text_input("Nom du tournoi", key="pool_config_name")
-        tournament_date = st.date_input("Date", key="pool_config_date", format="DD/MM/YYYY")
-    with col2:
-        courts = st.number_input("Nombre de terrains", min_value=1, step=1, key="pool_config_courts")
-        pool_count = st.number_input(
-            "Nombre de poules (phase 1)",
-            min_value=1,
-            max_value=int(courts),
-            step=1,
-            key="pool_config_pool_count",
-        )
-
-    st.divider()
-    st.subheader("Équipes")
-    st.caption("Saisissez les équipes : un nom optionnel, puis les deux joueurs.")
-
-    team_count = st.number_input("Nombre d'équipes", min_value=2, step=1, key="pool_config_team_count", value=4)
-    teams_input: list[dict] = []
-    valid = True
-    for i in range(int(team_count)):
-        c1, c2, c3 = st.columns([2, 2, 2])
-        with c1:
-            p1 = st.text_input(f"Joueur 1 — Éq. {i + 1}", key=f"pool_p1_{i}")
-        with c2:
-            p2 = st.text_input(f"Joueur 2 — Éq. {i + 1}", key=f"pool_p2_{i}")
-        with c3:
-            tname = st.text_input(f"Nom d'équipe (optionnel)", key=f"pool_tname_{i}", label_visibility="visible")
-        if not p1.strip() or not p2.strip():
-            valid = False
-        teams_input.append({"player1": p1.strip(), "player2": p2.strip(), "name": tname.strip() or None})
-
-    st.divider()
-    st.subheader("Règles du score")
-    score_col1, score_col2, score_col3 = st.columns(3)
-    with score_col1:
-        target = st.number_input("Score cible", min_value=1, value=15, key="pool_score_target")
-    with score_col2:
-        min_lead = st.number_input("Écart minimum", min_value=1, value=2, key="pool_score_lead")
-    with score_col3:
-        max_score = st.number_input("Score maximum", min_value=int(target), value=21, key="pool_score_max")
-
-    st.divider()
-    st.subheader("Phase 2")
-    teams_advancing = st.number_input(
-        "Équipes qualifiées par poule",
-        min_value=1,
-        max_value=max(1, int(team_count) // int(pool_count)),
-        value=min(2, max(1, int(team_count) // int(pool_count))),
-        step=1,
-        key="pool_config_advancing",
-    )
-    from pool_generator import phase2_options as _p2_options
-    options = _p2_options(int(team_count), int(pool_count), int(teams_advancing))
-    if options:
-        p2_labels = [o["label"] for o in options]
-        p2_choice = st.radio("Organisation de la phase 2", options=p2_labels, key="pool_config_phase2")
-        p2_pool_count = options[p2_labels.index(p2_choice)]["pool_count"]
-    else:
-        st.info("Pas assez d'équipes qualifiées pour organiser une phase 2.")
-        p2_pool_count = 1
-
-    st.divider()
-    # Téléchargement de la configuration en YAML
-    if valid:
-        import yaml as _yaml
-        yaml_teams = [
-            ({"joueur1": t["player1"], "joueur2": t["player2"], "nom": t["name"]}
-             if t["name"] else {"joueur1": t["player1"], "joueur2": t["player2"]})
-            for t in teams_input
-        ]
-        yaml_data = {
-            "tournoi": {
-                "mode": "poules",
-                "nom": name or "",
-                "date": tournament_date.isoformat(),
-                "terrains": int(courts),
-                "poules": int(pool_count),
-                "equipes_qualifiees": int(teams_advancing),
-                "score_cible": int(target),
-                "ecart_min": int(min_lead),
-                "score_max": int(max_score),
-            },
-            "equipes": yaml_teams,
-        }
-        yaml_str = _yaml.dump(yaml_data, allow_unicode=True, default_flow_style=False, sort_keys=False)
-        fname = f"{(name or 'tournoi_poules').replace(' ', '_')}.yaml"
-        st.download_button(
-            "💾 Télécharger la configuration (YAML)",
-            data=yaml_str.encode("utf-8"),
-            file_name=fname,
-            mime="text/yaml",
-            key="pool_download_yaml",
-        )
-
-    if not valid:
-        st.warning("Veuillez remplir tous les joueurs des équipes.")
-    elif st.button("Lancer le tournoi par poules", type="primary", use_container_width=True, key="pool_launch"):
-        try:
-            tournament = create_pool_tournament(
-                teams_input=teams_input,
-                courts=int(courts),
-                pool_count=int(pool_count),
-                teams_advancing_per_pool=int(teams_advancing),
-                phase2_pool_count=p2_pool_count,
-                score_config=ScoreConfig(
-                    target=int(target),
-                    min_lead=int(min_lead),
-                    max_score=int(max_score),
-                ),
-                name=name or None,
-                date=tournament_date.isoformat(),
-            )
-            st.session_state.pool_tournament = tournament
-            st.rerun()
-        except Exception as e:
-            st.error(str(e))
-
-
-def _render_pool_app(st, tournament) -> None:
-    """Interface principale pour un tournoi par poules en cours."""
-    name = tournament.name or "Tournoi par poules"
-    st.header(name)
-
-    btn_col1, btn_col2, btn_col3 = st.columns([2, 2, 3])
-    with btn_col1:
-        if st.button("← Nouveau tournoi", key="pool_new_tournament"):
-            st.session_state.pop("pool_tournament", None)
-            st.rerun()
-    with btn_col2:
-        if st.button("💾 Sauvegarder", key="pool_save"):
-            try:
-                path = save_pool_tournament(tournament)
-                st.success(f"Sauvegardé : {path.name}")
-            except Exception as e:
-                st.error(str(e))
-    with btn_col3:
-        try:
-            from pool_excel_export import export_pool_tournament_to_bytes
-            xlsx_bytes = export_pool_tournament_to_bytes(tournament)
-            fname = f"{(tournament.name or 'tournoi_poules').replace(' ', '_')}.xlsx"
-            st.download_button(
-                "📥 Exporter Excel",
-                data=xlsx_bytes,
-                file_name=fname,
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                key="pool_export_excel",
-            )
-        except Exception as e:
-            st.caption(f"Export indisponible : {e}")
-
-    phase = tournament.current_phase
-    phase_number = phase.number if phase else len(tournament.phases)
-
-    # Bandeau de progression
-    active_phase = tournament.current_phase or tournament.phases[phase_number - 1]
-    total_matches = sum(len(pool.matches) for pool in active_phase.pools)
-    played_matches = sum(1 for pool in active_phase.pools for m in pool.matches if m.is_played)
-    pct = int(played_matches / total_matches * 100) if total_matches else 0
-    st.success(
-        f"Phase {phase_number} · "
-        f"{len(tournament.teams)} équipes · "
-        f"{tournament.courts} terrain(s) · "
-        f"{played_matches}/{total_matches} matchs ({pct} %)"
-    )
-
-    # Tournoi clos : classement final uniquement
-    if tournament.is_complete:
-        tabs = st.tabs(["Classement final", "Classements par poule"])
-        with tabs[0]:
-            _render_final_standings(st, tournament)
-        with tabs[1]:
-            _render_pool_standings_all(st, phase_number, tournament)
-        return
-
-    # Vue organisateur : prochains matchs par terrain
-    _render_organizer_view(st, tournament)
-
-    phase = tournament.current_phase or tournament.phases[phase_number - 1]
-    if len(phase.pools) <= 4:
-        cols = st.columns(len(phase.pools))
-        for col, pool in zip(cols, phase.pools):
-            with col:
-                st.subheader(pool.name)
-                _render_pool_tab(st, tournament, pool)
-    else:
-        tabs = st.tabs([pool.name for pool in phase.pools])
-        for tab, pool in zip(tabs, phase.pools):
-            with tab:
-                _render_pool_tab(st, tournament, pool)
-
-    # Boutons de fin de phase
-    if can_advance(tournament):
-        st.divider()
-        st.success("Tous les matchs de cette phase sont terminés !")
-        from pool_generator import phase2_options as _p2_opts
-        last_phase = tournament.phases[-1]
-        options = _p2_opts(
-            len(tournament.teams),
-            len(last_phase.pools),
-            last_phase.teams_advancing_per_pool,
-        )
-        col_next, col_end = st.columns(2)
-        with col_end:
-            if st.button("Terminer le tournoi ici", key="pool_finish"):
-                tournament.finished = True
-                st.rerun()
-        if options:
-            p2_labels = [o["label"] for o in options]
-            p2_choice = st.radio("Organisation de la phase suivante", options=p2_labels, key="pool_phase2_choice")
-            p2_pool_count = options[p2_labels.index(p2_choice)]["pool_count"]
-            with col_next:
-                if st.button("Passer à la phase suivante", type="primary", key="pool_advance"):
-                    advance_to_next_phase(tournament, phase2_pool_count=p2_pool_count)
-                    st.rerun()
-
-    # Résultats des phases précédentes
-    if len(tournament.phases) > 1:
-        for prev_phase in tournament.phases[:-1]:
-            with st.expander(f"Résultats Phase {prev_phase.number}", expanded=False):
-                _render_pool_standings_all(st, prev_phase.number, tournament)
-
-
-def _render_organizer_view(st, tournament) -> None:
-    """Bandeau compact : terrains en cours et prochains matchs à appeler."""
-    phase = tournament.current_phase
-    if phase is None:
-        return
-
-    all_matches = [m for pool in phase.pools for m in pool.matches]
-    pending = [m for m in all_matches if not m.is_played]
-    if not pending:
-        return
-
-    # Round actif = round_number le plus bas parmi les matchs non joués
-    min_round = min((m.round_number or 0) for m in pending)
-    current_round = [m for m in pending if (m.round_number or 0) == min_round]
-    next_round_num = min_round + 1
-    next_round = [m for m in pending if (m.round_number or 0) == next_round_num]
-
-    with st.expander(f"🎯 Organisateur — Tour {min_round} en cours ({len(current_round)} match(s))", expanded=True):
-        # Matchs en cours, triés par terrain
-        cols = st.columns(min(len(current_round), 4))
-        for col, match in zip(cols, sorted(current_round, key=lambda m: m.court or 0)):
-            with col:
-                pool_name = next(
-                    (pool.name for pool in phase.pools if match in pool.matches), ""
-                )
-                st.markdown(
-                    f"**T{match.court}** · *{pool_name}*  \n"
-                    f"{match.team1.label()}  \n"
-                    f"vs  \n"
-                    f"{match.team2.label()}"
-                )
-        if next_round:
-            st.caption(
-                f"Prochains (tour {next_round_num}) : "
-                + " · ".join(
-                    f"T{m.court} {m.team1.label()} / {m.team2.label()}"
-                    for m in sorted(next_round, key=lambda m: m.court or 0)
-                )
-            )
-
-
-def _render_pool_tab(st, tournament, pool) -> None:
-    """Colonne d'une poule : matchs groupés par tour + classement."""
-    st.caption(tournament.score_config.validation_hint())
-
-    # Groupe les matchs par numéro de tour
-    from collections import defaultdict
-    rounds: dict[int, list] = defaultdict(list)
-    for match in pool.matches:
-        key = match.round_number if match.round_number is not None else 0
-        rounds[key].append(match)
-
-    for round_num in sorted(rounds):
-        round_matches = rounds[round_num]
-        all_played = all(m.is_played for m in round_matches)
-        label = f"Tour {round_num}" if round_num > 0 else "Matchs"
-        courts_str = ", ".join(f"T{m.court}" for m in round_matches)
-        icon = "✅" if all_played else ("🔜" if any(m.is_played for m in round_matches) else "⏳")
-        with st.expander(f"{icon} {label} — {courts_str}", expanded=not all_played):
-            for match in round_matches:
-                _render_single_match(st, tournament, match)
-
-    st.divider()
-    # Classement de la poule en bas de l'onglet
-    st.markdown("**Classement**")
-    standings = rank_pool(pool)
-    _render_standings_table(st, standings)
-
-
-def _render_single_match(st, tournament, match) -> None:
-    """Affiche un match unique avec saisie ou résultat."""
-    if match.is_played:
-        col1, col2 = st.columns([6, 1])
-        with col1:
-            winner = match.team1.label() if match.winner == 1 else match.team2.label()
-            st.write(
-                f"✅ **{match.team1.label()}** {match.score1} — "
-                f"{match.score2} **{match.team2.label()}**"
-                f" &nbsp; _(Terrain {match.court})_"
-            )
-        with col2:
-            if st.button("✏️", key=f"pool_edit_{match.id}", help="Modifier le score"):
-                reset_match_score(tournament, match.id)
-                st.rerun()
-    else:
-        st.markdown(
-            f"🏸 **{match.team1.label()}** vs **{match.team2.label()}**"
-            f" &nbsp; — &nbsp; Terrain {match.court}"
-        )
-        col1, col2, col3 = st.columns([3, 3, 2])
-        with col1:
-            s1 = st.number_input(
-                match.team1.label(), min_value=0, step=1,
-                key=f"pool_s1_{match.id}",
-            )
-        with col2:
-            s2 = st.number_input(
-                match.team2.label(), min_value=0, step=1,
-                key=f"pool_s2_{match.id}",
-            )
-        with col3:
-            st.write("")
-            if st.button("Valider", key=f"pool_submit_{match.id}", type="primary"):
-                error = submit_match_score(tournament, match.id, int(s1), int(s2))
-                if error:
-                    st.error(error)
-                else:
-                    st.rerun()
-
-
-def _render_standings_table(st, standings) -> None:
-    """Affiche un classement sous forme de tableau HTML simple (sans pyarrow)."""
-    headers = ["Rang", "Équipe", "V", "D", "+/-", "Pts +", "Pts -"]
-    rows = [
-        [i + 1, s.team.label(), s.wins, s.losses, s.point_diff, s.points_for, s.points_against]
-        for i, s in enumerate(standings)
-    ]
-    html = "<table style='width:100%;border-collapse:collapse'>"
-    html += "<tr>" + "".join(f"<th style='border:1px solid #ddd;padding:6px;background:#f0f2f6'>{h}</th>" for h in headers) + "</tr>"
-    for row in rows:
-        html += "<tr>" + "".join(f"<td style='border:1px solid #ddd;padding:6px;text-align:center'>{v}</td>" for v in row) + "</tr>"
-    html += "</table>"
-    st.html(html)
-
-
-def _render_pool_standings_all(st, phase_number: int, tournament) -> None:
-    """Affiche le classement de toutes les poules d'une phase."""
-    phase = None
-    for p in tournament.phases:
-        if p.number == phase_number:
-            phase = p
-            break
-    if phase is None:
-        return
-
-    for pool in phase.pools:
-        st.subheader(pool.name)
-        _render_standings_table(st, rank_pool(pool))
-
-
-def _render_final_standings(st, tournament) -> None:
-    """Affiche le classement final du tournoi."""
-    st.subheader("Classement final")
-    standings = final_rankings(tournament)
-    headers = ["Rang", "Équipe", "Poule finale", "V", "D", "+/-"]
-    rows = [
-        [s.rank, s.team.label(), s.pool_name, s.wins, s.losses, s.point_diff]
-        for s in standings
-    ]
-    html = "<table style='width:100%;border-collapse:collapse'>"
-    html += "<tr>" + "".join(f"<th style='border:1px solid #ddd;padding:6px;background:#f0f2f6'>{h}</th>" for h in headers) + "</tr>"
-    for row in rows:
-        html += "<tr>" + "".join(f"<td style='border:1px solid #ddd;padding:6px;text-align:center'>{v}</td>" for v in row) + "</tr>"
-    html += "</table>"
-    st.html(html)
 
 
 if __name__ == "__main__":

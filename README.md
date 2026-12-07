@@ -1,11 +1,13 @@
 # Gestionnaire de tournois
 
-Gestionnaire de tournois 2 contre 2 (badminton ou jeux insolites) avec export Excel dynamique.
+Gestionnaire de tournois conviviaux : badminton, jeux insolites, pétanque, mölkky, palet breton, bibock… avec suivi en direct, sauvegarde automatique et export Excel.
 
 Le logiciel crée automatiquement un tournoi équilibré, gère les repos, répartit les jeux, calcule le classement et peut reprendre un tournoi déjà commencé depuis le fichier Excel.
 
 ## Fonctionnalités
 
+- Types de tournoi : badminton et jeux insolites (par manches ou en rotation continue), poules, mêlée, système suisse, poules puis tableau final, championnat, élimination directe + consolante.
+- Équipes de 1 à 4 joueurs pour les tournois à équipes ; scores selon le jeu (pétanque, mölkky, palet…).
 - Tournoi 2 contre 2.
 - De 8 à 28 joueurs.
 - Nombre de manches automatique ou configurable.
@@ -16,7 +18,7 @@ Le logiciel crée automatiquement un tournoi équilibré, gère les repos, répa
 - Export Excel prêt pour le jour du tournoi.
 - Reprise d'un tournoi en cours depuis Excel.
 - CLI unifiée avec génération, reprise, validation et benchmark.
-- Plus de 99 tests automatisés.
+- Près de 400 tests automatisés (moteurs, interface, exports, exécutable).
 
 ## Installation
 

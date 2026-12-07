@@ -30,7 +30,22 @@ Ce guide s'adresse à l'organisateur du tournoi.
 
 ## Présentation
 
-Le gestionnaire de tournois génère un tournoi 2 contre 2 (badminton ou jeux insolites) prêt à utiliser dans Excel.
+Le gestionnaire de tournois organise des tournois conviviaux : badminton, jeux insolites, pétanque, mölkky, palet breton, bibock ou tout autre jeu. Il suit le tournoi en direct (terrains, file d'attente, classement), le sauvegarde automatiquement et l'exporte dans Excel.
+
+### Choisir un type de tournoi
+
+| Type | Équipes | Pour quoi faire |
+|---|---|---|
+| Badminton | 2 contre 2, partenaires changeants | Tournoi convivial par manches ou en rotation continue |
+| Jeux insolites | 2 contre 2, partenaires changeants | Ateliers de jeux, chacun fait tous les jeux |
+| Tournoi par poules | Doublettes fixes | Poules puis phase finale (montée/descente) |
+| Mêlée | 1 à 4 joueurs, tirées à chaque partie | Concours « à la mêlée » : on s'inscrit seul, classement individuel |
+| Système suisse | 1 à 4 joueurs, fixes | Concours en 4 ou 5 parties : les équipes au même bilan se rencontrent |
+| Poules puis tableau final | 1 à 4 joueurs, fixes | Poules en tous contre tous, puis tableau à élimination pour les premiers ; consolante pour les autres |
+| Championnat | 1 à 4 joueurs, fixes | Tous contre tous, pour les petits effectifs |
+| Élimination directe + consolante | 1 à 4 joueurs, fixes | Tableau à élimination ; les perdants du 1er tour jouent la consolante |
+
+Le générateur de manches historique (2 contre 2 dans Excel) reste disponible :
 
 Le logiciel répartit les joueurs, les repos et les jeux, puis produit un classeur dans lequel il suffit de saisir les résultats. Si le tournoi change en cours de route, le logiciel peut relire le fichier Excel et recalculer les manches restantes.
 
@@ -117,12 +132,13 @@ En rotation continue :
 - si un joueur appelé n'est pas là, « Annuler le match » libère le terrain ; « Changer » permet alors de remplacer un joueur ou d'obtenir une autre proposition avant « Lancer le match » ;
 - les absences se gèrent en mettant un joueur en pause, puis en le retirant de la pause à son retour ;
 - un résultat erroné se corrige dans « Corriger un résultat ».
+- « Historique d'un joueur » liste ses matchs : partenaire, adversaires, terrain et résultat.
 
 ### Finir avec le même nombre de matchs pour tous
 
 En rotation continue, l'équité se mesure au nombre de matchs joués (et non plus au nombre de repos). Un bandeau indique en permanence l'écart entre joueurs (« de 5 à 6 matchs ») et qui est en retard.
 
-Pour terminer, ouvrez « Terminer le tournoi à égalité » : l'application propose les trois prochains nombres de matchs par joueur qui donnent une égalité parfaite, avec pour chacun le nombre de matchs restant à lancer. Cliquez sur celui qui convient au temps disponible (« Autre nombre » permet une valeur libre). L'application ne propose plus que les matchs nécessaires, laisse les autres terrains libres et annonce quand l'objectif est atteint.
+Pour terminer, ouvrez « Terminer le tournoi à égalité » : l'application propose les trois prochains nombres de matchs par joueur qui donnent une égalité parfaite, avec pour chacun le nombre de matchs restant à lancer. Dès que quelques matchs sont terminés, l'application mesure la durée moyenne d'un match (affichée en haut de l'écran) et indique sous chaque proposition le temps restant estimé (« Fin dans ≈ 45 min »). Cliquez sur celui qui convient au temps disponible (« Autre nombre » permet une valeur libre). L'application ne propose plus que les matchs nécessaires, laisse les autres terrains libres et annonce quand l'objectif est atteint.
 
 Un match occupe 4 places : si le total des matchs manquants n'est pas un multiple de 4 (par exemple à cause d'un joueur parti en cours de tournoi), 1 à 3 joueurs — le minimum possible — jouent un match de plus pour compléter le dernier match. L'application l'annonce à l'avance.
 
@@ -134,6 +150,70 @@ tournoi:
   terrains: 5
   rotation: continue
 ```
+
+## Écran public
+
+Le menu « 📱 Écran public », en haut de l'écran du tournoi en cours, ouvre une page en lecture seule à afficher sur un vidéoprojecteur ou un second écran : matchs en cours par terrain, prochains appelés et classement complet. Elle se met à jour toute seule toutes les 10 secondes à partir de la dernière sauvegarde automatique et ne contient aucun bouton (pas même « Quitter »). Elle fonctionne pour le badminton et les jeux insolites (par manches ou en rotation continue) et pour les tournois à équipes ; pas encore pour le mode poules historique. Son titre est le nom du tournoi suivi de sa date.
+
+### Sur les téléphones (QR code)
+
+Le même menu affiche un QR code : les joueurs le scannent avec l'appareil photo (iPhone ou Android) et suivent le tournoi sur leur téléphone. Le QR code est aussi en bas de l'écran public du vidéoprojecteur.
+
+- Le PC et les téléphones doivent être sur le même réseau : Wi-Fi de la salle, ou partage de connexion d'un téléphone auquel le PC est connecté. Internet n'est pas nécessaire, seul le réseau local compte.
+- Un téléphone n'a accès qu'à l'écran public : il ne peut ni saisir de score ni quitter l'application.
+- Sous Windows, au premier lancement, le pare-feu demande d'autoriser Tournoi : cochez « Réseaux privés ». Si la page ne s'ouvre pas sur le téléphone, c'est le plus souvent ce réglage, ou un Wi-Fi public qui isole les appareils entre eux (le partage de connexion règle ce cas).
+- Sans réseau, le menu l'indique au lieu d'afficher le QR code.
+
+## Jeux insolites : pauses et rotation continue
+
+**Pauses en cours de tournoi (par manches).** Ouvrez « Absences, pauses, retours », cochez les joueurs absents puis « Recalculer les manches restantes ». Les manches déjà validées ne changent pas ; les suivantes sont recalculées sans eux (équipes, adversaires et jeux). Quand un joueur revient, retirez-le de la liste et recalculez.
+
+**Rotation continue.** Choisissez « Rotation continue » dans « Organisation des matchs » : chaque jeu devient un atelier. Dès qu'un atelier se libère, l'application y envoie les joueurs qui attendent le plus, en priorité ceux qui ont le moins pratiqué ce jeu. Tout le reste fonctionne comme en badminton (pauses, corrections, fin à égalité).
+
+## Pétanque, mölkky, palet, bibock : les tournois à équipes
+
+Les modes **Mêlée**, **Système suisse**, **Poules puis tableau final**, **Championnat** et **Élimination directe + consolante** fonctionnent tous de la même façon.
+
+1. Choisissez le **jeu** : il règle le score et la taille d'équipe proposée (pétanque en 13 points et triplettes, mölkky en 50, palet en 12, badminton en 21 avec 2 points d'écart). « Règles du score » permet d'ajuster (partie en 11, par exemple). « Autre jeu (gagnant seulement) » ne demande que l'équipe gagnante.
+2. Choisissez le **nombre de joueurs par équipe** : tête-à-tête (1), doublette (2), triplette (3) ou quadrette (4).
+3. Saisissez les **équipes**, une par ligne : `Les Pointeurs : Ana, Bob, Céline` (le nom est facultatif), ou bien collez la liste des joueurs et laissez l'application **tirer les équipes au sort** (« Nouveau tirage » pour recommencer). En mêlée, on saisit seulement les joueurs.
+4. Indiquez le nombre de **terrains** et, selon le format, le nombre de parties (suisse, mêlée), le nombre de poules et de qualifiés par poule (poules), ou la consolante (élimination, poules).
+
+Pendant le tournoi :
+
+- chaque carte de terrain affiche les deux équipes ; saisissez les deux scores puis « Valider ». Un score impossible est refusé avec la règle du jeu ;
+- s'il y a plus de matchs que de terrains, les suivants attendent et prennent le premier terrain libéré : l'application annonce qui appeler ;
+- quand tous les résultats d'un tour sont saisis, cliquez sur « Lancer le tour suivant » (suisse), « Tirer les équipes de la partie suivante » (mêlée) ou « Lancer les matchs suivants » (élimination) ;
+- « Résultats et corrections » liste tous les scores et permet d'en effacer un pour le ressaisir (en suisse et en élimination, seulement tant que le tour suivant n'est pas tiré) ;
+- « Annuler le dernier tirage » supprime les matchs tout juste tirés tant qu'aucun de leurs scores n'est saisi : pratique pour corriger un résultat du tour précédent avant de relancer ;
+- **absences** : en mêlée, « Absences, pauses, retours » met un joueur en pause pour les tirages suivants (retirez-le de la liste à son retour). Dans les autres formats, « Forfaits » retire une équipe : ses matchs restants sont donnés à l'adversaire sur le score de victoire (13-0 en pétanque) et elle n'est plus tirée ;
+- le tournoi est **sauvegardé automatiquement** à chaque résultat ; « Reprendre un tournoi » le retrouve. « Exporter vers Excel » produit les matchs et le classement.
+
+Classements :
+
+- **Mêlée** : classement individuel (victoires, puis différence de points, puis points marqués) ; les repos sont répartis équitablement et affichés.
+- **Système suisse** : victoires, puis Buchholz (somme des victoires des adversaires rencontrés), puis différence de points. Un exempt (nombre impair d'équipes) compte comme une victoire, jamais deux fois pour la même équipe.
+- **Championnat** : victoires, puis différence de points, puis points marqués.
+- **Élimination** : tableau par tour, puis rang selon le tour atteint (3-4 pour les demi-finalistes…). La consolante a son propre tableau.
+- **Poules puis tableau final** : dans chaque poule, victoires, puis différence de points, puis confrontation directe, puis points marqués. Les équipes sont réparties en serpentin. Quand toutes les poules sont finies, « Lancer le tableau final » place les premiers de poule en tête de série (un premier ne rencontre pas un autre premier au premier tour) ; les non-qualifiés peuvent jouer la consolante. Une équipe ne joue jamais sur deux terrains à la fois.
+
+Exemple de YAML (voir aussi `config_petanque_suisse_example.yaml` et `config_molkky_melee_example.yaml`) :
+
+```yaml
+tournoi:
+  mode: suisse          # melee, suisse, championnat ou elimination
+  nom: Concours de pétanque
+  date: 2026-12-20
+  terrains: 6
+  jeu: petanque         # petanque, molkky, palet, bibock, badminton, libre, gagnant
+  taille_equipe: 3
+  parties: 4
+equipes:
+  - "Les Pointeurs : Alice, Bruno, Chloé"
+  - "Carreau Club : David, Emma, Farid"
+```
+
+En mêlée, remplacez `equipes` par `joueurs` (un nom par ligne). Pour les poules : `mode: poules_tableau`, `poules: 4`, `qualifies_par_poule: 2`, `consolante: true`. Le bouton « Enregistrer cette configuration (YAML) » du formulaire produit ce fichier ; posez-le à côté de l'application pour le retrouver dans « Fichier de configuration ».
 
 ## Générer un tournoi
 

@@ -31,7 +31,6 @@ def export_pool_tournament_to_bytes(tournament) -> bytes:
     _write_planning_sheet(wb, tournament, Font, PatternFill, Alignment, Border, Side)
     _write_standings_sheet(wb, tournament, Font, PatternFill, Alignment, Border, Side)
 
-    from pool_ranking import final_rankings
     if tournament.is_complete or any(len(tournament.phases) > 1 and p.is_complete for p in tournament.phases):
         _write_final_sheet(wb, tournament, Font, PatternFill, Alignment, Border, Side)
 

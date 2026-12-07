@@ -1,0 +1,24 @@
+# Mölkky à la mêlée : nouvelles doublettes tirées à chaque partie, classement individuel.
+tournoi:
+  mode: melee
+  nom: Mölkky à la mêlée
+  date: 2026-12-20
+  terrains: 4
+  jeu: molkky
+  taille_equipe: 2
+  parties: 5
+
+joueurs:
+  - Alice
+  - Bruno
+  - Chloé
+  - David
+  - Emma
+  - Farid
+  - Gina
+  - Hugo
+  - Inès
+  - Julien
+  - Karim
+  - Laura
+  - Marc

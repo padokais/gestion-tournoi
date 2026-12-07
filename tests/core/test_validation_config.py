@@ -217,3 +217,20 @@ def test_invalid_date_is_rejected():
     config["tournament_date"] = "04/07/2026"
 
     assert_invalid(config, "TOURNAMENT_DATE doit respecter le format YYYY-MM-DD.")
+
+
+def test_continuous_unusual_games_accept_more_players_without_quotas():
+    from validation_config import ConfigurationError, validate_configuration
+
+    players = [f"Joueur {i}" for i in range(1, 41)]
+    validate_configuration(
+        players=players, games=["Kubb", "Cornhole"], game_match_counts={},
+        tournament_name="Grand tournoi", tournament_date="2026-12-20",
+        tournament_mode="jeux_insolites", continuous=True,
+    )
+    with pytest.raises(ConfigurationError, match="au maximum 28"):
+        validate_configuration(
+            players=players, games=["Kubb", "Cornhole"], game_match_counts={},
+            tournament_name="Grand tournoi", tournament_date="2026-12-20",
+            tournament_mode="jeux_insolites",
+        )

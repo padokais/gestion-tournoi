@@ -1,10 +1,9 @@
-ortools
-pandas
-openpyxl
+# Dépendances de l'application (versions testées : voir CHANGELOG).
+# NumPy reste sous 2.4 pour les anciens processeurs sans AVX2.
 numpy<2.4
-networkx
-rich
-pytest
-pyYAML
-streamlit
-streamlit-sortables
+pandas>=2.2,<4
+openpyxl>=3.1,<4
+pyYAML>=6.0,<7
+streamlit>=1.59,<2
+streamlit-sortables>=0.3,<1
+segno>=1.6,<2

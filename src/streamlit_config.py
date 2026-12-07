@@ -77,7 +77,7 @@ def build_streamlit_config(
     round_count = _parse_round_count(rounds)
     strategy = None
     badminton_matches_by_round = None
-    continuous = mode == "badminton" and badminton_rotation == CONTINUOUS_ROTATION
+    continuous = mode in ("badminton", "jeux_insolites") and badminton_rotation == CONTINUOUS_ROTATION
     if continuous:
         round_count = None
     elif mode == "badminton" and round_count is None:
@@ -91,9 +91,10 @@ def build_streamlit_config(
         badminton_matches_by_round = plan.matches_by_round
     elif mode == "badminton" and isinstance(round_count, int):
         badminton_matches_by_round = None
+    # En rotation continue, chaque jeu est un atelier : pas de quotas par manche.
     game_match_counts = (
         game_match_counts_for(len(players), games, round_count)
-        if mode == "jeux_insolites" and games
+        if mode == "jeux_insolites" and games and not continuous
         else {}
     )
 
@@ -107,6 +108,7 @@ def build_streamlit_config(
         tournament_courts=courts if mode == "badminton" else None,
         tournament_rounds=round_count,
         absences=parsed_absences,
+        continuous=continuous,
     )
 
     return StreamlitTournamentConfig(
@@ -135,17 +137,18 @@ def generate_from_streamlit_config(
         Player(id=index, name=name, level=configuration.player_levels.get(name))
         for index, name in enumerate(configuration.players)
     ]
-    if (
-        configuration.mode == "badminton"
-        and configuration.badminton_rotation == CONTINUOUS_ROTATION
-    ):
+    if configuration.badminton_rotation == CONTINUOUS_ROTATION:
+        workshops = configuration.games if configuration.mode == "jeux_insolites" else None
         tournament = create_continuous_tournament(
             players,
             configuration.courts,
             seed_by_level=configuration.seed_by_level,
+            games=workshops,
         )
         tournament.name = configuration.name
         tournament.date = configuration.date
+        if workshops:
+            tournament.game_rules = configuration.game_rules
         return tournament
 
     extra_kwargs = {}
@@ -183,8 +186,8 @@ def configuration_to_yaml(configuration: StreamlitTournamentConfig) -> str:
     }
     if configuration.mode == "badminton":
         tournament["terrains"] = configuration.courts
-        if configuration.badminton_rotation == CONTINUOUS_ROTATION:
-            tournament["rotation"] = CONTINUOUS_ROTATION
+    if configuration.badminton_rotation == CONTINUOUS_ROTATION:
+        tournament["rotation"] = CONTINUOUS_ROTATION
 
     _level_label = {1: "débutant", 2: "intermédiaire", 3: "confirmé"}
     players_yaml = [

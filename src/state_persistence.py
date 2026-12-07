@@ -332,6 +332,8 @@ def round_to_dict(rnd: Round) -> dict:
         "matches": [match_to_dict(match) for match in rnd.matches],
         "resting_players": [player.id for player in rnd.resting_players],
         "absent_players": [player.id for player in rnd.absent_players],
+        "started_at": rnd.started_at,
+        "finished_at": rnd.finished_at,
     }
 
 
@@ -348,6 +350,8 @@ def round_from_dict(data: dict, players_by_id: dict[int, Player]) -> Round:
             _player_by_id(players_by_id, int(player_id))
             for player_id in data.get("absent_players") or []
         ],
+        started_at=data.get("started_at"),
+        finished_at=data.get("finished_at"),
     )
 
 
@@ -463,7 +467,6 @@ POOL_STATE_SCHEMA_VERSION = 1
 
 def save_pool_tournament(tournament, path: str | Path | None = None) -> Path:
     """Sérialise un PoolTournament en JSON et retourne le chemin du fichier."""
-    from pool_models import PoolTournament
     if path is None:
         STATE_DIRECTORY.mkdir(parents=True, exist_ok=True)
         name_slug = re.sub(r"[^A-Za-z0-9]+", "_", (tournament.name or "poules")).strip("_")
@@ -488,7 +491,6 @@ def load_pool_tournament_bytes(content: bytes):
 
 
 def pool_tournament_to_dict(tournament) -> dict:
-    teams_by_id = {t.id: t for t in tournament.teams}
     return {
         "pool_schema_version": POOL_STATE_SCHEMA_VERSION,
         "saved_at": datetime.now(timezone.utc).isoformat(),
