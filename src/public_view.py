@@ -305,7 +305,8 @@ def _render_round_tournament(st, data: dict) -> None:
             proposal = propose_match(tournament, 1, excluded_ids=excluded)
             if proposal is None:
                 break
-            next_matches.append((f"Prochain match {i + 1}", str(proposal.team1), str(proposal.team2), False))
+            label = "Prochain match" if i == 0 else "Match suivant"
+            next_matches.append((label, str(proposal.team1), str(proposal.team2), False))
             excluded |= set(proposal.team1.ids()) | set(proposal.team2.ids())
         if next_matches:
             st.subheader("⬇️ Prochains appelés")

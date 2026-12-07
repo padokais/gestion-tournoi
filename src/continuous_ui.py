@@ -101,10 +101,11 @@ def render_continuous_app(st, tournament, configuration) -> None:
                         match_counts,
                     )
 
-    _render_continuous_queue(st, queue, match_counts)
-    _render_continuous_pauses(st, tournament)
+    _col_q, _col_p, _col_h = st.columns(3)
+    _render_continuous_queue(_col_q, queue, match_counts)
+    _render_continuous_pauses(_col_p, tournament)
+    _render_player_history(_col_h, tournament)
     _render_continuous_corrections(st, tournament)
-    _render_player_history(st, tournament)
 
     st.subheader("Classement")
     if tournament.mode == "badminton":

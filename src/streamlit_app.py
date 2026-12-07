@@ -924,8 +924,9 @@ def _render_badminton_app(st, tournament, configuration) -> None:
             st.info("Le nombre de manches prévu est atteint.")
 
     st.subheader("Classement")
-    _render_badminton_tiebreakers(st)
     render_ranking_table(st, st.session_state.ranking)
+    st.write("")
+    _render_badminton_tiebreakers(st)
 
     _render_badminton_export(
         st,
