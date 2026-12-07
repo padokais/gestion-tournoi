@@ -221,14 +221,16 @@ def render_team_format_form(st, tournament_format: str) -> None:
             "Nombre de parties", min_value=1, max_value=20, step=1, key="tf_melee_rounds"
         )
     elif tournament_format == FORMAT_SWISS:
-        suggested = suggested_swiss_rounds(len(teams)) if teams else 4
+        max_rounds = max(1, len(teams) - 1)
+        suggested = min(suggested_swiss_rounds(len(teams)) if teams else 4, max_rounds)
         if "tf_rounds" not in session_state or session_state.get("tf_rounds_for") != len(teams):
             session_state.tf_rounds = suggested
             session_state.tf_rounds_for = len(teams)
+        session_state.tf_rounds = min(int(session_state.tf_rounds), max_rounds)
         rounds_count = st.number_input(
             "Nombre de parties par équipe",
             min_value=1,
-            max_value=max(1, len(teams) - 1),
+            max_value=max_rounds,
             step=1,
             key="tf_rounds",
             help=f"Conseillé : {suggested} pour {len(teams)} équipes.",
@@ -492,7 +494,11 @@ def render_team_tournament(st, tournament) -> None:
             }.get(tournament.format, "Lancer les matchs suivants")
             if tournament.format == FORMAT_POOLS and not brackets(tournament):
                 label = "Lancer le tableau final"
-            st.info("Tous les résultats du tour sont saisis.")
+            st.info(
+                "Tous les résultats du tour sont saisis."
+                if not on_court and not waiting
+                else "Un tableau a fini son tour : ses matchs suivants peuvent être lancés."
+            )
             if st.button(label, key="tf_next", type="primary", use_container_width=True):
                 created = start_next_round(tournament)
                 _clear_game_widgets(st.session_state)
