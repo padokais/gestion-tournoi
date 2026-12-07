@@ -102,9 +102,12 @@ def render_continuous_app(st, tournament, configuration) -> None:
                     )
 
     _col_q, _col_p, _col_h = st.columns(3)
-    _render_continuous_queue(_col_q, queue, match_counts)
-    _render_continuous_pauses(_col_p, tournament)
-    _render_player_history(_col_h, tournament)
+    with _col_q:
+        _render_continuous_queue(st, queue, match_counts)
+    with _col_p:
+        _render_continuous_pauses(st, tournament)
+    with _col_h:
+        _render_player_history(st, tournament)
     _render_continuous_corrections(st, tournament)
 
     st.subheader("Classement")
