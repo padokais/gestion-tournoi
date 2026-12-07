@@ -101,6 +101,14 @@ from pool_workflow import (
     submit_match_score,
 )
 from pool_ranking import final_rankings, rank_pool
+from team_formats import FORMAT_LABELS as TEAM_FORMAT_LABELS
+from team_formats import TEAM_FORMATS, is_team_tournament_data, load_tournament_bytes
+from team_formats_ui import (
+    SESSION_KEY as TEAM_TOURNAMENT_KEY,
+    render_team_format_form,
+    render_team_tournament,
+    start_tournament as start_team_tournament,
+)
 
 
 SORTABLE_GAME_SEPARATOR = "\x1f"
@@ -113,6 +121,7 @@ USER_MODE_LABELS = {
     "jeux_insolites": "Jeux insolites",
     "badminton": "Badminton",
     "poules": "Tournoi par poules",
+    **TEAM_FORMAT_LABELS,
 }
 
 CONFIGURATION_STEPS = [
@@ -178,8 +187,12 @@ def _render_state_resume_section(st) -> None:
             format_func=lambda path: path.name,
             key="state_file_selector",
         )
-        _render_state_summary(st, selected_file)
-        if st.button(
+        team_content = _team_tournament_content(selected_file)
+        if team_content is not None:
+            _render_team_tournament_resume(st, team_content, "resume_local_team_state")
+        else:
+            _render_state_summary(st, selected_file)
+        if team_content is None and st.button(
             "Reprendre cette sauvegarde",
             key="resume_local_state",
             use_container_width=True,
@@ -207,7 +220,9 @@ def _render_state_resume_section(st) -> None:
             _raw = _json.loads(content.decode("utf-8"))
         except Exception:
             _raw = {}
-        if "pool_schema_version" in _raw:
+        if is_team_tournament_data(_raw):
+            _render_team_tournament_resume(st, content, "resume_uploaded_team_state")
+        elif "pool_schema_version" in _raw:
             try:
                 pool_t = load_pool_tournament_bytes(content)
                 st.info(f"Tournoi par poules : {pool_t.name or '(sans nom)'} · {len(pool_t.teams)} équipes")
@@ -230,6 +245,31 @@ def _render_state_resume_section(st) -> None:
                     st.rerun()
             except Exception as error:
                 st.error(_state_error_message(error))
+
+
+def _team_tournament_content(state_file: Path) -> bytes | None:
+    import json
+
+    try:
+        content = Path(state_file).read_bytes()
+        return content if is_team_tournament_data(json.loads(content.decode("utf-8"))) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _render_team_tournament_resume(st, content: bytes, key: str) -> None:
+    try:
+        tournament = load_tournament_bytes(content)
+    except (ValueError, KeyError, TypeError) as error:
+        st.error(_state_error_message(error))
+        return
+    st.info(
+        f"{TEAM_FORMAT_LABELS[tournament.format]} : {tournament.name or '(sans nom)'} · "
+        f"{len(tournament.entrants)} équipes"
+    )
+    if st.button("Reprendre ce tournoi", key=key, use_container_width=True):
+        start_team_tournament(st, tournament)
+        st.rerun()
 
 
 def _render_state_summary(st, state_file: Path) -> None:
@@ -294,11 +334,11 @@ def render_app() -> None:
     _initialize_configuration_session(st.session_state)
     _initialize_badminton_session(st.session_state)
     st.set_page_config(
-        page_title="Gestionnaire de tournois 2v2",
+        page_title="Gestionnaire de tournois",
         layout="wide",
     )
     _apply_global_style(st)
-    st.title("Tournois 2 contre 2")
+    st.title("Gestionnaire de tournois")
     shutdown_file = os.environ.get("TOURNOI_SHUTDOWN_FILE")
     if shutdown_file and st.sidebar.button("Quitter l’application", key="quit_application"):
         Path(shutdown_file).touch()
@@ -307,6 +347,9 @@ def render_app() -> None:
     # Mode poules : stocké dans pool_tournament (structure différente de Tournament)
     if st.session_state.get("pool_tournament") is not None:
         _render_pool_app(st, st.session_state.pool_tournament)
+        return
+    if st.session_state.get(TEAM_TOURNAMENT_KEY) is not None:
+        render_team_tournament(st, st.session_state[TEAM_TOURNAMENT_KEY])
         return
 
     tournament = st.session_state.tournament
@@ -475,6 +518,9 @@ def _render_configuration_form(st) -> None:
 
     if mode == "poules":
         _render_pool_configuration_form(st)
+        return
+    if mode in TEAM_FORMATS:
+        render_team_format_form(st, mode)
         return
 
     st.divider()

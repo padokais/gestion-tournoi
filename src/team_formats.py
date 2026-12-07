@@ -38,6 +38,7 @@ CONSOLATION_BRACKET = "consolante"
 BRACKET_LABELS = {MAIN_BRACKET: "Tableau principal", CONSOLATION_BRACKET: "Consolante"}
 
 TEAM_SIZE_LABELS = {1: "Tête-à-tête (1)", 2: "Doublette (2)", 3: "Triplette (3)", 4: "Quadrette (4)"}
+TEAM_SIZE_PLURALS = {1: "joueurs", 2: "doublettes", 3: "triplettes", 4: "quadrettes"}
 MIN_TEAM_SIZE = 1
 MAX_TEAM_SIZE = 4
 
@@ -353,9 +354,10 @@ def _add_round(
         if team1 is None and team2 is None:
             continue
         game = Game(id=next_id, round=round_number, team1=team1, team2=team2, bracket=bracket)
-        if not game.is_bye:
-            game.court = court % tournament.courts + 1
+        # Les matchs au-delà du nombre de terrains attendent qu'un terrain se libère.
+        if not game.is_bye and court < tournament.courts:
             court += 1
+            game.court = court
         tournament.games.append(game)
         games.append(game)
         next_id += 1
@@ -374,12 +376,15 @@ def record_score(tournament: TeamTournament, game_id: int, score1: int, score2: 
         raise ValueError(f"Score invalide. {tournament.rules.hint()}")
     _ensure_editable(tournament, game)
     game.score1, game.score2 = int(score1), int(score2)
+    _fill_free_courts(tournament)
 
 
 def clear_score(tournament: TeamTournament, game_id: int) -> None:
     game = _game(tournament, game_id)
     _ensure_editable(tournament, game)
     game.score1 = game.score2 = None
+    game.court = None
+    _fill_free_courts(tournament)
 
 
 def _ensure_editable(tournament: TeamTournament, game: Game) -> None:
@@ -445,8 +450,31 @@ def is_finished(tournament: TeamTournament) -> bool:
 
 
 def _assign_courts(tournament: TeamTournament, games: list[Game]) -> None:
-    for index, game in enumerate(g for g in games if not g.is_bye):
-        game.court = index % tournament.courts + 1
+    for game in games:
+        game.court = None
+    _fill_free_courts(tournament)
+
+
+def _fill_free_courts(tournament: TeamTournament) -> None:
+    """Donne chaque terrain libre au prochain match en attente."""
+    waiting = [g for g in pending_games(tournament) if not g.is_bye]
+    busy = {g.court for g in waiting if g.court is not None}
+    free = [court for court in range(1, tournament.courts + 1) if court not in busy]
+    for game in waiting:
+        if game.court is None and free:
+            game.court = free.pop(0)
+
+
+def games_on_court(tournament: TeamTournament) -> list[Game]:
+    """Matchs en cours (un terrain attribué), triés par terrain."""
+    return sorted(
+        (g for g in pending_games(tournament) if not g.is_bye and g.court is not None),
+        key=lambda g: g.court,
+    )
+
+
+def games_waiting(tournament: TeamTournament) -> list[Game]:
+    return [g for g in pending_games(tournament) if not g.is_bye and g.court is None]
 
 
 def _next_round_plans(tournament: TeamTournament) -> list[tuple[str, int, list]]:
@@ -624,6 +652,11 @@ def knockout_rows(tournament: TeamTournament, bracket: str = MAIN_BRACKET) -> li
                 reached_round[game.winner] = total_rounds + 1
     eliminated = {g.loser for games in bracket_rounds for g in games if g.loser is not None}
     stats = {row["id"]: row for row in _standing_stats(tournament)}
+    bracket_wins = {entrant_id: 0 for entrant_id in entrants_in_bracket}
+    for games in bracket_rounds:
+        for game in games:
+            if game.winner is not None and game.is_played:
+                bracket_wins[game.winner] += 1
 
     def depth(entrant_id: int) -> int:
         return reached_round.get(entrant_id, 1)
@@ -643,7 +676,7 @@ def knockout_rows(tournament: TeamTournament, bracket: str = MAIN_BRACKET) -> li
             "Équipe": tournament.label(entrant_id),
             "Parcours": _stage_label(reached, total_rounds)
             + ("" if entrant_id in eliminated or reached > total_rounds else " (en lice)"),
-            "Victoires": stats[entrant_id]["wins"],
+            "Victoires": bracket_wins[entrant_id],
         })
     return rows
 

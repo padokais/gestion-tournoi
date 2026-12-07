@@ -1,0 +1,111 @@
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from team_formats import games_on_court, is_finished, pending_games
+
+APP_PATH = Path(__file__).parents[2] / "src" / "streamlit_app.py"
+
+
+def _app(monkeypatch, tmp_path, mode: str) -> AppTest:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app = AppTest.from_file(str(APP_PATH), default_timeout=60).run()
+    app.selectbox("config_mode").set_value(mode).run()
+    assert not list(app.exception)
+    return app
+
+
+def _enter_score(app: AppTest, game, score1: int, score2: int) -> AppTest:
+    app.number_input(f"tf_s1_{game.id}").set_value(score1)
+    app.number_input(f"tf_s2_{game.id}").set_value(score2).run()
+    app = app.button(f"tf_ok_{game.id}").click().run()
+    assert not list(app.exception)
+    return app
+
+
+def _play_visible_games(app: AppTest) -> AppTest:
+    tournament = app.session_state.team_tournament
+    for game in games_on_court(tournament):
+        app = _enter_score(app, game, 13, 7)
+    return app
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_swiss_tournament_from_typed_teams_to_the_end(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path, "suisse")
+    assert app.radio("tf_team_size").value == 3  # pétanque : triplettes
+    app.text_input("tf_name").set_value("Concours du club")
+    app.number_input("tf_courts").set_value(2)
+    app.text_area("tf_teams_text").set_value(
+        "\n".join(f"Équipe {i} : A{i}, B{i}, C{i}" for i in range(1, 6))
+    ).run()
+    app.number_input("tf_rounds").set_value(2).run()
+    app = app.button("tf_launch").click().run()
+    assert not list(app.exception)
+
+    tournament = app.session_state.team_tournament
+    assert tournament.team_size == 3 and tournament.planned_rounds == 2
+    for _ in range(2):
+        while pending_games(tournament):
+            app = _play_visible_games(app)
+        if not is_finished(tournament):
+            app = app.button("tf_next").click().run()
+            assert not list(app.exception)
+    assert is_finished(tournament)
+    assert any("Vainqueur" in element.value for element in app.success)
+    assert list(tmp_path.joinpath("state").glob("*_suisse.json"))
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_invalid_score_is_explained(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path, "championnat")
+    app.text_area("tf_teams_text").set_value("Ana, Bob, Cid\nDan, Eva, Fay\nGus, Hal, Ivy").run()
+    app = app.button("tf_launch").click().run()
+    game = games_on_court(app.session_state.team_tournament)[0]
+    app = _enter_score(app, game, 11, 9)
+    assert any("13 points" in element.value for element in app.error)
+    assert not game.is_played
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_knockout_with_drawn_solo_players(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path, "elimination")
+    app.selectbox("tf_sport").set_value("gagnant").run()
+    app.radio("tf_team_size").set_value(1).run()
+    app.radio("tf_team_source").set_value("tirage").run()
+    app.text_area("tf_players_text").set_value("\n".join(f"Joueur {i}" for i in range(1, 7))).run()
+    assert not app.error
+    app = app.button("tf_launch").click().run()
+    tournament = app.session_state.team_tournament
+    assert len(tournament.entrants) == 6
+
+    for _ in range(10):
+        for game in games_on_court(tournament):
+            app.radio(f"tf_win_{game.id}").set_value(1).run()
+            app = app.button(f"tf_ok_{game.id}").click().run()
+            assert not list(app.exception)
+        if is_finished(tournament):
+            break
+        if not pending_games(tournament):
+            app = app.button("tf_next").click().run()
+    assert is_finished(tournament)
+    assert len(app.tabs) >= 2  # tableau principal + consolante
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_team_tournament_can_be_resumed_from_local_save(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path, "championnat")
+    app.text_area("tf_teams_text").set_value("Ana, Bob, Cid\nDan, Eva, Fay").run()
+    app = app.button("tf_launch").click().run()
+    app = app.button("tf_close").click().run()
+    assert app.session_state.team_tournament is None if "team_tournament" in app.session_state else True
+
+    app = app.button("resume_local_team_state").click().run()
+    assert not list(app.exception)
+    assert len(app.session_state.team_tournament.entrants) == 2

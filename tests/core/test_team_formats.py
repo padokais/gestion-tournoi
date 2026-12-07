@@ -245,3 +245,15 @@ def test_excel_export_has_matches_and_ranking():
     workbook = load_workbook(BytesIO(export_to_bytes(tournament)))
     assert workbook.sheetnames == ["Tournoi", "Matchs", "Classement", "Consolante"]
     assert workbook["Classement"]["B2"].value == "Équipe 1"
+
+
+def test_extra_games_wait_for_the_first_free_court():
+    from team_formats import games_on_court, games_waiting
+
+    tournament = create_team_tournament(FORMAT_ROUND_ROBIN, _teams(8), 2, shuffle=False)
+    assert [g.court for g in games_on_court(tournament)] == [1, 2]
+    assert len(games_waiting(tournament)) == 2
+    second_court = games_on_court(tournament)[1]
+    record_score(tournament, second_court.id, 1, 0)
+    assert [g.court for g in games_on_court(tournament)] == [1, 2]
+    assert len(games_waiting(tournament)) == 1
