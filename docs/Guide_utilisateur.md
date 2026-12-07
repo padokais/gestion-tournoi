@@ -153,7 +153,16 @@ tournoi:
 
 ## Écran public
 
-Le bouton « Écran public ↗ », en haut de l'écran du tournoi en cours, ouvre une page en lecture seule à afficher sur un vidéoprojecteur ou un second écran : matchs en cours par terrain, prochains appelés et classement complet. Elle se met à jour toute seule toutes les 10 secondes à partir de la dernière sauvegarde automatique et ne contient aucun bouton (pas même « Quitter »). Elle fonctionne pour le badminton et les jeux insolites (par manches ou en rotation continue) et pour les tournois à équipes ; pas encore pour le mode poules historique.
+Le menu « 📱 Écran public », en haut de l'écran du tournoi en cours, ouvre une page en lecture seule à afficher sur un vidéoprojecteur ou un second écran : matchs en cours par terrain, prochains appelés et classement complet. Elle se met à jour toute seule toutes les 10 secondes à partir de la dernière sauvegarde automatique et ne contient aucun bouton (pas même « Quitter »). Elle fonctionne pour le badminton et les jeux insolites (par manches ou en rotation continue) et pour les tournois à équipes ; pas encore pour le mode poules historique. Son titre est le nom du tournoi suivi de sa date.
+
+### Sur les téléphones (QR code)
+
+Le même menu affiche un QR code : les joueurs le scannent avec l'appareil photo (iPhone ou Android) et suivent le tournoi sur leur téléphone. Le QR code est aussi en bas de l'écran public du vidéoprojecteur.
+
+- Le PC et les téléphones doivent être sur le même réseau : Wi-Fi de la salle, ou partage de connexion d'un téléphone auquel le PC est connecté. Internet n'est pas nécessaire, seul le réseau local compte.
+- Un téléphone n'a accès qu'à l'écran public : il ne peut ni saisir de score ni quitter l'application.
+- Sous Windows, au premier lancement, le pare-feu demande d'autoriser Tournoi : cochez « Réseaux privés ». Si la page ne s'ouvre pas sur le téléphone, c'est le plus souvent ce réglage, ou un Wi-Fi public qui isole les appareils entre eux (le partage de connexion règle ce cas).
+- Sans réseau, le menu l'indique au lieu d'afficher le QR code.
 
 ## Jeux insolites : pauses et rotation continue
 
