@@ -30,7 +30,21 @@ Ce guide s'adresse à l'organisateur du tournoi.
 
 ## Présentation
 
-Le gestionnaire de tournois génère un tournoi 2 contre 2 (badminton ou jeux insolites) prêt à utiliser dans Excel.
+Le gestionnaire de tournois organise des tournois conviviaux : badminton, jeux insolites, pétanque, mölkky, palet breton, bibock ou tout autre jeu. Il suit le tournoi en direct (terrains, file d'attente, classement), le sauvegarde automatiquement et l'exporte dans Excel.
+
+### Choisir un type de tournoi
+
+| Type | Équipes | Pour quoi faire |
+|---|---|---|
+| Badminton | 2 contre 2, partenaires changeants | Tournoi convivial par manches ou en rotation continue |
+| Jeux insolites | 2 contre 2, partenaires changeants | Ateliers de jeux, chacun fait tous les jeux |
+| Tournoi par poules | Doublettes fixes | Poules puis phase finale (montée/descente) |
+| Mêlée | 1 à 4 joueurs, tirées à chaque partie | Concours « à la mêlée » : on s'inscrit seul, classement individuel |
+| Système suisse | 1 à 4 joueurs, fixes | Concours en 4 ou 5 parties : les équipes au même bilan se rencontrent |
+| Championnat | 1 à 4 joueurs, fixes | Tous contre tous, pour les petits effectifs |
+| Élimination directe + consolante | 1 à 4 joueurs, fixes | Tableau à élimination ; les perdants du 1er tour jouent la consolante |
+
+Le générateur de manches historique (2 contre 2 dans Excel) reste disponible :
 
 Le logiciel répartit les joueurs, les repos et les jeux, puis produit un classeur dans lequel il suffit de saisir les résultats. Si le tournoi change en cours de route, le logiciel peut relire le fichier Excel et recalculer les manches restantes.
 
@@ -134,6 +148,54 @@ tournoi:
   terrains: 5
   rotation: continue
 ```
+
+## Jeux insolites : pauses et rotation continue
+
+**Pauses en cours de tournoi (par manches).** Ouvrez « Absences, pauses, retours », cochez les joueurs absents puis « Recalculer les manches restantes ». Les manches déjà validées ne changent pas ; les suivantes sont recalculées sans eux (équipes, adversaires et jeux). Quand un joueur revient, retirez-le de la liste et recalculez.
+
+**Rotation continue.** Choisissez « Rotation continue » dans « Organisation des matchs » : chaque jeu devient un atelier. Dès qu'un atelier se libère, l'application y envoie les joueurs qui attendent le plus, en priorité ceux qui ont le moins pratiqué ce jeu. Tout le reste fonctionne comme en badminton (pauses, corrections, fin à égalité).
+
+## Pétanque, mölkky, palet, bibock : les tournois à équipes
+
+Les modes **Mêlée**, **Système suisse**, **Championnat** et **Élimination directe + consolante** fonctionnent tous de la même façon.
+
+1. Choisissez le **jeu** : il règle le score et la taille d'équipe proposée (pétanque en 13 points et triplettes, mölkky en 50, palet en 12, badminton en 21 avec 2 points d'écart). « Règles du score » permet d'ajuster (partie en 11, par exemple). « Autre jeu (gagnant seulement) » ne demande que l'équipe gagnante.
+2. Choisissez le **nombre de joueurs par équipe** : tête-à-tête (1), doublette (2), triplette (3) ou quadrette (4).
+3. Saisissez les **équipes**, une par ligne : `Les Pointeurs : Ana, Bob, Céline` (le nom est facultatif), ou bien collez la liste des joueurs et laissez l'application **tirer les équipes au sort** (« Nouveau tirage » pour recommencer). En mêlée, on saisit seulement les joueurs.
+4. Indiquez le nombre de **terrains** et, selon le format, le nombre de parties (suisse, mêlée) ou la consolante (élimination).
+
+Pendant le tournoi :
+
+- chaque carte de terrain affiche les deux équipes ; saisissez les deux scores puis « Valider ». Un score impossible est refusé avec la règle du jeu ;
+- s'il y a plus de matchs que de terrains, les suivants attendent et prennent le premier terrain libéré : l'application annonce qui appeler ;
+- quand tous les résultats d'un tour sont saisis, cliquez sur « Lancer le tour suivant » (suisse), « Tirer les équipes de la partie suivante » (mêlée) ou « Lancer les matchs suivants » (élimination) ;
+- « Résultats et corrections » liste tous les scores et permet d'en effacer un pour le ressaisir (en suisse et en élimination, seulement tant que le tour suivant n'est pas tiré) ;
+- le tournoi est **sauvegardé automatiquement** à chaque résultat ; « Reprendre un tournoi » le retrouve. « Exporter vers Excel » produit les matchs et le classement.
+
+Classements :
+
+- **Mêlée** : classement individuel (victoires, puis différence de points, puis points marqués) ; les repos sont répartis équitablement et affichés.
+- **Système suisse** : victoires, puis Buchholz (somme des victoires des adversaires rencontrés), puis différence de points. Un exempt (nombre impair d'équipes) compte comme une victoire, jamais deux fois pour la même équipe.
+- **Championnat** : victoires, puis différence de points, puis points marqués.
+- **Élimination** : tableau par tour, puis rang selon le tour atteint (3-4 pour les demi-finalistes…). La consolante a son propre tableau.
+
+Exemple de YAML (voir aussi `config_petanque_suisse_example.yaml` et `config_molkky_melee_example.yaml`) :
+
+```yaml
+tournoi:
+  mode: suisse          # melee, suisse, championnat ou elimination
+  nom: Concours de pétanque
+  date: 2026-12-20
+  terrains: 6
+  jeu: petanque         # petanque, molkky, palet, bibock, badminton, libre, gagnant
+  taille_equipe: 3
+  parties: 4
+equipes:
+  - "Les Pointeurs : Alice, Bruno, Chloé"
+  - "Carreau Club : David, Emma, Farid"
+```
+
+En mêlée, remplacez `equipes` par `joueurs` (un nom par ligne). Le bouton « Enregistrer cette configuration (YAML) » du formulaire produit ce fichier ; posez-le à côté de l'application pour le retrouver dans « Fichier de configuration ».
 
 ## Générer un tournoi
 
