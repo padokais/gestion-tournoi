@@ -101,6 +101,7 @@ def render_continuous_app(st, tournament, configuration) -> None:
     _render_continuous_queue(st, queue, match_counts)
     _render_continuous_pauses(st, tournament)
     _render_continuous_corrections(st, tournament)
+    _render_player_history(st, tournament)
 
     st.subheader("Classement")
     if tournament.mode == "badminton":
@@ -465,6 +466,49 @@ def _render_continuous_corrections(st, tournament) -> None:
             record_result(tournament, number, winner)
             refresh_continuous_state(st)
             st.rerun()
+
+
+def player_history_rows(tournament, player_id: int) -> list[dict]:
+    """Matchs d'un joueur, du plus récent au plus ancien."""
+    rows = []
+    for rnd in sorted(tournament.rounds, key=lambda r: r.number, reverse=True):
+        match = rnd.matches[0]
+        for side, team, other in ((1, match.team1, match.team2), (2, match.team2, match.team1)):
+            if player_id not in team.ids():
+                continue
+            partner = next(p for p in team.players() if p.id != player_id)
+            result = "En cours" if match.winner is None else ("Gagné" if match.winner == side else "Perdu")
+            rows.append({
+                "Match": rnd.number,
+                "Lieu": _court_title(tournament, match.court),
+                "Partenaire": partner.name,
+                "Adversaires": str(other),
+                "Résultat": result,
+            })
+    return rows
+
+
+def _render_player_history(st, tournament) -> None:
+    with st.expander("Historique d'un joueur"):
+        players = {player.id: player.name for player in sorted(tournament.players, key=lambda p: p.name.lower())}
+        player_id = st.selectbox(
+            "Joueur",
+            options=list(players),
+            format_func=players.get,
+            index=None,
+            placeholder="Choisir un joueur",
+            key="continuous_history_player",
+        )
+        if player_id is None:
+            return
+        rows = player_history_rows(tournament, player_id)
+        if not rows:
+            st.caption("Pas encore de match.")
+            return
+        wins = sum(row["Résultat"] == "Gagné" for row in rows)
+        losses = sum(row["Résultat"] == "Perdu" for row in rows)
+        st.caption(f"{len(rows)} match(s) : {wins} gagné(s), {losses} perdu(s).")
+        render_ranking_table(st, rows)
 
 
 def refresh_continuous_state(st) -> None:

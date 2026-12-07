@@ -291,3 +291,17 @@ def test_match_durations_give_an_end_estimate(monkeypatch):
     assert average_match_minutes(tournament) == 10
     restored = tournament_from_dict(tournament_to_dict(tournament))
     assert average_match_minutes(restored) == 10
+
+
+def test_player_history_lists_partners_opponents_and_results():
+    from continuous_ui import player_history_rows
+
+    tournament = create_continuous_tournament(_players(30), courts=5)
+    first = ongoing_matches(tournament)[1]
+    player = first.matches[0].team1.player1
+    record_result(tournament, first.number, 1)
+
+    rows = player_history_rows(tournament, player.id)
+    assert rows[0]["Résultat"] == "Gagné"
+    assert rows[0]["Partenaire"] == first.matches[0].team1.player2.name
+    assert rows[0]["Lieu"] == "Terrain 1"

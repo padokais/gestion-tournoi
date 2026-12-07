@@ -216,3 +216,25 @@ def test_continuous_rotation_offers_equal_end_targets(monkeypatch, tmp_path):
     assert not list(app.exception)
     assert tournament.target_matches == 2
     assert any("Encore 10 match(s) à lancer" in element.value for element in app.info)
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_continuous_player_history(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
+    app = AppTest.from_file(str(app_path), default_timeout=60).run()
+    app.selectbox("config_mode").set_value("badminton").run()
+    app.radio("config_badminton_rotation").set_value("continue").run()
+    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 13)))
+    app.number_input("config_courts").set_value(3)
+    app.run()
+    app = app.button("launch_tournament").click().run(timeout=60)
+    rnd = app.session_state.tournament.rounds[0]
+    player = rnd.matches[0].team1.player1
+    app.radio(f"continuous_winner_{rnd.number}").set_value(1).run()
+    app = app.button(f"continuous_validate_{rnd.number}").click().run()
+    app.selectbox("continuous_history_player").set_value(player.id).run()
+    assert not list(app.exception)
+    assert any(": 1 gagné(s), 0 perdu(s)." in c.value for c in app.caption)

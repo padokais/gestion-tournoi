@@ -132,12 +132,13 @@ En rotation continue :
 - si un joueur appelé n'est pas là, « Annuler le match » libère le terrain ; « Changer » permet alors de remplacer un joueur ou d'obtenir une autre proposition avant « Lancer le match » ;
 - les absences se gèrent en mettant un joueur en pause, puis en le retirant de la pause à son retour ;
 - un résultat erroné se corrige dans « Corriger un résultat ».
+- « Historique d'un joueur » liste ses matchs : partenaire, adversaires, terrain et résultat.
 
 ### Finir avec le même nombre de matchs pour tous
 
 En rotation continue, l'équité se mesure au nombre de matchs joués (et non plus au nombre de repos). Un bandeau indique en permanence l'écart entre joueurs (« de 5 à 6 matchs ») et qui est en retard.
 
-Pour terminer, ouvrez « Terminer le tournoi à égalité » : l'application propose les trois prochains nombres de matchs par joueur qui donnent une égalité parfaite, avec pour chacun le nombre de matchs restant à lancer. Dès que quelques matchs sont terminés, l'application mesure la durée moyenne d'un match (affichée en haut de l'écran) et indique sous chaque proposition l'heure de fin estimée (« Fin dans ≈ 45 min »). Cliquez sur celui qui convient au temps disponible (« Autre nombre » permet une valeur libre). L'application ne propose plus que les matchs nécessaires, laisse les autres terrains libres et annonce quand l'objectif est atteint.
+Pour terminer, ouvrez « Terminer le tournoi à égalité » : l'application propose les trois prochains nombres de matchs par joueur qui donnent une égalité parfaite, avec pour chacun le nombre de matchs restant à lancer. Dès que quelques matchs sont terminés, l'application mesure la durée moyenne d'un match (affichée en haut de l'écran) et indique sous chaque proposition le temps restant estimé (« Fin dans ≈ 45 min »). Cliquez sur celui qui convient au temps disponible (« Autre nombre » permet une valeur libre). L'application ne propose plus que les matchs nécessaires, laisse les autres terrains libres et annonce quand l'objectif est atteint.
 
 Un match occupe 4 places : si le total des matchs manquants n'est pas un multiple de 4 (par exemple à cause d'un joueur parti en cours de tournoi), 1 à 3 joueurs — le minimum possible — jouent un match de plus pour compléter le dernier match. L'application l'annonce à l'avance.
 
