@@ -286,35 +286,38 @@ def _render_round_tournament(st, data: dict) -> None:
     state = streamlit_state_from_dict(data)
     tournament = state["tournament"]
     st.title(public_title(tournament.name, tournament.date))
+    finished = False
     if is_continuous(tournament):
+        from badminton_continuous import propose_match, target_reached
         workshops = tournament.mode == "jeux_insolites"
         ongoing = sorted(ongoing_matches(tournament).items())
-        st.subheader("Ateliers en cours" if workshops else "Matchs en cours")
-        if ongoing:
-            st.html(_cards_html([
-                (
-                    f"{court_game(tournament, court)} (atelier {court})" if workshops else f"Terrain {court}",
-                    str(rnd.matches[0].team1),
-                    str(rnd.matches[0].team2),
-                    _is_new(rnd.started_at),
-                )
-                for court, rnd in ongoing
-            ]))
+        finished = target_reached(tournament) or (not ongoing and not propose_match(tournament, 1))
+        if finished:
+            pass  # on affiche seulement le classement ci-dessous
         else:
-            st.success("Tournoi terminé — tous les terrains sont libres.")
-        from badminton_continuous import propose_match
-        next_matches: list[tuple[str, str, str, bool]] = []
-        excluded: set[int] = set()
-        for i in range(2):
-            proposal = propose_match(tournament, 1, excluded_ids=excluded)
-            if proposal is None:
-                break
-            label = "Prochain match" if i == 0 else "Match suivant"
-            next_matches.append((label, str(proposal.team1), str(proposal.team2), False))
-            excluded |= set(proposal.team1.ids()) | set(proposal.team2.ids())
-        if next_matches:
-            st.subheader("⬇️ Prochains appelés")
-            st.html(_cards_html(next_matches))
+            st.subheader("Ateliers en cours" if workshops else "Matchs en cours")
+            if ongoing:
+                st.html(_cards_html([
+                    (
+                        f"{court_game(tournament, court)} (atelier {court})" if workshops else f"Terrain {court}",
+                        str(rnd.matches[0].team1),
+                        str(rnd.matches[0].team2),
+                        _is_new(rnd.started_at),
+                    )
+                    for court, rnd in ongoing
+                ]))
+            next_matches: list[tuple[str, str, str, bool]] = []
+            excluded: set[int] = set()
+            for i in range(2):
+                proposal = propose_match(tournament, 1, excluded_ids=excluded)
+                if proposal is None:
+                    break
+                label = "Prochain match" if i == 0 else "Match suivant"
+                next_matches.append((label, str(proposal.team1), str(proposal.team2), False))
+                excluded |= set(proposal.team1.ids()) | set(proposal.team2.ids())
+            if next_matches:
+                st.subheader("⬇️ Prochains appelés")
+                st.html(_cards_html(next_matches))
     else:
         played = len(state["played_rounds"])
         if played < len(tournament.rounds):
@@ -329,9 +332,11 @@ def _render_round_tournament(st, data: dict) -> None:
                 st.caption("Au repos : " + ", ".join(resting))
         else:
             st.success("Toutes les manches sont jouées.")
+    if is_continuous(tournament) and finished:
+        st.success("Tournoi terminé — merci à tous les participants !")
     st.subheader("Classement")
     render_ranking_table(st, state["ranking"])
-    if tournament.mode != "jeux_insolites":
+    if not finished and tournament.mode != "jeux_insolites":
         st.caption(
             "Départage : 1. Victoires · 2. Difficulté du parcours (somme des victoires des adversaires) · "
             "3. Force des partenaires (somme des victoires des partenaires) · 4. Défaites · 5. Alphabétique"
