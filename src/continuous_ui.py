@@ -198,7 +198,7 @@ def _render_continuous_free_court(
             if trio is not None:
                 return _render_continuous_two_vs_one(st, tournament, court, trio)
             if tournament.target_matches is not None:
-                st.info("Rien à lancer ici : l'objectif se termine sur les autres terrains.")
+                st.info("Rien à lancer ici : le tournoi se termine sur les autres terrains.")
             else:
                 st.info("Pas assez de joueurs disponibles pour lancer un match.")
             return set()

@@ -290,15 +290,18 @@ def _render_round_tournament(st, data: dict) -> None:
         workshops = tournament.mode == "jeux_insolites"
         ongoing = sorted(ongoing_matches(tournament).items())
         st.subheader("Ateliers en cours" if workshops else "Matchs en cours")
-        st.html(_cards_html([
-            (
-                f"{court_game(tournament, court)} (atelier {court})" if workshops else f"Terrain {court}",
-                str(rnd.matches[0].team1),
-                str(rnd.matches[0].team2),
-                _is_new(rnd.started_at),
-            )
-            for court, rnd in ongoing
-        ]))
+        if ongoing:
+            st.html(_cards_html([
+                (
+                    f"{court_game(tournament, court)} (atelier {court})" if workshops else f"Terrain {court}",
+                    str(rnd.matches[0].team1),
+                    str(rnd.matches[0].team2),
+                    _is_new(rnd.started_at),
+                )
+                for court, rnd in ongoing
+            ]))
+        else:
+            st.success("Tournoi terminé — tous les terrains sont libres.")
         from badminton_continuous import propose_match
         next_matches: list[tuple[str, str, str, bool]] = []
         excluded: set[int] = set()
