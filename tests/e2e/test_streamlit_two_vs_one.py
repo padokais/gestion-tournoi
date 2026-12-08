@@ -19,7 +19,7 @@ def _launch(monkeypatch, tmp_path, mode: str, rotation: str, courts: int | None)
     app.run()
     app = app.button("launch_tournament").click().run(timeout=60)
     assert not list(app.exception)
-    return app
+    return app._run(widget_state=None)  # type: ignore[attr-defined]
 
 
 @pytest.mark.ui
@@ -38,7 +38,11 @@ def test_badminton_round_two_vs_one_from_the_screen(monkeypatch, tmp_path):
     assert len(rnd.matches) == 3 and rnd.matches[2].team2.ids() == (solo_id,)
 
     # Retour en arrière possible, puis on le relance et on valide la manche.
+    # Initialiser les radios avant le cancel pour éviter le lookup InitialValue.
+    for index in range(1, 4):
+        app.radio(f"winner_{rnd.number}_{index}").set_value(1)
     app = app.button(f"two_vs_one_cancel_{rnd.number}").click().run()
+    app = app._run(widget_state=None)  # type: ignore[attr-defined]
     assert len(app.session_state.tournament.rounds[0].resting_players) == 3
     app = app.button(f"two_vs_one_{rnd.number}").click().run()
     for index in range(1, 4):

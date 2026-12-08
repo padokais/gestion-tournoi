@@ -17,6 +17,18 @@ def _app(monkeypatch, tmp_path, mode: str) -> AppTest:
     return app
 
 
+def _launch(app: AppTest) -> AppTest:
+    """Lance le tournoi en corrigeant l'arbre combiné produit par st.rerun().
+
+    st.rerun() accumule les messages de deux runs (formulaire + tournoi).
+    Un second _run(widget_state=None) réexécute le script en mode tournoi
+    (team_tournament est en session_state) et renvoie un arbre propre
+    sans les widgets stale du formulaire de config.
+    """
+    app = app.button("tf_launch").click().run()
+    return app._run(widget_state=None)  # type: ignore[attr-defined]
+
+
 def _enter_score(app: AppTest, game, score1: int, score2: int) -> AppTest:
     app.number_input(f"tf_s1_{game.id}").set_value(score1)
     app.number_input(f"tf_s2_{game.id}").set_value(score2).run()
@@ -43,7 +55,7 @@ def test_swiss_tournament_from_typed_teams_to_the_end(monkeypatch, tmp_path):
         "\n".join(f"Équipe {i} : A{i}, B{i}, C{i}" for i in range(1, 6))
     ).run()
     app.number_input("tf_rounds").set_value(2).run()
-    app = app.button("tf_launch").click().run()
+    app = _launch(app)
     assert not list(app.exception)
 
     tournament = app.session_state.team_tournament
@@ -64,7 +76,7 @@ def test_swiss_tournament_from_typed_teams_to_the_end(monkeypatch, tmp_path):
 def test_invalid_score_is_explained(monkeypatch, tmp_path):
     app = _app(monkeypatch, tmp_path, "championnat")
     app.text_area("tf_teams_text").set_value("Ana, Bob, Cid\nDan, Eva, Fay\nGus, Hal, Ivy").run()
-    app = app.button("tf_launch").click().run()
+    app = _launch(app)
     game = games_on_court(app.session_state.team_tournament)[0]
     app = _enter_score(app, game, 11, 9)
     assert any("13 points" in element.value for element in app.error)
@@ -80,7 +92,7 @@ def test_knockout_with_drawn_solo_players(monkeypatch, tmp_path):
     app.radio("tf_team_source").set_value("tirage").run()
     app.text_area("tf_players_text").set_value("\n".join(f"Joueur {i}" for i in range(1, 7))).run()
     assert not app.error
-    app = app.button("tf_launch").click().run()
+    app = _launch(app)
     tournament = app.session_state.team_tournament
     assert len(tournament.entrants) == 6
 
@@ -102,7 +114,7 @@ def test_knockout_with_drawn_solo_players(monkeypatch, tmp_path):
 def test_team_tournament_can_be_resumed_from_local_save(monkeypatch, tmp_path):
     app = _app(monkeypatch, tmp_path, "championnat")
     app.text_area("tf_teams_text").set_value("Ana, Bob, Cid\nDan, Eva, Fay").run()
-    app = app.button("tf_launch").click().run()
+    app = _launch(app)
     app = app.button("tf_close").click().run()
     assert app.session_state.team_tournament is None if "team_tournament" in app.session_state else True
 
@@ -119,7 +131,7 @@ def test_melee_draws_teams_each_round_and_ranks_players(monkeypatch, tmp_path):
     app.text_area("tf_players_text").set_value("\n".join(f"Joueur {i}" for i in range(1, 10))).run()
     app.number_input("tf_melee_rounds").set_value(2).run()
     assert any("1 joueur(s) au repos" in element.value for element in app.caption)
-    app = app.button("tf_launch").click().run()
+    app = _launch(app)
     assert not list(app.exception)
     tournament = app.session_state.team_tournament
     assert any("Au repos cette partie" in element.value for element in app.caption)
@@ -150,7 +162,7 @@ def test_example_yaml_prefills_the_swiss_form(monkeypatch, tmp_path):
     assert app.radio("tf_team_size").value == 3
     assert app.number_input("tf_rounds").value == 4
     assert app.text_input("tf_name").value == "Concours de pétanque"
-    app = app.button("tf_launch").click().run()
+    app = _launch(app)
     assert len(app.session_state.team_tournament.entrants) == 8
 
 
@@ -163,7 +175,7 @@ def test_pools_then_final_bracket(monkeypatch, tmp_path):
     app.text_area("tf_teams_text").set_value("\n".join(f"Équipe {i} : A{i}, B{i}" for i in range(1, 9))).run()
     assert app.number_input("tf_pool_count").value == 2
     assert any("2 poule(s) de 4 équipes : 12 matchs de poule" in e.value for e in app.caption)
-    app = app.button("tf_launch").click().run()
+    app = _launch(app)
     assert not list(app.exception)
     tournament = app.session_state.team_tournament
 
@@ -192,7 +204,7 @@ def test_pools_then_final_bracket(monkeypatch, tmp_path):
 def test_forfeit_and_melee_pause_from_the_screen(monkeypatch, tmp_path):
     app = _app(monkeypatch, tmp_path, "championnat")
     app.text_area("tf_teams_text").set_value("A1, A2, A3\nB1, B2, B3\nC1, C2, C3\nD1, D2, D3").run()
-    app = app.button("tf_launch").click().run()
+    app = _launch(app)
     app.selectbox("tf_forfeit_team").set_value(2).run()
     app = app.button("tf_forfeit").click().run()
     assert not list(app.exception)
@@ -200,7 +212,7 @@ def test_forfeit_and_melee_pause_from_the_screen(monkeypatch, tmp_path):
 
     melee = _app(monkeypatch, tmp_path, "melee")
     melee.text_area("tf_players_text").set_value("\n".join(f"J{i}" for i in range(1, 13))).run()
-    melee = melee.button("tf_launch").click().run()
+    melee = _launch(melee)
     melee.multiselect("tf_paused").set_value([1]).run()
     melee = melee.button("tf_apply_pauses").click().run()
     assert not list(melee.exception)
@@ -212,7 +224,7 @@ def test_forfeit_and_melee_pause_from_the_screen(monkeypatch, tmp_path):
 def test_undo_last_draw_from_the_screen(monkeypatch, tmp_path):
     app = _app(monkeypatch, tmp_path, "suisse")
     app.text_area("tf_teams_text").set_value("\n".join(f"E{i} : A{i}, B{i}, C{i}" for i in range(1, 5))).run()
-    app = app.button("tf_launch").click().run()
+    app = _launch(app)
     tournament = app.session_state.team_tournament
     for game in games_on_court(tournament):
         app = _enter_score(app, game, 13, 2)
