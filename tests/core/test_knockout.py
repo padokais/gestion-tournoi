@@ -1,7 +1,7 @@
 """Tests pour le tableau à élimination directe."""
 import pytest
-from knockout_models import KnockoutBracket, KnockoutMatch, KnockoutRound, KnockoutTeam
-from knockout_generator import generate_bracket, _bracket_seed_order
+from knockout_models import KnockoutBracket
+from knockout_generator import _bracket_seed_order
 from knockout_workflow import (
     create_bracket,
     submit_match_score,
@@ -9,7 +9,6 @@ from knockout_workflow import (
     next_pending_matches,
     final_result,
 )
-from pool_models import ScoreConfig
 
 
 # ---------------------------------------------------------------------------
@@ -164,6 +163,14 @@ class TestResetScore:
         submit_match_score(b, m.id, 15, 10)
         reset_match_score(b, m.id)
         assert b.rounds[1].matches[0].team1 is None
+
+    def test_refused_reset_keeps_the_score(self):
+        b = create_bracket(_teams(4), courts=2)
+        _play_round(b)
+        _play_round(b)  # finale jouée
+        m = b.rounds[0].matches[0]
+        assert reset_match_score(b, m.id) is not None
+        assert m.is_played and b.rounds[1].matches[0].team1 == m.winner
 
 
 # ---------------------------------------------------------------------------

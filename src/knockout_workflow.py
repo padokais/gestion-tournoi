@@ -38,19 +38,6 @@ def create_bracket(
     )
 
 
-def create_bracket_from_standings(
-    standings: list[tuple[int, str]],   # (rank, label)
-    courts: int,
-    score_config: ScoreConfig | None = None,
-    name: str | None = None,
-    date: str | None = None,
-    with_third_place: bool = False,
-) -> KnockoutBracket:
-    """Crée un bracket directement depuis un classement (ex. résultats des poules)."""
-    teams_input = [{"label": label} for _, label in sorted(standings)]
-    return create_bracket(teams_input, courts, score_config, name, date, with_third_place)
-
-
 def submit_match_score(
     bracket: KnockoutBracket,
     match_id: int,
@@ -91,22 +78,24 @@ def reset_match_score(bracket: KnockoutBracket, match_id: int) -> str | None:
     if not match.is_played or match.is_bye:
         return "Ce match n'a pas encore de score."
 
-    winner = match.winner
-    match.score1 = None
-    match.score2 = None
-
-    # Retire le vainqueur du tour suivant
+    next_match = None
     if round_index + 1 < len(bracket.rounds):
         next_rnd = bracket.rounds[round_index + 1]
         next_match_idx = (match.position - 1) // 2
         if next_match_idx < len(next_rnd.matches):
             next_match = next_rnd.matches[next_match_idx]
-            if next_match.is_played:
-                return "Impossible de modifier : le match suivant a déjà été joué."
-            if match.position % 2 == 1:
-                next_match.team1 = None
-            else:
-                next_match.team2 = None
+    # Vérifier avant d'effacer : un refus ne doit rien modifier.
+    if next_match is not None and next_match.is_played:
+        return "Impossible de modifier : le match suivant a déjà été joué."
+
+    match.score1 = None
+    match.score2 = None
+    # Retire le vainqueur du tour suivant
+    if next_match is not None:
+        if match.position % 2 == 1:
+            next_match.team1 = None
+        else:
+            next_match.team2 = None
 
     return None
 
