@@ -222,12 +222,7 @@ class Validator:
             for match in rnd.matches:
                 game_counter[match.game] += 1
 
-                for player in (
-                    match.team1.player1,
-                    match.team1.player2,
-                    match.team2.player1,
-                    match.team2.player2,
-                ):
+                for player in match.team1.players() + match.team2.players():
                     player_games[player.name][match.game] += 1
 
         print("\n===== JEUX =====")

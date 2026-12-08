@@ -29,6 +29,7 @@ from badminton_workflow import continuous_ranking_rows, export_continuous_tourna
 from dynamic_tournament import TournamentState
 from models import Match, Player, Team
 from table_rendering import render_ranking_table
+from two_vs_one import continuous_two_vs_one_players, suggested_solo, two_vs_one_match
 from ui_components import MAX_CARDS_PER_ROW, render_match_card
 
 
@@ -193,6 +194,9 @@ def _render_continuous_free_court(
     with st.container(border=True):
         st.markdown(f"**{_court_title(tournament, court)}** · libre")
         if proposal is None:
+            trio = continuous_two_vs_one_players(tournament, excluded_ids)
+            if trio is not None:
+                return _render_continuous_two_vs_one(st, tournament, court, trio)
             if tournament.target_matches is not None:
                 st.info("Rien à lancer ici : l'objectif se termine sur les autres terrains.")
             else:
@@ -261,6 +265,28 @@ def _render_continuous_free_court(
                 refresh_continuous_state(st)
                 st.rerun()
     return set(selected_ids)
+
+
+def _render_continuous_two_vs_one(st, tournament, court: int, trio: list[Player]) -> set[int]:
+    """Trois joueurs en attente et ce terrain libre : ils attendent ou jouent un 2 contre 1."""
+    names = {player.id: player.name for player in trio}
+    st.caption("3 joueurs attendent : " + ", ".join(names.values()) + ". Ils attendent, ou 2 contre 1 ?")
+    solo_id = st.selectbox(
+        "Joue seul",
+        options=list(names),
+        index=trio.index(suggested_solo(tournament, trio)),
+        format_func=names.get,
+        key=f"continuous_solo_{court}",
+    )
+    if st.button("Lancer le 2 contre 1", key=f"continuous_two_vs_one_{court}", use_container_width=True):
+        match = two_vs_one_match(trio, solo_id, game=court_game(tournament, court), court=court)
+        start_match(tournament, match)
+        st.session_state.continuous_notice = (
+            f"{_court_title(tournament, court)} : appelez {match.team1} contre {match.team2}."
+        )
+        refresh_continuous_state(st)
+        st.rerun()
+    return set(names)
 
 
 def _court_title(tournament, court: int) -> str:

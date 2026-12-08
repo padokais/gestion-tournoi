@@ -294,15 +294,11 @@ def player_from_dict(data: dict) -> Player:
 
 
 def team_to_dict(team: Team) -> dict:
-    return {"players": [team.player1.id, team.player2.id]}
+    return {"players": list(team.ids())}
 
 
 def team_from_dict(data: dict, players_by_id: dict[int, Player]) -> Team:
-    player_ids = data["players"]
-    return Team(
-        _player_by_id(players_by_id, int(player_ids[0])),
-        _player_by_id(players_by_id, int(player_ids[1])),
-    )
+    return Team(*(_player_by_id(players_by_id, int(player_id)) for player_id in data["players"]))
 
 
 def match_to_dict(match: Match) -> dict:

@@ -947,9 +947,9 @@ class ExcelExporter:
                         f"Terrain {match.court or match_index}",
                         game_value,
                         self._player_formula(player_rows[match.team1.player1.id]),
-                        self._player_formula(player_rows[match.team1.player2.id]),
+                        self._optional_player_formula(player_rows, match.team1.player2),
                         self._player_formula(player_rows[match.team2.player1.id]),
-                        self._player_formula(player_rows[match.team2.player2.id]),
+                        self._optional_player_formula(player_rows, match.team2.player2),
                         resting_players,
                         {
                             1: "Equipe A",
@@ -1013,6 +1013,10 @@ class ExcelExporter:
 
     def _player_formula(self, row_index: int) -> str:
         return f"=Paramètres!$A${row_index}"
+
+    def _optional_player_formula(self, player_rows: dict[int, int], player) -> str:
+        """Cellule vide pour le joueur seul d'un match à 2 contre 1."""
+        return "" if player is None else self._player_formula(player_rows[player.id])
 
     def _game_formula(self, row_index: int) -> str:
         return f"=Paramètres!$C${row_index}"

@@ -11,26 +11,31 @@ class Player:
 @dataclass(frozen=True)
 class Team:
     player1: Player
-    player2: Player
+    # Absent pour le joueur seul d'un match à 2 contre 1.
+    player2: Player | None = None
 
     def __post_init__(self):
-        if self.player1.id > self.player2.id:
+        if self.player2 is not None and self.player1.id > self.player2.id:
             old_player1 = self.player1
             old_player2 = self.player2
             object.__setattr__(self, "player1", old_player2)
             object.__setattr__(self, "player2", old_player1)
 
-    def ids(self) -> tuple[int, int]:
-        return self.player1.id, self.player2.id
+    @property
+    def is_solo(self) -> bool:
+        return self.player2 is None
 
-    def players(self) -> tuple[Player, Player]:
-        return self.player1, self.player2
+    def ids(self) -> tuple[int, ...]:
+        return tuple(player.id for player in self.players())
+
+    def players(self) -> tuple[Player, ...]:
+        return (self.player1,) if self.player2 is None else (self.player1, self.player2)
 
     def contains(self, player: Player) -> bool:
         return player.id in self.ids()
 
     def __str__(self) -> str:
-        return f"{self.player1.name} + {self.player2.name}"
+        return " + ".join(player.name for player in self.players())
 
 
 @dataclass
@@ -42,12 +47,16 @@ class Match:
     court: int | None = None
 
     def opponent_pairs(self) -> list[tuple[int, int]]:
-        first = (self.team1.player1.id, self.team1.player2.id)
-        second = (self.team2.player1.id, self.team2.player2.id)
+        first = self.team1.ids()
+        second = self.team2.ids()
         return [(a, b) if a <= b else (b, a) for a in first for b in second]
 
     def __str__(self) -> str:
         return f"{self.team1}  VS  {self.team2}"
+
+    @property
+    def is_two_vs_one(self) -> bool:
+        return self.team1.is_solo or self.team2.is_solo
 
 
 @dataclass

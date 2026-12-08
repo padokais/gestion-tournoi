@@ -274,7 +274,7 @@ def start_match(tournament: Tournament, match: Match) -> Round:
     if match.court not in free_courts(tournament):
         raise ValueError(f"Le terrain {match.court} n'est pas libre.")
     player_ids = [player.id for player in match.team1.players() + match.team2.players()]
-    if len(set(player_ids)) != 4:
+    if len(set(player_ids)) != len(player_ids) or len(player_ids) not in (3, 4):
         raise ValueError("Un joueur ne peut pas apparaître deux fois dans le même match.")
     available_ids = {player.id for player in waiting_players(tournament)}
     unavailable = [
@@ -447,7 +447,8 @@ def _pair_counts(tournament: Tournament) -> tuple[Counter, Counter]:
     for rnd in tournament.rounds:
         for match in rnd.matches:
             for team in (match.team1, match.team2):
-                partner_counts[_pair_key(*team.players())] += 1
+                if not team.is_solo:
+                    partner_counts[_pair_key(*team.players())] += 1
             for pair in match.opponent_pairs():
                 opponent_counts[pair] += 1
     return partner_counts, opponent_counts

@@ -151,7 +151,15 @@ tournoi:
   rotation: continue
 ```
 
-## Écran public
+## Trois joueurs de trop : attendre ou 2 contre 1
+
+Avec un nombre de joueurs comme 11, 15 ou 19, il reste trois joueurs quand tous les autres sont sur les terrains. Si un terrain (ou, aux jeux insolites, un atelier) est libre, l'application pose la question :
+
+- **ils attendent** : il suffit de ne rien faire, les trois sont au repos comme d'habitude ;
+- **2 contre 1** : choisissez qui joue seul (l'application propose celui qui l'a le moins souvent fait), puis « Lancer le 2 contre 1 ».
+
+En mode par manches, l'encadré apparaît sous les matchs de la manche, et « Annuler le 2 contre 1 » reste possible tant que la manche n'est pas validée. En rotation continue, il apparaît sur le terrain libre. Le 2 contre 1 compte comme un match pour les trois joueurs (victoire ou défaite) ; pour la rotation des repos, ils restent « ceux qui sortaient » cette manche-là, et ce ne sont donc pas eux qui sortent la manche suivante.
+
 
 Le menu « 📺 Écran public », en haut de l'écran du tournoi en cours, ouvre une page en lecture seule à afficher sur un vidéoprojecteur ou un second écran : matchs en cours par terrain, prochains appelés et classement complet. Elle se met à jour toute seule toutes les 10 secondes à partir de la dernière sauvegarde automatique et ne contient aucun bouton (pas même « Quitter »). Elle fonctionne pour le badminton et les jeux insolites (par manches ou en rotation continue), pour les tournois par poules et pour tous les formats à équipes (mêlée, suisse, championnat, poules puis tableau, élimination). Son titre est le nom du tournoi suivi de sa date.
 

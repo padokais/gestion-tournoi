@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Badminton et jeux insolites : quand il reste trois joueurs et un terrain ou un atelier libre, choix entre les laisser au repos ou lancer un **2 contre 1** (joueur seul proposé à tour de rôle), en manches comme en rotation continue. Remplace la branche « urgence-11-joueurs ».
+- Écran public réparé pour les tournois à équipes ; le « Tableau éliminatoire » ne masque plus le format « Élimination directe + consolante ».
 - Rotation continue : durée moyenne d'un match mesurée et temps restant estimé pour chaque proposition de fin à égalité.
 - Rotation continue : historique des matchs de chaque joueur (partenaires, adversaires, résultats).
 - Écran public en lecture seule (`?vue=public`), mis à jour automatiquement : terrains en cours, prochains appelés, classement. Titre « nom du tournoi · date ».

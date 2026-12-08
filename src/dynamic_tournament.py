@@ -113,7 +113,8 @@ def count_partners(tournament: Tournament) -> Counter[PairKey]:
     counts: Counter[PairKey] = Counter()
     for rnd in tournament.rounds:
         for team in rnd.teams:
-            counts[team.ids()] += 1
+            if not team.is_solo:
+                counts[team.ids()] += 1
     return counts
 
 
@@ -128,9 +129,14 @@ def count_adversaries(tournament: Tournament) -> Counter[PairKey]:
 
 def count_rests(tournament: Tournament) -> Counter[int]:
     counts: Counter[int] = Counter()
+    from two_vs_one import two_vs_one_player_ids
+
     for rnd in tournament.rounds:
         for player in rnd.resting_players:
             counts[player.id] += 1
+        # Les trois joueurs d'un 2 contre 1 restent « ceux qui sortent » pour la rotation.
+        for player_id in two_vs_one_player_ids(rnd):
+            counts[player_id] += 1
     return counts
 
 
@@ -468,10 +474,5 @@ def _balanced_game_targets(games: list[str], match_count: int) -> dict[str, int]
     }
 
 
-def _match_player_ids(match: Match) -> tuple[int, int, int, int]:
-    return (
-        match.team1.player1.id,
-        match.team1.player2.id,
-        match.team2.player1.id,
-        match.team2.player2.id,
-    )
+def _match_player_ids(match: Match) -> tuple[int, ...]:
+    return match.team1.ids() + match.team2.ids()

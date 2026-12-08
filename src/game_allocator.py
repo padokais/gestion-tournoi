@@ -314,7 +314,7 @@ class GameAllocator:
         added: dict[str, int] = {}
         for match, game in zip(rnd.matches, games_for_round):
             added[game] = added.get(game, 0) + 1
-            for player in (match.team1.player1, match.team1.player2, match.team2.player1, match.team2.player2):
+            for player in match.team1.players() + match.team2.players():
                 previous = get_usage(player.id)
                 if previous is None:
                     score += new_player_penalty + play_delta[0]
@@ -417,10 +417,5 @@ class GameAllocator:
 
         return score
 
-    def _players_in_match(self, match: Match) -> tuple[Player, Player, Player, Player]:
-        return (
-            match.team1.player1,
-            match.team1.player2,
-            match.team2.player1,
-            match.team2.player2,
-        )
+    def _players_in_match(self, match: Match) -> tuple[Player, ...]:
+        return match.team1.players() + match.team2.players()

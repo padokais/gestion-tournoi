@@ -1349,6 +1349,7 @@ def _render_unusual_current_round(st, current_round, played_round_count: int) ->
         winners.append(winner)
 
     _render_round_inactive_players(st, current_round)
+    _render_two_vs_one_offer(st, st.session_state.tournament, current_round)
 
     if st.button(
         "Valider la manche",
@@ -1988,6 +1989,7 @@ def _render_current_round(st, current_round, played_round_count: int) -> None:
         winners.append(winner)
 
     _render_round_inactive_players(st, current_round)
+    _render_two_vs_one_offer(st, st.session_state.tournament, current_round)
 
     if st.button(
         "Valider la manche",
@@ -2023,6 +2025,46 @@ def _render_round_availability(st, rnd, available_courts: int | None) -> None:
         st.caption(f"Terrains utilisés : {len(rnd.matches)}")
     else:
         st.caption(f"Terrains utilisés : {len(rnd.matches)} / {available_courts}")
+
+
+def _render_two_vs_one_offer(st, tournament, rnd) -> None:
+    """Trois joueurs au repos et une place libre : ils attendent ou jouent un 2 contre 1."""
+    from two_vs_one import (
+        add_two_vs_one_to_round,
+        remove_two_vs_one_from_round,
+        round_free_slot,
+        suggested_solo,
+    )
+
+    if any(match.is_two_vs_one for match in rnd.matches):
+        if st.button("Annuler le 2 contre 1", key=f"two_vs_one_cancel_{rnd.number}"):
+            remove_two_vs_one_from_round(rnd)
+            _auto_save_streamlit_state(st)
+            st.rerun()
+        return
+    slot = round_free_slot(tournament, rnd)
+    if slot is None:
+        return
+    court, game = slot
+    place = f"l'atelier {game}" if game else f"le terrain {court}"
+    players = list(rnd.resting_players)
+    names = {player.id: player.name for player in players}
+    with st.container(border=True):
+        st.markdown(f"**3 joueurs au repos et {place} libre** : ils attendent, ou jouent un 2 contre 1 ?")
+        solo_column, button_column = st.columns([2, 1])
+        solo_id = solo_column.selectbox(
+            "Joue seul contre les deux autres",
+            options=list(names),
+            index=players.index(suggested_solo(tournament, players)),
+            format_func=names.get,
+            key=f"two_vs_one_solo_{rnd.number}",
+        )
+        button_column.markdown("&nbsp;")
+        if button_column.button("Lancer le 2 contre 1", key=f"two_vs_one_{rnd.number}", use_container_width=True):
+            add_two_vs_one_to_round(tournament, rnd, solo_id)
+            _auto_save_streamlit_state(st)
+            st.rerun()
+        st.caption("Sans rien faire, les trois joueurs restent au repos.")
 
 
 def _render_round_inactive_players(st, rnd) -> None:
