@@ -1,6 +1,5 @@
 from collections import defaultdict
 
-import pytest
 
 from match_optimizer import MatchOptimizer
 from models import Player, Team, Match, Round, Tournament

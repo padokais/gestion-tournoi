@@ -127,7 +127,6 @@ def generate_phase2(
     phase1: PoolPhase,
     teams_advancing_per_pool: int,
     phase2_pool_count: int,
-    standings_fn,
 ) -> PoolPhase:
     """
     Construit les poules de la phase suivante.

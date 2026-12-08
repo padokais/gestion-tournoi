@@ -476,11 +476,6 @@ def save_pool_tournament(tournament, path: str | Path | None = None) -> Path:
     return target
 
 
-def load_pool_tournament(path: str | Path):
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    return pool_tournament_from_dict(data)
-
-
 def load_pool_tournament_bytes(content: bytes):
     data = json.loads(content.decode("utf-8"))
     return pool_tournament_from_dict(data)
@@ -609,7 +604,6 @@ KNOCKOUT_VERSION = 1
 
 
 def knockout_bracket_to_dict(bracket) -> dict:
-    from knockout_models import KnockoutBracket
     return {
         "knockout_version": KNOCKOUT_VERSION,
         "name": bracket.name,

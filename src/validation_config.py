@@ -8,7 +8,6 @@ from config import (
     MIN_PLAYERS,
     game_match_counts_for,
     manches_par_tournoi,
-    matchs_par_manche,
 )
 from type_utils import is_int as _is_int
 

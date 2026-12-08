@@ -48,13 +48,6 @@ class PoolMatch:
             return 2
         return None  # égalité (ne devrait pas arriver avec les règles standard)
 
-    @property
-    def point_diff_for_team1(self) -> int:
-        if not self.is_played:
-            return 0
-        return (self.score1 or 0) - (self.score2 or 0)
-
-
 @dataclass
 class Pool:
     number: int

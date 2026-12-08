@@ -146,7 +146,6 @@ class TestPoolExcelExport:
 
     def test_export_is_valid_xlsx(self):
         from pool_excel_export import export_pool_tournament_to_bytes
-        import io
         t = _make_tournament()
         result = export_pool_tournament_to_bytes(t)
         # Les fichiers xlsx commencent par la signature PK (zip)

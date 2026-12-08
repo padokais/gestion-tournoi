@@ -2,7 +2,7 @@ from pathlib import Path
 
 from badminton_continuous import finished_tournament
 from badminton_ranking import badminton_ranking_rows
-from base_workflow import played_tournament, tournament_state, validate_current_round
+from base_workflow import played_tournament, tournament_state, validate_current_round  # noqa: F401 (réexportés pour l'interface)
 from excel_export import ExcelExporter
 from models import Player, Tournament
 from strategies import get_strategy

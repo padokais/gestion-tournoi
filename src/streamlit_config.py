@@ -7,7 +7,6 @@ import yaml
 from badminton_continuous import CONTINUOUS_ROTATION, ROUND_ROTATION, create_continuous_tournament
 from badminton_rounds import (
     MAXIMUM_PLAY_TIME,
-    MINIMAL_DURATION,
     badminton_round_plan,
 )
 from config import game_match_counts_for

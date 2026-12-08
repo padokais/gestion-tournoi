@@ -789,34 +789,6 @@ class ExcelExporter:
         for column, width in widths.items():
             sheet.column_dimensions[column].width = width
 
-    def _badminton_player_stats(self, tournament: Tournament) -> dict[int, dict[str, int]]:
-        stats = {
-            player.id: {
-                "victories": 0,
-                "defeats": 0,
-                "points": 0,
-                "rests": 0,
-            }
-            for player in tournament.players
-        }
-
-        for rnd in tournament.rounds:
-            for player in rnd.resting_players:
-                stats[player.id]["rests"] += 1
-
-            for match in rnd.matches:
-                if match.winner not in (1, 2):
-                    continue
-                winning_team = match.team1 if match.winner == 1 else match.team2
-                losing_team = match.team2 if match.winner == 1 else match.team1
-                for player in winning_team.players():
-                    stats[player.id]["victories"] += 1
-                    stats[player.id]["points"] += 1
-                for player in losing_team.players():
-                    stats[player.id]["defeats"] += 1
-
-        return stats
-
     def _player_match_count_formula(
         self,
         row_index: int,

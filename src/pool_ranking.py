@@ -24,10 +24,6 @@ class PoolStanding:
     points_against: int = 0
 
     @property
-    def matches_played(self) -> int:
-        return self.wins + self.losses
-
-    @property
     def point_diff(self) -> int:
         return self.points_for - self.points_against
 

@@ -1,7 +1,7 @@
 from collections import Counter
 from pathlib import Path
 
-from base_workflow import played_tournament, tournament_state, validate_current_round
+from base_workflow import played_tournament, tournament_state, validate_current_round  # noqa: F401 (réexportés pour l'interface)
 from dynamic_tournament import generate_remaining_rounds
 from excel_export import ExcelExporter
 from models import Tournament

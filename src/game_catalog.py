@@ -11,15 +11,6 @@ class GameRule:
     victory_condition: str
     default_priority: int
 
-    def to_yaml_dict(self) -> dict[str, str]:
-        return {
-            "nom": self.name,
-            "icone": self.icon,
-            "regle": self.short_rule,
-            "distance": self.distance,
-            "condition_victoire": self.victory_condition,
-        }
-
     def to_metadata(self) -> dict[str, str]:
         data = asdict(self)
         data.pop("default_priority")
@@ -223,12 +214,6 @@ def catalog_game_names() -> list[str]:
 def game_metadata_for(game_name: str) -> dict[str, str]:
     game = CATALOG_BY_NAME.get(game_name)
     return game.to_metadata() if game else {}
-
-
-def game_display_label(game_name: str) -> str:
-    metadata = game_metadata_for(game_name)
-    icon = metadata.get("icon", "")
-    return f"{icon} {game_name}".strip()
 
 
 def formatted_game_rule(game_name: str, metadata: dict[str, str] | None = None) -> str:

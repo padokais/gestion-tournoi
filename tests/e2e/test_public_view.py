@@ -135,7 +135,7 @@ def test_public_view_follows_continuous_rotation(in_tmp, mode):
 @pytest.mark.e2e
 @pytest.mark.parametrize("mode", ["badminton", "jeux_insolites"])
 def test_public_view_follows_rounds(in_tmp, mode):
-    app = _launch_round_tournament(in_tmp, mode, "manches", players=9, courts=2 if mode == "badminton" else None)
+    _launch_round_tournament(in_tmp, mode, "manches", players=9, courts=2 if mode == "badminton" else None)
     assert list((in_tmp / "state").glob("*.json"))  # sauvegarde dès le lancement
 
     public = _public(in_tmp)

@@ -16,7 +16,6 @@ ROOT = Path(__file__).parent
 PROJECT_ROOT = ROOT.parent
 APP_PATHS = application_paths() if is_frozen() else None
 
-DATA = ROOT / "data"
 OUTPUT = APP_PATHS.exports if APP_PATHS else ROOT / "output"
 CONFIG_FILE = APP_PATHS.config if APP_PATHS else PROJECT_ROOT / "config_tournoi.yaml"
 
@@ -24,7 +23,6 @@ CONFIG_FILE = APP_PATHS.config if APP_PATHS else PROJECT_ROOT / "config_tournoi.
 # Format du tournoi
 # ----------------------------
 
-TEAM_SIZE = 2
 PLAYERS_PER_MATCH = 4
 MIN_PLAYERS = 8
 MAX_PLAYERS = 28
@@ -312,9 +310,6 @@ GAME_RULES = _TOURNAMENT_CONFIG["game_rules"]
 GAME_MATCH_COUNTS = _TOURNAMENT_CONFIG["game_match_counts"]
 
 NB_PLAYERS = len(PLAYERS)
-NB_ROUNDS = TOURNAMENT_ROUNDS or manches_par_tournoi(NB_PLAYERS)
-NB_MATCHES_PER_ROUND = matchs_par_manche(NB_PLAYERS)
-NB_GAMES = len(GAMES)
 
 
 def tournament_output_filename() -> str:

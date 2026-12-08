@@ -6,17 +6,15 @@ import pytest
 
 from pool_models import FixedTeam, Pool, PoolMatch, PoolPhase, PoolPlayer, ScoreConfig
 from pool_generator import (
-    assign_teams_to_pools,
     generate_pool_matches,
     phase2_options,
     schedule_phase,
 )
-from pool_ranking import FinalStanding, PoolStanding, final_rankings, rank_pool
+from pool_ranking import rank_pool
 from pool_workflow import (
     advance_to_next_phase,
     can_advance,
     create_pool_tournament,
-    next_pending_matches,
     reset_match_score,
     submit_match_score,
 )

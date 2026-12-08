@@ -6,7 +6,6 @@ from pool_models import ScoreConfig
 from knockout_workflow import (
     create_bracket,
     final_result,
-    next_pending_matches,
     reset_match_score,
     submit_match_score,
 )

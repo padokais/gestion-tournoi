@@ -11,7 +11,7 @@ import time
 from urllib.request import urlopen
 import webbrowser
 
-from app_paths import DATA_DIR_ENV, application_paths, ensure_user_directories, is_frozen
+from app_paths import DATA_DIR_ENV, ensure_user_directories, is_frozen
 
 
 CHILD_ARGUMENT = "--streamlit-child"

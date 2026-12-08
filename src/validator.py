@@ -1,6 +1,6 @@
 from collections import Counter, defaultdict
 
-from config import joueurs_actifs_par_manche, joueurs_au_repos_par_manche, manches_par_tournoi, matchs_par_manche
+from config import manches_par_tournoi, matchs_par_manche
 from models import Tournament
 
 

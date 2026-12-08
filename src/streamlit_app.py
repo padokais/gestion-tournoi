@@ -2352,50 +2352,6 @@ def _apply_global_style(st) -> None:
     )
 
 
-def _render_file_workflows(st) -> None:
-    st.subheader("Générer un tournoi")
-
-    if st.button("Générer le tournoi", type="primary", use_container_width=True):
-        try:
-            with st.spinner("Génération du tournoi..."):
-                output_path = generate_tournament_file()
-            _store_generated_file(st, output_path)
-            st.success(f"Fichier créé : {output_path}")
-        except Exception as error:
-            st.error(str(error))
-
-    _render_download(st, "generated_tournament", "Télécharger le tournoi")
-
-    st.divider()
-    st.subheader("Continuer un tournoi")
-    uploaded_file = st.file_uploader(
-        "Sélectionner le fichier Excel du tournoi",
-        type=["xlsx"],
-    )
-    if st.button(
-        "Continuer le tournoi",
-        disabled=uploaded_file is None,
-        use_container_width=True,
-    ):
-        try:
-            source_path = save_uploaded_excel(
-                uploaded_file.name,
-                uploaded_file.getvalue(),
-            )
-            with st.spinner("Génération de la manche suivante..."):
-                output_path = continue_tournament_file(source_path)
-            _store_generated_file(st, output_path, key="continued_tournament")
-            st.success(f"Fichier créé : {output_path}")
-        except Exception as error:
-            st.error(str(error))
-
-    _render_download(
-        st,
-        "continued_tournament",
-        "Télécharger le tournoi continué",
-    )
-
-
 def _store_generated_file(st, output_path: Path, key: str = "generated_tournament") -> None:
     st.session_state[key] = {
         "name": output_path.name,

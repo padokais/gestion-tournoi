@@ -45,10 +45,10 @@ La CLI `tournament.py` sert de point d'entrée unique.
 
 ## Rôle des modules
 
-- `tournament.py` : commandes `generate`, `resume`, `validate`, `continue`, `benchmark`.
+- `tournament.py` : commandes `generate`, `resume`, `validate`, `continue`, `benchmark` ; `main.py` : génération complète depuis le YAML.
 - `config.py` : chargement YAML, constantes de format, calcul des quotas de jeux.
 - `validation_config.py` : validation des joueurs, jeux, manches, dates et absences.
-- `models.py` : dataclasses `Player`, `Team`, `Match`, `Round`, `Tournament`.
+- `models.py` : dataclasses `Player`, `Team`, `Match`, `Round`, `Tournament`. Une `Team` a un ou deux joueurs (un seul : joueur seul d'un 2 contre 1) ; parcourir `team.players()` / `team.ids()` plutôt que `player2`.
 - `planning_generator.py` : génération des manches, des binômes et des repos.
 - `match_optimizer.py` : optimisation des matchs pour limiter les répétitions d'adversaires.
 - `game_allocator.py` : affectation des jeux selon les quotas.
@@ -63,6 +63,16 @@ La CLI `tournament.py` sert de point d'entrée unique.
 - `pool_ui.py` : interface du mode poules (moteur dans `pool_*.py`).
 - `continuous_ui.py` : écran de la rotation continue ; `ui_components.py` : cartes de match partagées.
 - `public_view.py` : écran public en lecture seule (`?vue=public`) construit à partir de la dernière sauvegarde.
+- `streamlit_app.py` : point d'entrée de l'interface ; `streamlit_config.py` : formulaire → configuration → tournoi.
+- `base_workflow.py`, `badminton_workflow.py`, `unusual_games_workflow.py` : validation d'une manche, classement, export, pour les modes par manches.
+- `badminton_rounds.py` : calcul du nombre de manches (durée, temps de jeu, repos par joueur) ; `badminton_ranking.py`, `unusual_games_ranking.py` : classements.
+- `two_vs_one.py` : 2 contre 1 quand trois joueurs sont au repos et qu'un terrain ou atelier est libre (manches et rotation continue).
+- `game_catalog.py` : catalogue des jeux insolites et de leurs règles.
+- `state_persistence.py` : sauvegarde et reprise JSON de tous les modes (manches, poules, tableau).
+- `pool_models.py`, `pool_generator.py`, `pool_ranking.py`, `pool_workflow.py`, `pool_excel_export.py` : tournoi par poules en doublettes fixes.
+- `knockout_models.py`, `knockout_generator.py`, `knockout_workflow.py`, `knockout_ui.py` : tableau éliminatoire seul.
+- `html_export.py` : export HTML imprimable (poules, tableau) ; `table_rendering.py` : classement en tableau Streamlit ou HTML.
+- `app_paths.py`, `launcher.py` : dossiers de données et lancement de l'exécutable ; `type_utils.py` : petits utilitaires.
 
 ## Fonctionnement du moteur
 

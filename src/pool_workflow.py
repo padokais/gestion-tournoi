@@ -24,7 +24,6 @@ from pool_models import (
     PoolTournament,
     ScoreConfig,
 )
-from pool_ranking import rank_pool
 
 
 def create_pool_tournament(
@@ -142,7 +141,6 @@ def advance_to_next_phase(
         phase1=current,
         teams_advancing_per_pool=current.teams_advancing_per_pool,
         phase2_pool_count=phase2_pool_count or len(current.pools),
-        standings_fn=rank_pool,
     )
     schedule_phase(next_phase, tournament.courts)
     tournament.phases.append(next_phase)
@@ -167,20 +165,6 @@ def next_pending_matches(
     if limit is not None:
         return pending[:limit]
     return pending
-
-
-def pool_phase2_options(
-    tournament: PoolTournament,
-) -> list[dict]:
-    """Options de configuration pour la phase 2 (à afficher dans l'UI)."""
-    phase1 = tournament.phases[0] if tournament.phases else None
-    if phase1 is None:
-        return []
-    return phase2_options(
-        len(tournament.teams),
-        len(phase1.pools),
-        phase1.teams_advancing_per_pool,
-    )
 
 
 # ---------------------------------------------------------------------------

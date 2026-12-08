@@ -280,7 +280,7 @@ def _render_knockout_bracket(st, data: dict) -> None:
 
 
 def _render_round_tournament(st, data: dict) -> None:
-    from badminton_continuous import court_game, is_continuous, ongoing_matches, waiting_players
+    from badminton_continuous import court_game, is_continuous, ongoing_matches
     from state_persistence import streamlit_state_from_dict
 
     state = streamlit_state_from_dict(data)
