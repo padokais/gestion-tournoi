@@ -72,10 +72,6 @@ def render_continuous_app(st, tournament, configuration) -> None:
     )
     _render_continuous_balance(st, tournament, ongoing)
 
-    notice = st.session_state.pop("continuous_notice", None)
-    if notice:
-        st.success(notice)
-
     st.subheader("Ateliers" if tournament.mode == "jeux_insolites" else "Terrains")
     st.caption(
         "Choisissez l'équipe gagnante puis « Match terminé » : le match suivant "
@@ -101,6 +97,10 @@ def render_continuous_app(st, tournament, configuration) -> None:
                         proposed_ids,
                         match_counts,
                     )
+
+    notice = st.session_state.pop("continuous_notice", None)
+    if notice:
+        st.success(notice)
 
     _col_q, _col_p, _col_h = st.columns(3)
     with _col_q:
