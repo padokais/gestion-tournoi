@@ -5,7 +5,7 @@
 - Rotation continue : durée moyenne d'un match mesurée et temps restant estimé pour chaque proposition de fin à égalité.
 - Rotation continue : historique des matchs de chaque joueur (partenaires, adversaires, résultats).
 - Écran public en lecture seule (`?vue=public`), mis à jour automatiquement : terrains en cours, prochains appelés, classement. Titre « nom du tournoi · date ».
-- QR code pour suivre l'écran public sur téléphone (iPhone, Android) via le réseau local ; l'application écoute sur le réseau et les autres appareils n'ont accès qu'à l'écran public. Nouvelle dépendance : `segno` (QR code, pur Python).
+- Écran public réservé au PC : l'application n'écoute plus que sur la machine (127.0.0.1), aucun téléphone ne peut s'y connecter.
 - Nouveaux modes à équipes de 1 à 4 joueurs (tête-à-tête à quadrette) : **Mêlée** (équipes tirées à chaque partie, classement individuel), **Système suisse**, **Poules puis tableau final**, **Championnat** et **Élimination directe + consolante**. Jeux prédéfinis : pétanque, mölkky, palet breton, bibock, badminton, score libre ou gagnant seul. Équipes saisies ou tirées au sort, pauses (mêlée) et forfaits, annulation du dernier tirage, terrains attribués automatiquement, sauvegarde automatique, reprise, export Excel, configuration YAML.
 - Jeux insolites : pauses et retours en cours de tournoi (manches restantes recalculées) et rotation continue par ateliers, avec la règle du jeu sur chaque atelier.
 - Cartes de match en grille pour les modes par manches ; titre « Gestionnaire de tournois ».

@@ -83,7 +83,7 @@ USER_MODE_LABELS = {
     "jeux_insolites": "Jeux insolites",
     "badminton": "Badminton",
     "poules": "Tournoi par poules",
-    "elimination": "Tableau éliminatoire",
+    "tableau": "Tableau éliminatoire (seul)",
     **TEAM_FORMAT_LABELS,
 }
 
@@ -493,7 +493,7 @@ def _render_configuration_form(st) -> None:
     if mode == "poules":
         render_pool_configuration_form(st)
         return
-    if mode == "elimination":
+    if mode == "tableau":
         render_knockout_configuration_form(st)
         return
     if mode in TEAM_FORMATS:

@@ -16,12 +16,10 @@ from app_paths import DATA_DIR_ENV, application_paths, ensure_user_directories, 
 
 CHILD_ARGUMENT = "--streamlit-child"
 HOST = "127.0.0.1"
-# Écoute sur tout le réseau local pour que les téléphones ouvrent l'écran public (QR code).
-LISTEN_HOST = "0.0.0.0"
 STARTUP_TIMEOUT = 60
 
 
-def find_free_port(host: str = LISTEN_HOST) -> int:
+def find_free_port(host: str = HOST) -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind((host, 0))
         return int(sock.getsockname()[1])
@@ -30,7 +28,7 @@ def find_free_port(host: str = LISTEN_HOST) -> int:
 def streamlit_arguments(app_path: Path, port: int) -> list[str]:
     return [
         "streamlit", "run", str(app_path),
-        "--server.address", LISTEN_HOST,
+        "--server.address", HOST,
         "--server.port", str(port),
         "--server.headless", "true",
         "--global.developmentMode", "false",

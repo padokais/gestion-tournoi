@@ -29,6 +29,7 @@ import math
 from pathlib import Path
 import random
 import re
+import time
 
 FORMAT_SWISS = "suisse"
 FORMAT_ROUND_ROBIN = "championnat"
@@ -153,6 +154,7 @@ class Game:
     court: int | None = None
     score1: int | None = None
     score2: int | None = None
+    started_at: float | None = None  # arrivée sur le terrain (écran public)
 
     @property
     def is_bye(self) -> bool:
@@ -438,6 +440,7 @@ def _add_round(
         if not game.is_bye and court < tournament.courts:
             court += 1
             game.court = court
+            game.started_at = time.time()
         tournament.games.append(game)
         games.append(game)
         next_id += 1
@@ -618,6 +621,7 @@ def _fill_free_courts(tournament: TeamTournament) -> None:
             break
         if game.court is None and not {game.team1, game.team2} & busy_teams:
             game.court = free.pop(0)
+            game.started_at = time.time()
             busy_teams |= {game.team1, game.team2}
 
 
@@ -1120,7 +1124,8 @@ def tournament_to_dict(tournament: TeamTournament) -> dict:
         "last_batch": list(tournament.last_batch),
         "games": [
             {"id": g.id, "round": g.round, "team1": g.team1, "team2": g.team2,
-             "bracket": g.bracket, "court": g.court, "score1": g.score1, "score2": g.score2}
+             "bracket": g.bracket, "court": g.court, "score1": g.score1, "score2": g.score2,
+             "started_at": g.started_at}
             for g in tournament.games
         ],
     }

@@ -1,5 +1,5 @@
 """
-Écran public en lecture seule (vidéoprojecteur, télévision, téléphone des joueurs).
+Écran public en lecture seule (vidéoprojecteur, télévision).
 
 Il s'ouvre avec ``?vue=public`` et affiche la dernière sauvegarde automatique :
 matchs en cours, prochains appelés et classement, rafraîchis toutes les
@@ -8,6 +8,7 @@ quelques secondes. Rien n'y est modifiable.
 
 from __future__ import annotations
 
+from html import escape
 import json
 from pathlib import Path
 
@@ -129,10 +130,10 @@ def _cards_html(items: list[tuple[str, str, str, bool]]) -> str:
         cls = "pub-card blink" if blink else "pub-card"
         cards += (
             f'<div class="{cls}">'
-            f'<div class="court">{title}</div>'
-            f'<div class="team">{t1}</div>'
+            f'<div class="court">{escape(title)}</div>'
+            f'<div class="team">{escape(t1)}</div>'
             f'<div class="vs">contre</div>'
-            f'<div class="team">{t2}</div>'
+            f'<div class="team">{escape(t2)}</div>'
             f"</div>"
         )
     return _CARDS_CSS + f'<div class="pub-wrap">{cards}</div>'

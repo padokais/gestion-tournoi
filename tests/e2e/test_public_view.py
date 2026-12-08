@@ -3,8 +3,13 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from team_formats import games_on_court
+from badminton_continuous import waiting_players
+from knockout_workflow import create_bracket
+from pool_workflow import create_pool_tournament
 from public_view import public_title
+from state_persistence import save_knockout_bracket, save_pool_tournament
+import team_formats
+from team_formats import create_team_tournament, games_on_court, save_tournament
 
 APP_PATH = Path(__file__).parents[2] / "src" / "streamlit_app.py"
 
@@ -15,95 +20,130 @@ def _public(tmp_path) -> AppTest:
     return public.run()
 
 
-@pytest.mark.ui
-@pytest.mark.e2e
-def test_public_view_without_tournament(monkeypatch, tmp_path):
+def _cards(public: AppTest) -> str:
+    """Contenu HTML des cartes de matchs de l'écran public."""
+    return "\n".join(element.proto.body for element in public.get("html"))
+
+
+def _assert_read_only(public: AppTest) -> None:
+    assert not list(public.exception)
+    assert not public.button
+    assert "Gestionnaire" not in " ".join(title.value for title in public.title)
+
+
+@pytest.fixture
+def in_tmp(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
-    public = _public(tmp_path)
-    assert not list(public.exception)
+    return tmp_path
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_public_view_without_tournament(in_tmp):
+    public = _public(in_tmp)
+    _assert_read_only(public)
     assert any("Aucun tournoi" in element.value for element in public.info)
-    assert not public.button  # lecture seule
 
 
 @pytest.mark.ui
 @pytest.mark.e2e
-def test_public_view_follows_a_team_tournament(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
-    app = AppTest.from_file(str(APP_PATH), default_timeout=60).run()
-    app.selectbox("config_mode").set_value("suisse").run()
-    app.text_input("tf_name").set_value("Concours public")
-    app.text_area("tf_teams_text").set_value("\n".join(f"Équipe {i} : A{i}, B{i}, C{i}" for i in range(1, 7))).run()
-    app = app.button("tf_launch").click().run()
-    first = games_on_court(app.session_state.team_tournament)[0]
+@pytest.mark.parametrize("tournament_format", sorted(team_formats.TEAM_FORMATS))
+def test_public_view_shows_every_team_format(in_tmp, tournament_format):
+    if tournament_format == team_formats.FORMAT_MELEE:
+        teams = [{"players": [f"Joueur {i}"]} for i in range(1, 13)]
+    else:
+        teams = [{"players": [f"A{i}", f"B{i}"], "name": f"Équipe <{i}>"} for i in range(1, 9)]
+    tournament = create_team_tournament(
+        tournament_format, teams, courts=2, team_size=2,
+        name="concours public", date="2026-12-13", seed=1,
+    )
+    save_tournament(tournament, in_tmp / "state")
 
-    public = _public(tmp_path)
-    assert not list(public.exception)
-    assert [title.value for title in public.title] == [public_title("Concours public", app.session_state.team_tournament.date)]
-    assert any(f"Terrain {first.court}" in m.value for m in public.markdown)
+    public = _public(in_tmp)
+    _assert_read_only(public)
+    assert [title.value for title in public.title] == ["Concours public · 13/12/2026"]
+    cards = _cards(public)
+    for game in games_on_court(tournament):
+        assert f"Terrain {game.court}" in cards
+    assert "Équipe <" not in cards  # noms échappés dans le HTML
+    assert any(header.value == "Classement" for header in public.subheader)
 
 
 @pytest.mark.ui
 @pytest.mark.e2e
-def test_public_view_follows_continuous_badminton(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+def test_public_view_shows_pool_tournament(in_tmp):
+    tournament = create_pool_tournament(
+        [{"player1": f"A{i}", "player2": f"B{i}", "name": None} for i in range(1, 9)],
+        courts=2, pool_count=2, name="Poules du club", date="2026-12-13",
+    )
+    save_pool_tournament(tournament)
+
+    public = _public(in_tmp)
+    _assert_read_only(public)
+    assert [title.value for title in public.title] == ["Poules du club · 13/12/2026"]
+    assert "Terrain 1" in _cards(public)
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_public_view_shows_knockout_bracket(in_tmp):
+    bracket = create_bracket([{"label": f"Équipe {i}"} for i in range(1, 9)], courts=2, name="Coupe", date="2026-12-13")
+    save_knockout_bracket(bracket)
+
+    public = _public(in_tmp)
+    _assert_read_only(public)
+    assert [title.value for title in public.title] == ["Coupe · 13/12/2026"]
+    assert "Équipe 1" in _cards(public)
+
+
+def _launch_round_tournament(in_tmp, mode: str, rotation: str, players: int, courts: int | None = None) -> AppTest:
     app = AppTest.from_file(str(APP_PATH), default_timeout=60).run()
-    app.selectbox("config_mode").set_value("badminton").run()
-    app.radio("config_badminton_rotation").set_value("continue").run()
-    app.text_input("config_name").set_value("Badminton public")
-    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 15)))
-    app.number_input("config_courts").set_value(3)
+    app.selectbox("config_mode").set_value(mode).run()
+    app.radio("config_badminton_rotation").set_value(rotation).run()
+    app.text_input("config_name").set_value("Public")
+    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, players + 1)))
+    if courts:
+        app.number_input("config_courts").set_value(courts)
     app.run()
     app = app.button("launch_tournament").click().run(timeout=60)
-    rnd = app.session_state.tournament.rounds[0]
+    assert not list(app.exception)
+    return app
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+@pytest.mark.parametrize("mode", ["badminton", "jeux_insolites"])
+def test_public_view_follows_continuous_rotation(in_tmp, mode):
+    app = _launch_round_tournament(in_tmp, mode, "continue", players=30, courts=3 if mode == "badminton" else None)
+    tournament = app.session_state.tournament
+    rnd = tournament.rounds[0]
     app.radio(f"continuous_winner_{rnd.number}").set_value(1).run()
     app = app.button(f"continuous_validate_{rnd.number}").click().run()  # déclenche la sauvegarde
 
-    public = _public(tmp_path)
-    assert not list(public.exception)
-    assert [title.value for title in public.title][0].startswith("Badminton public")
-    assert "Gestionnaire" not in " ".join(title.value for title in public.title)
-    assert len([m for m in public.markdown if "*contre*" in m.value]) == 3
-    assert any("Prochains appelés" in m.value for m in public.markdown)
+    public = _public(in_tmp)
+    _assert_read_only(public)
+    assert public.title[0].value.startswith("Public")
+    cards = _cards(public)
+    assert cards.count('class="team"') >= 2 * 2
+    assert ("atelier" in cards) == (mode == "jeux_insolites")
+    has_next = any("Prochains appelés" in header.value for header in public.subheader)
+    assert has_next == (len(waiting_players(app.session_state.tournament)) >= 4)
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+@pytest.mark.parametrize("mode", ["badminton", "jeux_insolites"])
+def test_public_view_follows_rounds(in_tmp, mode):
+    app = _launch_round_tournament(in_tmp, mode, "manches", players=9, courts=2 if mode == "badminton" else None)
+    assert list((in_tmp / "state").glob("*.json"))  # sauvegarde dès le lancement
+
+    public = _public(in_tmp)
+    _assert_read_only(public)
+    assert any(header.value.startswith("Manche") for header in public.subheader)
+    assert any("Au repos" in caption.value for caption in public.caption)
 
 
 def test_public_title_shows_name_and_french_date():
     assert public_title("tournoi interne", "2026-12-13") == "Tournoi interne · 13/12/2026"
     assert public_title(None, None) == "Tournoi"
-
-
-def test_qr_code_points_phones_to_the_public_screen(monkeypatch):
-    import public_view
-
-    monkeypatch.setattr(public_view, "lan_addresses", lambda: ["192.168.1.20"])
-    url = public_view.public_url(8501)
-    assert url == "http://192.168.1.20:8501/?vue=public"
-    assert public_view.qr_png(url).startswith(b"\x89PNG")
-
-    monkeypatch.setattr(public_view, "lan_addresses", lambda: [])
-    assert public_view.public_url(8501) is None
-
-
-def test_only_this_pc_reaches_the_organiser_screens(monkeypatch):
-    import public_view
-
-    class Context:
-        ip_address = None
-
-    class FakeSt:
-        context = Context()
-
-    monkeypatch.setattr(public_view, "lan_addresses", lambda: ["192.168.1.20"])
-    assert not public_view.is_remote_viewer(FakeSt)
-    FakeSt.context.ip_address = "192.168.1.20"  # le PC lui-même, par son adresse réseau
-    assert not public_view.is_remote_viewer(FakeSt)
-    FakeSt.context.ip_address = "192.168.1.42"  # un téléphone
-    assert public_view.is_remote_viewer(FakeSt)
-
-
-def test_lan_addresses_never_returns_loopback():
-    import public_view
-
-    assert all(not ip.startswith("127.") for ip in public_view.lan_addresses())

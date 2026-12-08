@@ -19,12 +19,12 @@ def test_free_port_is_selected_from_operating_system(monkeypatch):
             calls.append(address)
 
         def getsockname(self):
-            return (launcher.LISTEN_HOST, 43210)
+            return (launcher.HOST, 43210)
 
     monkeypatch.setattr(launcher.socket, "socket", lambda *args: Socket())
     port = launcher.find_free_port()
     assert port == 43210
-    assert calls == [(launcher.LISTEN_HOST, 0)]
+    assert calls == [(launcher.HOST, 0)]
 
 
 def test_streamlit_arguments_are_internal_and_headless(tmp_path):

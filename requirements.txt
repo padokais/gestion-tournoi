@@ -6,4 +6,3 @@ openpyxl>=3.1,<4
 pyYAML>=6.0,<7
 streamlit>=1.59,<2
 streamlit-sortables>=0.3,<1
-segno>=1.6,<2
