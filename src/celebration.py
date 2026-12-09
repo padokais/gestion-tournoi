@@ -6,14 +6,28 @@ Tout est en HTML, SVG et CSS (aucun script, aucune image externe) : le dessin
 s'affiche aussi dans l'exécutable hors ligne. Les animations s'arrêtent si
 l'ordinateur demande de réduire les mouvements.
 
-st.html supprime les balises SVG : le dessin est donc glissé dans une balise
-<img> (SVG encodé en base64), avec ses animations à l'intérieur du SVG.
+Au badminton, c'est un GIF seul (assets/joueurs_epuises.gif), qui porte déjà
+son « Bravo à tous ! ». Il est affiché avec st.image : Streamlit le sert par une
+adresse stable, il n'est donc ni renvoyé ni relancé à chaque rafraîchissement
+de l'écran public. Il occupe 75 % de la hauteur laissée libre sous le classement.
+
+Pour les autres jeux, st.html supprimant les balises SVG, le dessin est glissé
+dans une balise <img> (SVG encodé en base64), animations comprises.
 """
 
 from __future__ import annotations
 
 from base64 import b64encode
 from html import escape
+
+from app_paths import resource_root
+
+BADMINTON_GIF = resource_root() / "assets" / "joueurs_epuises.gif"
+_GIF_ALT = "Fin du tournoi : bravo à tous !"
+_GIF_RATIO = 640 / 357  # largeur / hauteur
+_GIF_SHARE = 0.75  # part de la hauteur restante donnée au GIF
+# Hors classement : titre, sous-titre, légende du départage, marges et pied de page.
+_PAGE_FIXED_PX = 230
 
 _CONFETTI_COLORS = ["#e74c3c", "#f1c40f", "#2ecc71", "#3498db", "#9b59b6", "#e67e22"]
 _CONFETTI_COUNT = 28
@@ -133,5 +147,16 @@ def celebration_html(message: str = "Bravo à tous !", subtitle: str = "Merci d'
     )
 
 
-def render_celebration(st, *, badminton: bool = True) -> None:
+def render_celebration(st, *, badminton: bool = True, space_above: int = 0) -> None:
+    """Fin de tournoi, sous les résultats ; space_above = hauteur (pixels) du classement ou du podium."""
+    if badminton and BADMINTON_GIF.exists():
+        # Largeur déduite de la hauteur visée : 75 % de la place restante dans la fenêtre,
+        # sans jamais dépasser la largeur de la page ni descendre sous 320 px.
+        free = f"(100vh - {_PAGE_FIXED_PX + space_above}px)"
+        width = f"max(320px, calc({free} * {_GIF_SHARE} * {_GIF_RATIO:.4f}))"
+        st.html(f"<style>.stElementContainer:has(img[alt='{_GIF_ALT}']) div {{ width:100% !important;"
+                f" max-width:none !important; }} img[alt='{_GIF_ALT}'] {{ width:min(100%, {width}) !important;"
+                " height:auto; display:block; margin:24px auto 0; }</style>")
+        st.image(str(BADMINTON_GIF), width="stretch", alt=_GIF_ALT)
+        return
     st.html(celebration_html(badminton=badminton))

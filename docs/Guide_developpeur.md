@@ -63,7 +63,7 @@ La CLI `tournament.py` sert de point d'entrée unique.
 - `pool_ui.py` : interface du mode poules (moteur dans `pool_*.py`).
 - `continuous_ui.py` : écran de la rotation continue ; `ui_components.py` : cartes de match partagées.
 - `public_view.py` : écran public en lecture seule (`?vue=public`) construit à partir de la dernière sauvegarde.
-- `celebration.py` : « Bravo à tous ! » animé (joueur de badminton épuisé, confettis) affiché sous le classement final de l’écran public.
+- `celebration.py` : fin de tournoi sur l’écran public, sous le classement final. Au badminton, GIF `src/assets/joueurs_epuises.gif` (embarqué dans l’exe via `tournoi.spec`), dimensionné sur 75 % de la hauteur restante (`ranking_table_height` dans `table_rendering.py`) ; autres jeux, « Bravo à tous ! » animé en HTML/SVG.
 - `streamlit_app.py` : point d'entrée de l'interface ; `streamlit_config.py` : formulaire → configuration → tournoi.
 - `base_workflow.py`, `badminton_workflow.py`, `unusual_games_workflow.py` : validation d'une manche, classement, export, pour les modes par manches.
 - `badminton_rounds.py` : calcul du nombre de manches (durée, temps de jeu, repos par joueur) ; `badminton_ranking.py`, `unusual_games_ranking.py` : classements.

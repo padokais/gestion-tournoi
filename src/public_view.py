@@ -12,13 +12,14 @@ from html import escape
 import json
 
 from celebration import render_celebration
-from table_rendering import render_ranking_table
+from table_rendering import ranking_table_height, render_ranking_table
 
 PUBLIC_QUERY_KEY = "vue"
 PUBLIC_QUERY_VALUE = "public"
 REFRESH_SECONDS = 10
 MAX_CARDS_PER_ROW = 6
 _NEW_MATCH_WINDOW = 60  # secondes pendant lesquelles un match clignote
+_PODIUM_LINE_PX = 52  # hauteur d'une ligne « 🥇 Équipe » du podium
 
 
 def render_public_link(st) -> None:
@@ -153,11 +154,13 @@ def _render_team_tournament(st, data: dict) -> None:
     st.title(public_title(tournament.name or FORMAT_LABELS[tournament.format], tournament.date))
     if is_finished(tournament):
         st.subheader("Classement final")
-        render_ranking_table(st, [
+        rows = [
             {key: value for key, value in row.items() if not key.startswith("_")}
             for row in standings_rows(tournament)
-        ])
-        render_celebration(st, badminton=tournament.rules.sport == "badminton")
+        ]
+        render_ranking_table(st, rows)
+        render_celebration(st, badminton=tournament.rules.sport == "badminton",
+                           space_above=ranking_table_height(len(rows)))
         return
     _render_cards(st, [
         (
@@ -205,10 +208,12 @@ def _render_pool_tournament(st, data: dict) -> None:
         from pool_ranking import final_rankings
 
         st.subheader("Classement final")
-        for standing in final_rankings(tournament)[:8]:
+        podium = final_rankings(tournament)[:8]
+        for standing in podium:
             medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(standing.rank, f"{standing.rank}.")
             st.markdown(f"### {medal} {standing.team.label()}")
-        render_celebration(st, badminton=tournament.score_config.sport == "badminton")
+        render_celebration(st, badminton=tournament.score_config.sport == "badminton",
+                           space_above=_PODIUM_LINE_PX * len(podium))
         return
 
     if phase is None:
@@ -265,7 +270,7 @@ def _render_knockout_bracket(st, data: dict) -> None:
             team = result.get(key)
             if team:
                 st.markdown(f"### {medal} {team.label}")
-        render_celebration(st)
+        render_celebration(st, space_above=_PODIUM_LINE_PX * 3)
         return
 
     from knockout_workflow import next_pending_matches
@@ -293,7 +298,8 @@ def _render_round_tournament(st, data: dict) -> None:
     if _round_tournament_finished(tournament, state):
         st.subheader("Classement final")
         _render_round_ranking(st, tournament, state["ranking"])
-        render_celebration(st, badminton=tournament.mode == "badminton")
+        render_celebration(st, badminton=tournament.mode == "badminton",
+                           space_above=ranking_table_height(len(state["ranking"])))
         return
 
     from badminton_continuous import is_continuous

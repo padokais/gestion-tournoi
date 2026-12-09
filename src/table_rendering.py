@@ -95,6 +95,16 @@ def ranking_table_html(
 """.strip()
 
 
+# Hauteur d'une ligne à l'écran, mesurée dans le navigateur, selon le type de tableau.
+_ROW_PX = {"dataframe": 31, "html": 21}
+
+
+def ranking_table_height(row_count: int) -> int:
+    """Place prise à l'écran (pixels) par un classement, coupé en deux au-delà de SPLIT_RANKING_ABOVE."""
+    shown = -(-row_count // 2) if row_count > SPLIT_RANKING_ABOVE else row_count
+    return _ROW_PX[table_backend()] * (shown + 1) + 3  # + 1 : la ligne d'en-tête
+
+
 def render_ranking_table(st, rows: Sequence[Mapping[str, object]]) -> str:
     """Render a ranking and return the selected backend for diagnostics/tests."""
     backend = table_backend()
@@ -117,7 +127,7 @@ def _render_ranking_part(st, rows, backend: str, total_rows: int) -> None:
             _styled_ranking_dataframe(rows, total_rows),
             hide_index=True,
             use_container_width=True,
-            height=35 * (len(rows) + 1) + 3,
+            height="content",  # ajustée aux lignes : pas de ligne vide sous le classement
         )
     else:
         st.markdown(ranking_table_html(rows, total_rows), unsafe_allow_html=True)

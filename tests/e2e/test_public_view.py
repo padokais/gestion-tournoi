@@ -153,9 +153,13 @@ def _assert_celebration_under_results(public: AppTest) -> None:
     """Fin de tournoi : plus de terrains, le « Bravo à tous » arrive après les résultats."""
     _assert_read_only(public)
     html = _cards(public)
-    assert "Bravo à tous" in html and "pub-card" not in html
-    # st.html efface les balises <svg> : le joueur épuisé doit arriver en image.
-    assert '<img alt="Un joueur de badminton' in html and "<svg" not in html.split("data:image")[0]
+    assert "pub-card" not in html
+    # Au badminton, seul le GIF de fin (qui porte son « Bravo à tous ») est affiché ;
+    # sinon, le bandeau et le dessin (en <img>, st.html effaçant les <svg>).
+    if public.get("image"):
+        assert len(public.get("image")) == 1 and "bravo-title" not in html
+    else:
+        assert "Bravo à tous" in html and '<img alt="Un joueur de badminton' in html
     headers = [header.value for header in public.subheader]
     assert headers and headers[0] in {"Classement final", "Podium"}
     assert not any("Prochains appelés" in header for header in headers)
