@@ -147,3 +147,57 @@ def test_public_view_follows_rounds(in_tmp, mode):
 def test_public_title_shows_name_and_french_date():
     assert public_title("tournoi interne", "2026-12-13") == "Tournoi interne · 13/12/2026"
     assert public_title(None, None) == "Tournoi"
+
+
+def _assert_celebration_under_results(public: AppTest) -> None:
+    """Fin de tournoi : plus de terrains, le « Bravo à tous » arrive après les résultats."""
+    _assert_read_only(public)
+    html = _cards(public)
+    assert "Bravo à tous" in html and "pub-card" not in html
+    headers = [header.value for header in public.subheader]
+    assert headers and headers[0] in {"Classement final", "Podium"}
+    assert not any("Prochains appelés" in header for header in headers)
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_public_view_celebrates_the_end_of_a_continuous_tournament(in_tmp):
+    app = _launch_round_tournament(in_tmp, "badminton", "continue", players=8, courts=2)
+    tournament = app.session_state.tournament
+    tournament.target_matches = 1  # un match chacun : le tournoi finit avec ces deux matchs
+    for rnd in list(tournament.rounds):
+        app.radio(f"continuous_winner_{rnd.number}").set_value(1).run()
+        app = app.button(f"continuous_validate_{rnd.number}").click().run()
+
+    public = _public(in_tmp)
+    _assert_celebration_under_results(public)
+    assert "ranking-table" in " ".join(markdown.value for markdown in public.markdown)
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_public_view_celebrates_the_end_of_a_knockout(in_tmp):
+    from knockout_workflow import submit_match_score
+
+    bracket = create_bracket([{"label": "Rouges"}, {"label": "Bleus"}], courts=1, name="Finale")
+    assert submit_match_score(bracket, bracket.rounds[0].matches[0].id, 21, 15) is None
+    save_knockout_bracket(bracket)
+
+    public = _public(in_tmp)
+    _assert_celebration_under_results(public)
+    assert any("🥇 Rouges" in markdown.value for markdown in public.markdown)
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_public_view_celebrates_the_end_of_a_team_tournament(in_tmp):
+    tournament = create_team_tournament(
+        team_formats.FORMAT_ROUND_ROBIN, [{"players": ["A", "B"]}, {"players": ["C", "D"]}],
+        courts=1, team_size=2, name="Duel",
+    )
+    for game in list(tournament.games):
+        team_formats.record_score(tournament, game.id, 13, 7)
+    assert team_formats.is_finished(tournament)
+    save_tournament(tournament, in_tmp / "state")
+
+    _assert_celebration_under_results(_public(in_tmp))

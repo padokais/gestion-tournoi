@@ -12,6 +12,7 @@ from html import escape
 import json
 from pathlib import Path
 
+from celebration import render_celebration
 from table_rendering import render_ranking_table
 
 PUBLIC_QUERY_KEY = "vue"
@@ -118,8 +119,6 @@ def _cards_html(items: list[tuple[str, str, str, bool]]) -> str:
     """Cartes HTML. items = (titre, équipe1, équipe2, blink).
     blink=True → bordure rouge clignotante (match venant de démarrer).
     """
-    if not items:
-        return ""
     cards = ""
     for title, t1, t2, blink in items:
         cls = "pub-card blink" if blink else "pub-card"
@@ -132,6 +131,12 @@ def _cards_html(items: list[tuple[str, str, str, bool]]) -> str:
             f"</div>"
         )
     return _CARDS_CSS + f'<div class="pub-wrap">{cards}</div>'
+
+
+def _render_cards(st, items: list[tuple[str, str, str, bool]]) -> None:
+    """Affiche les cartes de matchs, sauf s'il n'y en a aucune (st.html refuse un contenu vide)."""
+    if items:
+        st.html(_cards_html(items))
 
 
 def _render_team_tournament(st, data: dict) -> None:
@@ -148,8 +153,14 @@ def _render_team_tournament(st, data: dict) -> None:
     tournament = tournament_from_dict(data)
     st.title(public_title(tournament.name or FORMAT_LABELS[tournament.format], tournament.date))
     if is_finished(tournament):
-        st.success("Tournoi terminé.")
-    st.html(_cards_html([
+        st.subheader("Classement final")
+        render_ranking_table(st, [
+            {key: value for key, value in row.items() if not key.startswith("_")}
+            for row in standings_rows(tournament)
+        ])
+        render_celebration(st, badminton=tournament.rules.sport == "badminton")
+        return
+    _render_cards(st, [
         (
             f"Terrain {game.court} · {round_label(tournament, game.bracket, game.round)}",
             tournament.label(game.team1),
@@ -157,7 +168,7 @@ def _render_team_tournament(st, data: dict) -> None:
             _is_new(game.started_at),
         )
         for game in games_on_court(tournament)
-    ]))
+    ])
     st.subheader("Classement")
     render_ranking_table(st, [
         {key: value for key, value in row.items() if not key.startswith("_")}
@@ -166,10 +177,10 @@ def _render_team_tournament(st, data: dict) -> None:
     waiting = games_waiting(tournament)
     if waiting:
         st.subheader("⬇️ Prochains appelés")
-        st.html(_cards_html([
+        _render_cards(st, [
             (f"Terrain {g.court}", tournament.label(g.team1), tournament.label(g.team2), False)
             for g in waiting[:2]
-        ]))
+        ])
 
 
 def _render_pool_tournament(st, data: dict) -> None:
@@ -193,13 +204,12 @@ def _render_pool_tournament(st, data: dict) -> None:
 
     if tournament.is_complete:
         from pool_ranking import final_rankings
-        st.success("Tournoi terminé.")
-        try:
-            for s in final_rankings(tournament)[:8]:
-                medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(s.rank, f"{s.rank}.")
-                st.markdown(f"### {medal} {s.team.label()}")
-        except Exception:
-            pass
+
+        st.subheader("Classement final")
+        for standing in final_rankings(tournament)[:8]:
+            medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(standing.rank, f"{standing.rank}.")
+            st.markdown(f"### {medal} {standing.team.label()}")
+        render_celebration(st, badminton=tournament.score_config.sport == "badminton")
         return
 
     if phase is None:
@@ -212,10 +222,10 @@ def _render_pool_tournament(st, data: dict) -> None:
 
     if current:
         st.subheader("Matchs en cours")
-        st.html(_cards_html([
+        _render_cards(st, [
             (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label(), False)
             for pool, m in sorted(current, key=lambda x: x[1].court or 0)
-        ]))
+        ])
 
     st.subheader("Classements")
     for pool in phase.pools:
@@ -228,10 +238,10 @@ def _render_pool_tournament(st, data: dict) -> None:
 
     if next_up:
         st.subheader("⬇️ Prochains appelés")
-        st.html(_cards_html([
+        _render_cards(st, [
             (f"Terrain {m.court} · {pool.name}", m.team1.label(), m.team2.label(), False)
             for pool, m in sorted(next_up, key=lambda x: x[1].court or 0)
-        ]))
+        ])
 
 
 def _render_knockout_bracket(st, data: dict) -> None:
@@ -250,12 +260,13 @@ def _render_knockout_bracket(st, data: dict) -> None:
         return
 
     if bracket.is_complete:
-        st.success("Tournoi terminé.")
-        res = final_result(bracket)
+        st.subheader("Podium")
+        result = final_result(bracket)
         for medal, key in [("🥇", "winner"), ("🥈", "runner_up"), ("🥉", "third")]:
-            team = res.get(key)
+            team = result.get(key)
             if team:
                 st.markdown(f"### {medal} {team.label}")
+        render_celebration(st)
         return
 
     from knockout_workflow import next_pending_matches
@@ -263,7 +274,7 @@ def _render_knockout_bracket(st, data: dict) -> None:
     rnd_name = bracket.current_round.name if bracket.current_round else ""
     if pending:
         st.subheader(rnd_name)
-        st.html(_cards_html([
+        _render_cards(st, [
             (
                 f"Match {m.position}",
                 m.team1.label if m.team1 else "?",
@@ -271,66 +282,81 @@ def _render_knockout_bracket(st, data: dict) -> None:
                 False,
             )
             for m in pending
-        ]))
+        ])
 
 
 def _render_round_tournament(st, data: dict) -> None:
-    from badminton_continuous import court_game, is_continuous, ongoing_matches
     from state_persistence import streamlit_state_from_dict
 
     state = streamlit_state_from_dict(data)
     tournament = state["tournament"]
     st.title(public_title(tournament.name, tournament.date))
-    finished = False
+    if _round_tournament_finished(tournament, state):
+        st.subheader("Classement final")
+        _render_round_ranking(st, tournament, state["ranking"])
+        render_celebration(st, badminton=tournament.mode == "badminton")
+        return
+
+    from badminton_continuous import is_continuous
+
     if is_continuous(tournament):
-        from badminton_continuous import propose_match, target_reached
-        workshops = tournament.mode == "jeux_insolites"
-        ongoing = sorted(ongoing_matches(tournament).items())
-        finished = target_reached(tournament) or (not ongoing and not propose_match(tournament, 1))
-        if finished:
-            pass  # on affiche seulement le classement ci-dessous
-        else:
-            st.subheader("Ateliers en cours" if workshops else "Matchs en cours")
-            if ongoing:
-                st.html(_cards_html([
-                    (
-                        f"{court_game(tournament, court)} (atelier {court})" if workshops else f"Terrain {court}",
-                        str(rnd.matches[0].team1),
-                        str(rnd.matches[0].team2),
-                        _is_new(rnd.started_at),
-                    )
-                    for court, rnd in ongoing
-                ]))
-            next_matches: list[tuple[str, str, str, bool]] = []
-            excluded: set[int] = set()
-            for i in range(2):
-                proposal = propose_match(tournament, 1, excluded_ids=excluded)
-                if proposal is None:
-                    break
-                label = "Prochain match" if i == 0 else "Match suivant"
-                next_matches.append((label, str(proposal.team1), str(proposal.team2), False))
-                excluded |= set(proposal.team1.ids()) | set(proposal.team2.ids())
-            if next_matches:
-                st.subheader("⬇️ Prochains appelés")
-                st.html(_cards_html(next_matches))
+        _render_continuous_courts(st, tournament)
     else:
-        played = len(state["played_rounds"])
-        if played < len(tournament.rounds):
-            current = tournament.rounds[played]
-            st.subheader(f"Manche {current.number}")
-            st.html(_cards_html([
-                (match.game or f"Terrain {match.court or index}", str(match.team1), str(match.team2), False)
-                for index, match in enumerate(current.matches, start=1)
-            ]))
-            resting = [player.name for player in current.resting_players]
-            if resting:
-                st.caption("Au repos : " + ", ".join(resting))
-        else:
-            st.success("Toutes les manches sont jouées.")
-    if is_continuous(tournament) and finished:
-        st.success("Tournoi terminé — merci à tous les participants !")
+        current = tournament.rounds[len(state["played_rounds"])]
+        st.subheader(f"Manche {current.number}")
+        _render_cards(st, [
+            (match.game or f"Terrain {match.court or index}", str(match.team1), str(match.team2), False)
+            for index, match in enumerate(current.matches, start=1)
+        ])
+        resting = [player.name for player in current.resting_players]
+        if resting:
+            st.caption("Au repos : " + ", ".join(resting))
     st.subheader("Classement")
-    render_ranking_table(st, state["ranking"])
+    _render_round_ranking(st, tournament, state["ranking"])
+
+
+def _round_tournament_finished(tournament, state: dict) -> bool:
+    """Badminton ou jeux insolites : plus aucun match à jouer."""
+    from badminton_continuous import is_continuous, ongoing_matches, propose_match, target_reached
+
+    if not is_continuous(tournament):
+        return len(state["played_rounds"]) >= len(tournament.rounds)
+    if ongoing_matches(tournament):
+        return False
+    return target_reached(tournament) or propose_match(tournament, 1) is None
+
+
+def _render_continuous_courts(st, tournament) -> None:
+    """Rotation continue : terrains occupés puis les deux prochains matchs appelés."""
+    from badminton_continuous import court_game, ongoing_matches, propose_match
+
+    workshops = tournament.mode == "jeux_insolites"
+    ongoing = sorted(ongoing_matches(tournament).items())
+    st.subheader("Ateliers en cours" if workshops else "Matchs en cours")
+    _render_cards(st, [
+        (
+            f"{court_game(tournament, court)} (atelier {court})" if workshops else f"Terrain {court}",
+            str(rnd.matches[0].team1),
+            str(rnd.matches[0].team2),
+            _is_new(rnd.started_at),
+        )
+        for court, rnd in ongoing
+    ])
+    next_matches: list[tuple[str, str, str, bool]] = []
+    excluded: set[int] = set()
+    for label in ("Prochain match", "Match suivant"):
+        proposal = propose_match(tournament, 1, excluded_ids=excluded)
+        if proposal is None:
+            break
+        next_matches.append((label, str(proposal.team1), str(proposal.team2), False))
+        excluded |= set(proposal.team1.ids()) | set(proposal.team2.ids())
+    if next_matches:
+        st.subheader("⬇️ Prochains appelés")
+        _render_cards(st, next_matches)
+
+
+def _render_round_ranking(st, tournament, ranking: list[dict]) -> None:
+    render_ranking_table(st, ranking)
     if tournament.mode != "jeux_insolites":
         st.caption(
             "Départage : 1. Victoires · 2. Difficulté du parcours (somme des victoires des adversaires) · "
