@@ -2,6 +2,10 @@
 
 ## Non publié
 
+- **Plantage du PC** : au redémarrage, un bandeau propose de reprendre le dernier tournoi non terminé (tous les types). Les sauvegardes sont écrites de façon atomique : un arrêt brutal ne peut plus les abîmer. Les sauvegardes de poules et de tableau sont reprises depuis la liste locale.
+- **Écran public, fin de tournoi** : classement final (ou podium) puis grand « Bravo à tous ! » animé, avec confettis et joueur de badminton épuisé.
+- Jeux insolites : génération du planning environ 33 % plus rapide, à résultats identiques.
+- Bandeau de reprise, notice d'appel déplacée sous les terrains, critères de départage toujours visibles sur l'écran public.
 - Badminton et jeux insolites : quand il reste trois joueurs et un terrain ou un atelier libre, choix entre les laisser au repos ou lancer un **2 contre 1** (joueur seul proposé à tour de rôle), en manches comme en rotation continue. Remplace la branche « urgence-11-joueurs ».
 - Écran public réparé pour les tournois à équipes ; le « Tableau éliminatoire » ne masque plus le format « Élimination directe + consolante ».
 - Rotation continue : durée moyenne d'un match mesurée et temps restant estimé pour chaque proposition de fin à égalité.
