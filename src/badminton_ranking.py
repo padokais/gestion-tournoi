@@ -1,3 +1,8 @@
+"""
+Classement du badminton : victoires, puis difficulté du parcours (victoires des
+adversaires), force des partenaires, défaites et ordre alphabétique.
+"""
+
 from collections import Counter
 
 from models import Tournament

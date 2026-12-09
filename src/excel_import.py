@@ -1,3 +1,8 @@
+"""
+Relecture d'un classeur Excel exporté par l'application : reconstruit le
+tournoi et les résultats déjà saisis pour reprendre la suite.
+"""
+
 import re
 from pathlib import Path
 

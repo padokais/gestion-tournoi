@@ -13,7 +13,7 @@ from state_persistence import (
     load_streamlit_state,
     load_streamlit_state_bytes,
     save_streamlit_state,
-    state_summary_from_path,
+    state_summary_from_dict,
     streamlit_state_from_dict,
     streamlit_state_to_dict,
     unique_state_path,
@@ -171,7 +171,7 @@ def test_state_summary_reads_metadata_without_full_restore(tmp_path):
         state_directory=tmp_path,
     )
 
-    summary = state_summary_from_path(path)
+    summary = state_summary_from_dict(json.loads(path.read_text(encoding="utf-8")))
 
     assert summary["name"] == "Tournoi persistant"
     assert summary["mode"] == "jeux_insolites"

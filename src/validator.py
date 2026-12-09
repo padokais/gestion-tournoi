@@ -1,3 +1,8 @@
+"""
+Contrôles d'un planning généré : chaque joueur une fois par manche, binômes
+jamais répétés, quotas de jeux respectés (avec un rapport lisible).
+"""
+
 from collections import Counter, defaultdict
 
 from config import manches_par_tournoi, matchs_par_manche

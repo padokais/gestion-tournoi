@@ -1,3 +1,8 @@
+"""
+Étapes communes aux modes par manches (badminton, jeux insolites) : valider
+une manche, reconstruire l'état du tournoi et ne garder que les manches jouées.
+"""
+
 from dynamic_tournament import TournamentState
 from models import Tournament
 

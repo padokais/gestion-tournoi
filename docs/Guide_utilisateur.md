@@ -163,6 +163,14 @@ En mode par manches, l'encadré apparaît sous les matchs de la manche, et « An
 
 Le menu « 📺 Écran public », en haut de l'écran du tournoi en cours, ouvre une page en lecture seule à afficher sur un vidéoprojecteur ou un second écran : matchs en cours par terrain, prochains appelés et classement complet. Elle se met à jour toute seule toutes les 10 secondes à partir de la dernière sauvegarde automatique et ne contient aucun bouton (pas même « Quitter »). Elle fonctionne pour le badminton et les jeux insolites (par manches ou en rotation continue), pour les tournois par poules et pour tous les formats à équipes (mêlée, suisse, championnat, poules puis tableau, élimination). Son titre est le nom du tournoi suivi de sa date.
 
+À la fin du tournoi, l'écran public n'affiche plus que le classement final (ou le podium), suivi d'un grand « Bravo à tous ! » animé.
+
+## En cas de plantage
+
+Le tournoi est sauvegardé automatiquement après chaque match validé, chaque match lancé et chaque correction. Si le PC s'éteint, si l'application se ferme ou plante, relancez-la simplement : un bandeau « ⚡ Tournoi interrompu » propose **Reprendre ce tournoi**. Tout ce qui a été validé est retrouvé, matchs en cours compris. Le bandeau apparaît pour le dernier tournoi non terminé sauvegardé depuis moins de 8 heures, quel que soit son type. Au-delà, ou après « Ignorer », la sauvegarde reste disponible dans l'onglet « Reprendre un tournoi ».
+
+Un arrêt brutal pendant l'enregistrement ne peut pas abîmer la sauvegarde : l'ancienne version n'est remplacée qu'une fois la nouvelle entièrement écrite.
+
 L'application n'est accessible que depuis le PC qui la lance : aucun téléphone ni autre appareil du réseau ne peut l'ouvrir. Pour montrer l'écran public, utilisez un vidéoprojecteur ou un second écran branché sur ce PC.
 
 ## Jeux insolites : pauses et rotation continue

@@ -1,3 +1,8 @@
+"""
+Création du classeur Excel d'un tournoi par manches : planning, saisie des
+scores, classement calculé par formules, statistiques et règles des jeux.
+"""
+
 from pathlib import Path
 import sys
 from collections import Counter

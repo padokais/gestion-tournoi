@@ -1,3 +1,9 @@
+"""
+Badminton par manches : combien de manches jouer selon le nombre de joueurs,
+de terrains et l'objectif choisi (durée minimale, temps de jeu maximal ou
+nombre de repos par joueur).
+"""
+
 from dataclasses import dataclass
 from math import ceil, gcd
 

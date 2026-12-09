@@ -1,3 +1,8 @@
+"""
+Badminton, côté interface : création du tournoi, validation d'une manche,
+manche suivante, classements et export Excel (manches et rotation continue).
+"""
+
 from pathlib import Path
 
 from badminton_continuous import finished_tournament

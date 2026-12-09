@@ -1,3 +1,7 @@
+"""
+Stratégies de génération : choisit celle du mode demandé (badminton ou jeux insolites).
+"""
+
 from strategies.badminton import BadmintonStrategy
 from strategies.base import TournamentStrategy
 from strategies.jeux_insolites import JeuxInsolitesStrategy

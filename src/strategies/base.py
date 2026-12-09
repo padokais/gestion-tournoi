@@ -1,3 +1,7 @@
+"""
+Interface commune des stratégies de génération (une par sport).
+"""
+
 from abc import ABC, abstractmethod
 
 from models import Player, Tournament

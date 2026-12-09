@@ -1,3 +1,8 @@
+"""
+Stratégie badminton : manches générées une à une selon les résultats
+(partenaires variés, niveaux équilibrés, adversaires peu répétés).
+"""
+
 import random
 from collections import Counter
 

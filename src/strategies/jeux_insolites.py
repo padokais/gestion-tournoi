@@ -1,3 +1,7 @@
+"""
+Stratégie jeux insolites : planning complet généré dès le départ.
+"""
+
 from models import Player, Tournament
 from game_allocator import GameAllocator
 from planning_generator import PlanningGenerator

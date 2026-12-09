@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from html import escape
 import json
-from pathlib import Path
 
 from celebration import render_celebration
 from table_rendering import render_ranking_table

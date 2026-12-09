@@ -1,3 +1,8 @@
+"""
+Jeux insolites, côté interface : validation d'une manche, absences en cours
+de tournoi, classement et export Excel.
+"""
+
 from collections import Counter
 from pathlib import Path
 

@@ -101,10 +101,6 @@ def active_players(tournament: Tournament) -> list[Player]:
     return [player for player in tournament.players if player.id not in paused_ids]
 
 
-def suggested_target(tournament: Tournament) -> int:
-    return target_options(tournament, count=1)[0]["target"]
-
-
 def target_options(tournament: Tournament, count: int = 3) -> list[dict[str, int]]:
     """Objectifs de fin les plus proches, du plus court au plus long.
 

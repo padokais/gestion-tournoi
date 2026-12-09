@@ -1,3 +1,8 @@
+"""
+État d'un tournoi en cours (résultats connus, partenaires, adversaires,
+repos) et régénération des manches restantes à partir de cet état.
+"""
+
 from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -27,11 +32,6 @@ class TournamentState:
     def from_tournament(cls, tournament: Tournament) -> "TournamentState":
         return state_from_tournament(tournament)
 
-    @classmethod
-    def from_excel(cls, path) -> "TournamentState":
-        from excel_import import state_from_excel
-
-        return state_from_excel(path)
 
 
 def state_from_tournament(tournament: Tournament) -> TournamentState:

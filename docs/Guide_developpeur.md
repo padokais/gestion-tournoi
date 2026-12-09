@@ -69,7 +69,7 @@ La CLI `tournament.py` sert de point d'entrée unique.
 - `badminton_rounds.py` : calcul du nombre de manches (durée, temps de jeu, repos par joueur) ; `badminton_ranking.py`, `unusual_games_ranking.py` : classements.
 - `two_vs_one.py` : 2 contre 1 quand trois joueurs sont au repos et qu'un terrain ou atelier est libre (manches et rotation continue).
 - `game_catalog.py` : catalogue des jeux insolites et de leurs règles.
-- `state_persistence.py` : sauvegarde et reprise JSON de tous les modes (manches, poules, tableau).
+- `state_persistence.py` : sauvegarde et reprise JSON de tous les modes (manches, équipes, poules, tableau). L'écriture est atomique (`write_json_atomically`) : un plantage pendant l'écriture laisse intacte la sauvegarde précédente. Au démarrage, `streamlit_app.py` propose de reprendre le dernier tournoi non terminé sauvegardé depuis moins de 8 h.
 - `pool_models.py`, `pool_generator.py`, `pool_ranking.py`, `pool_workflow.py`, `pool_excel_export.py` : tournoi par poules en doublettes fixes.
 - `knockout_models.py`, `knockout_generator.py`, `knockout_workflow.py`, `knockout_ui.py` : tableau éliminatoire seul.
 - `html_export.py` : export HTML imprimable (poules, tableau) ; `table_rendering.py` : classement en tableau Streamlit ou HTML.
@@ -77,7 +77,7 @@ La CLI `tournament.py` sert de point d'entrée unique.
 
 ## Fonctionnement du moteur
 
-Le moteur génère toujours des matchs 2 contre 2.
+Le moteur génère des matchs 2 contre 2 ; seul l'organisateur peut ajouter un 2 contre 1 (`two_vs_one.py`).
 
 Pour chaque manche :
 
@@ -87,7 +87,7 @@ Pour chaque manche :
 - il optimise les adversaires ;
 - il répartit les jeux selon les quotas calculés.
 
-Le format actuel accepte de 8 à 28 joueurs.
+Le générateur de jeux insolites est testé de 8 à 28 joueurs.
 
 ## Import et export Excel
 

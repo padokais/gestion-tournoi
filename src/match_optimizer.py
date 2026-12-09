@@ -1,3 +1,8 @@
+"""
+Choix des adversaires de chaque manche : associe les équipes en limitant
+les rencontres répétées (recherche exacte si possible, sinon approchée).
+"""
+
 from collections import defaultdict
 
 from models import Team, Match, Tournament

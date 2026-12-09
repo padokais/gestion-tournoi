@@ -64,7 +64,7 @@ def test_excel_import_matches_state_built_from_tournament(tournament, tmp_path):
     _fill_winners(output_path, tournament, played_round_count=3)
     expected_tournament = _played_tournament(tournament, played_round_count=3)
 
-    imported_state = TournamentState.from_excel(output_path)
+    imported_state = state_from_excel(output_path)
     expected_state = TournamentState.from_tournament(expected_tournament)
 
     assert imported_state.partner_counts == expected_state.partner_counts

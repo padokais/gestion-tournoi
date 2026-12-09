@@ -1,3 +1,8 @@
+"""
+Génération du planning des jeux insolites : manches, binômes et repos
+répartis équitablement, absences prévues comprises.
+"""
+
 from collections import Counter
 from itertools import combinations
 

@@ -1,3 +1,8 @@
+"""
+Vérification de la configuration avant génération : joueurs, jeux, terrains,
+manches, dates et absences, avec des messages d'erreur en français.
+"""
+
 from collections import defaultdict
 from datetime import datetime
 

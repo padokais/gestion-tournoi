@@ -1,10 +1,12 @@
-from contextlib import redirect_stdout
+"""
+Point d'entrée de l'interface organisateur (Streamlit) : création d'un
+tournoi, reprise d'une sauvegarde, puis écran de suivi adapté au mode choisi.
+"""
+
 from collections import Counter
 from dataclasses import replace
 from datetime import date
-from io import StringIO
 from pathlib import Path
-from types import SimpleNamespace
 import tempfile
 import os
 from uuid import uuid4
@@ -28,8 +30,6 @@ from badminton_workflow import (
 )
 from config import manches_par_tournoi
 from dynamic_tournament import TournamentState
-from main import main as generate_tournament
-from tournament import command_continue
 from game_catalog import catalog_game_names, formatted_game_rule, game_metadata_for
 from excel_import import full_tournament_from_excel, tournament_from_excel
 from streamlit_config import (
@@ -95,29 +95,6 @@ CONFIGURATION_STEPS = [
     "6. Vérifier le résumé",
     "7. Lancer le tournoi",
 ]
-
-
-def generate_tournament_file() -> Path:
-    output = StringIO()
-    with redirect_stdout(output):
-        output_path = generate_tournament()
-
-    if output_path is None:
-        raise RuntimeError(_error_message(output.getvalue(), "La génération a échoué."))
-
-    return Path(output_path)
-
-
-def continue_tournament_file(source_path: str | Path) -> Path:
-    source_path = Path(source_path)
-    output = StringIO()
-    with redirect_stdout(output):
-        exit_code = command_continue(SimpleNamespace(file=source_path))
-
-    if exit_code != 0:
-        raise RuntimeError(_error_message(output.getvalue(), "La reprise a échoué."))
-
-    return source_path.with_name(f"{source_path.stem}_continue{source_path.suffix}")
 
 
 def save_uploaded_excel(filename: str, content: bytes) -> Path:
@@ -2394,11 +2371,6 @@ def _render_state_download(st) -> None:
         mime="application/json",
         use_container_width=True,
     )
-
-
-def _error_message(output: str, fallback: str) -> str:
-    message = output.strip()
-    return message if message else fallback
 
 
 if __name__ == "__main__":

@@ -1,3 +1,8 @@
+"""
+Génération complète d'un tournoi de jeux insolites depuis le fichier YAML
+(utilisée par la ligne de commande).
+"""
+
 from pathlib import Path
 
 from config import (

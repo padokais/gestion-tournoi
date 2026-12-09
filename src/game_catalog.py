@@ -1,3 +1,8 @@
+"""
+Catalogue des jeux insolites proposés dans le formulaire, avec leurs
+règles (déroulement, distance, condition de victoire).
+"""
+
 from dataclasses import asdict, dataclass
 
 

@@ -1,3 +1,8 @@
+"""
+Lecture du fichier YAML de configuration et constantes du format jeux
+insolites (matchs par manche, joueurs au repos, quotas de chaque jeu).
+"""
+
 from pathlib import Path
 import re
 import unicodedata

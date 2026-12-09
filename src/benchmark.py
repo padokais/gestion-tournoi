@@ -1,3 +1,8 @@
+"""
+Mesure de performance du générateur de jeux insolites (de 8 à 28 joueurs) :
+temps de chaque étape et qualité du planning obtenu.
+"""
+
 from __future__ import annotations
 
 from collections import Counter

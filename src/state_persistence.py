@@ -1,3 +1,8 @@
+"""
+Sauvegarde et reprise JSON de tous les types de tournoi. Chaque sauvegarde
+est écrite de façon atomique : un plantage en pleine écriture ne l'abîme pas.
+"""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -160,14 +165,6 @@ def streamlit_state_from_dict(data: dict) -> dict:
         "ranking": list(session.get("ranking") or []),
         "current_round": int(session.get("current_round", played_round_count)),
     }
-
-
-def state_summary_from_path(path: str | Path) -> dict:
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except Exception as error:
-        raise StatePersistenceError("Impossible de lire le résumé de la sauvegarde.") from error
-    return state_summary_from_dict(data)
 
 
 def state_summary_from_dict(data: dict) -> dict:

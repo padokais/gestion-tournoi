@@ -1,3 +1,8 @@
+"""
+Classement des jeux insolites : points, puis difficulté du parcours, force des
+partenaires (la plus faible d'abord), victoires et ordre alphabétique.
+"""
+
 from badminton_ranking import badminton_player_stats as unusual_games_player_stats
 from models import Tournament
 

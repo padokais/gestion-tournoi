@@ -1,3 +1,8 @@
+"""
+Du formulaire au tournoi : transforme les champs saisis en configuration,
+en YAML et en tournoi généré.
+"""
+
 from dataclasses import dataclass, field
 import re
 import unicodedata

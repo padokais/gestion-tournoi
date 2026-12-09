@@ -1,3 +1,8 @@
+"""
+Briques de base d'un tournoi par manches : joueur, équipe (un ou deux
+joueurs), match, manche et tournoi.
+"""
+
 from dataclasses import dataclass, field
 
 
@@ -30,9 +35,6 @@ class Team:
 
     def players(self) -> tuple[Player, ...]:
         return (self.player1,) if self.player2 is None else (self.player1, self.player2)
-
-    def contains(self, player: Player) -> bool:
-        return player.id in self.ids()
 
     def __str__(self) -> str:
         return " + ".join(player.name for player in self.players())

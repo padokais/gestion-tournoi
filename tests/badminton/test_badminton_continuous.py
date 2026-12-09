@@ -16,7 +16,6 @@ from badminton_continuous import (
     set_target,
     start_match,
     started_match_counts,
-    suggested_target,
     target_options,
     target_reached,
     waiting_players,
@@ -177,7 +176,7 @@ def test_target_finishes_everyone_on_the_same_match_count():
     for step in range(17):
         _finish_and_replace(tournament, step % 5 + 1, winner=step % 2 + 1)
 
-    target = suggested_target(tournament)
+    target = target_options(tournament, count=1)[0]["target"]
     assert target % 2 == 0
     set_target(tournament, target)
     while not target_reached(tournament):
