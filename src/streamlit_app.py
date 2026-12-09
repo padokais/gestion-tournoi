@@ -43,10 +43,9 @@ from state_persistence import (
     UnknownStateSchemaError,
     available_state_files,
     load_pool_tournament_bytes,
-    load_streamlit_state,
     load_streamlit_state_bytes,
     save_streamlit_state,
-    state_summary_from_path,
+    state_summary_from_dict,
 )
 from unusual_games_workflow import (
     export_tournament_with_results as export_unusual_games_tournament,
@@ -140,9 +139,76 @@ def _state_error_message(error: Exception) -> str:
     return "Impossible de charger la sauvegarde JSON."
 
 
+# ---------------------------------------------------------------------------
+# Reprise d'un tournoi (après un plantage ou depuis une sauvegarde)
+# ---------------------------------------------------------------------------
+
+RECOVERY_MAX_AGE_HOURS = 8
+
+
+def _saved_tournament(content: bytes) -> tuple[str, str, bool]:
+    """
+    Reconnaît une sauvegarde JSON, quel que soit le type de tournoi.
+
+    Renvoie (type, description lisible, tournoi terminé ?). Le type vaut
+    "team", "pool", "knockout" ou "rounds" (badminton et jeux insolites).
+    Lève une erreur si le fichier n'est pas une sauvegarde lisible.
+    """
+    import json
+
+    data = json.loads(content.decode("utf-8"))
+    if is_team_tournament_data(data):
+        from team_formats import is_finished as team_is_finished
+
+        tournament = load_tournament_bytes(content)
+        label = (
+            f"{TEAM_FORMAT_LABELS.get(tournament.format, tournament.format)} · "
+            f"{tournament.name or '(sans nom)'} · {len(tournament.entrants)} équipes"
+        )
+        return "team", label, team_is_finished(tournament)
+    if isinstance(data, dict) and "pool_schema_version" in data:
+        tournament = load_pool_tournament_bytes(content)
+        label = f"Tournoi par poules · {tournament.name or '(sans nom)'} · {len(tournament.teams)} équipes"
+        return "pool", label, tournament.is_complete
+    if isinstance(data, dict) and "knockout_version" in data:
+        from state_persistence import knockout_bracket_from_dict
+
+        bracket = knockout_bracket_from_dict(data)
+        label = f"Tableau éliminatoire · {bracket.name or '(sans nom)'} · {len(bracket.teams)} équipes"
+        return "knockout", label, bracket.is_complete
+    summary = state_summary_from_dict(data)
+    label = (
+        f"{summary['name']} · {summary['player_count']} joueurs · "
+        f"{summary['completed_rounds']} manche(s) ou match(s) terminé(s)"
+    )
+    return "rounds", label, False
+
+
+def _resume_saved_tournament(st, kind: str, content: bytes, path: Path | None) -> None:
+    """Remet en jeu une sauvegarde reconnue par `_saved_tournament`."""
+    if kind == "team":
+        start_team_tournament(st, load_tournament_bytes(content))
+    elif kind == "pool":
+        st.session_state.pool_tournament = load_pool_tournament_bytes(content)
+    elif kind == "knockout":
+        import json
+        from state_persistence import knockout_bracket_from_dict
+
+        st.session_state.knockout_bracket = knockout_bracket_from_dict(json.loads(content.decode("utf-8")))
+    else:
+        _restore_streamlit_state(st, load_streamlit_state_bytes(content), path)
+        if path is None:
+            # Fichier importé : on crée tout de suite sa sauvegarde locale.
+            _auto_save_streamlit_state(st)
+
+
 def _render_recovery_banner(st) -> None:
-    """Bandeau de récupération automatique si un tournoi a été interrompu récemment (< 8h)."""
-    import json, time
+    """
+    Après un plantage (PC éteint, appli fermée), propose de reprendre le
+    dernier tournoi sauvegardé s'il date de moins de quelques heures et n'est
+    pas terminé. La sauvegarde est réécrite après chaque match validé.
+    """
+    import time
 
     if st.session_state.get("recovery_dismissed"):
         return
@@ -151,64 +217,33 @@ def _render_recovery_banner(st) -> None:
         return
     path = state_files[0]
     age = time.time() - path.stat().st_mtime
-    if age > 8 * 3600:
+    if age > RECOVERY_MAX_AGE_HOURS * 3600:
         return
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        content = path.read_bytes()
+        kind, label, finished = _saved_tournament(content)
+    except Exception:
         return
-
-    if is_team_tournament_data(data):
-        save_type = "team"
-        try:
-            t = load_tournament_bytes(path.read_bytes())
-            label = f"{TEAM_FORMAT_LABELS.get(t.format, t.format)} · {t.name or path.stem} · {len(t.entrants)} équipes"
-        except Exception:
-            label = path.stem
-    elif "pool_schema_version" in data:
-        save_type = "pool"
-        label = f"Tournoi par poules · {data.get('name') or path.stem}"
-    elif "knockout_version" in data:
-        save_type = "knockout"
-        label = f"Tableau éliminatoire · {data.get('name') or path.stem}"
-    elif "schema_version" in data:
-        save_type = "badminton"
-        try:
-            s = state_summary_from_path(path)
-            label = f"{s['name']} · {s['player_count']} joueurs · manche {s['completed_rounds']}"
-        except Exception:
-            label = path.stem
-    else:
+    if finished:
         return
 
     minutes = int(age / 60)
-    age_label = f"il y a {minutes} min" if minutes < 60 else f"il y a {int(age / 3600)}h"
-    st.warning(f"⚡ Tournoi interrompu détecté ({age_label}) : **{label}**")
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("↩️ Reprendre ce tournoi", key="auto_resume", use_container_width=True):
-            try:
-                if save_type == "team":
-                    start_team_tournament(st, load_tournament_bytes(path.read_bytes()))
-                elif save_type == "pool":
-                    st.session_state.pool_tournament = load_pool_tournament_bytes(path.read_bytes())
-                elif save_type == "knockout":
-                    from state_persistence import knockout_bracket_from_dict
-                    st.session_state.knockout_bracket = knockout_bracket_from_dict(data)
-                else:
-                    _restore_streamlit_state(st, load_streamlit_state(path), path)
-                st.rerun()
-            except Exception as error:
-                st.error(_state_error_message(error))
-    with col2:
-        if st.button("Ignorer", key="dismiss_recovery", use_container_width=True):
-            st.session_state.recovery_dismissed = True
+    age_label = f"il y a {minutes} min" if minutes < 60 else f"il y a {int(age / 3600)} h"
+    st.warning(f"⚡ Tournoi interrompu ({age_label}) : **{label}**. Rien n'est perdu jusqu'au dernier match validé.")
+    resume_column, dismiss_column = st.columns(2)
+    if resume_column.button("↩️ Reprendre ce tournoi", key="auto_resume", type="primary", use_container_width=True):
+        try:
+            _resume_saved_tournament(st, kind, content, path)
             st.rerun()
+        except Exception as error:
+            st.error(_state_error_message(error))
+    if dismiss_column.button("Ignorer", key="dismiss_recovery", use_container_width=True):
+        st.session_state.recovery_dismissed = True
+        st.rerun()
 
 
 def _render_state_resume_section(st) -> None:
     state_files = available_state_files()
-    selected_file = None
     if state_files:
         selected_file = st.selectbox(
             "Sauvegarde locale",
@@ -216,22 +251,7 @@ def _render_state_resume_section(st) -> None:
             format_func=lambda path: path.name,
             key="state_file_selector",
         )
-        team_content = _team_tournament_content(selected_file)
-        if team_content is not None:
-            _render_team_tournament_resume(st, team_content, "resume_local_team_state")
-        else:
-            _render_state_summary(st, selected_file)
-        if team_content is None and st.button(
-            "Reprendre cette sauvegarde",
-            key="resume_local_state",
-            use_container_width=True,
-        ):
-            try:
-                loaded_state = load_streamlit_state(selected_file)
-                _restore_streamlit_state(st, loaded_state, selected_file)
-                st.rerun()
-            except Exception as error:
-                st.error(_state_error_message(error))
+        _render_saved_tournament_resume(st, selected_file.read_bytes(), selected_file, "resume_local_state")
     else:
         st.caption("Aucune sauvegarde locale disponible.")
 
@@ -242,101 +262,23 @@ def _render_state_resume_section(st) -> None:
         key="state_upload_file",
     )
     if uploaded_file is not None:
-        content = uploaded_file.getvalue()
-        # Détecte si c'est une sauvegarde de tournoi par poules
-        import json as _json
-        try:
-            _raw = _json.loads(content.decode("utf-8"))
-        except Exception:
-            _raw = {}
-        if is_team_tournament_data(_raw):
-            _render_team_tournament_resume(st, content, "resume_uploaded_team_state")
-        elif "pool_schema_version" in _raw:
-            try:
-                pool_t = load_pool_tournament_bytes(content)
-                st.info(f"Tournoi par poules : {pool_t.name or '(sans nom)'} · {len(pool_t.teams)} équipes")
-                if st.button("Reprendre ce tournoi par poules", key="resume_pool_state", use_container_width=True):
-                    st.session_state.pool_tournament = pool_t
-                    st.rerun()
-            except Exception as error:
-                st.error(_state_error_message(error))
-        else:
-            try:
-                loaded_state = load_streamlit_state_bytes(content)
-                _render_loaded_state_summary(st, loaded_state)
-                if st.button(
-                    "Reprendre le fichier importé",
-                    key="resume_uploaded_state",
-                    use_container_width=True,
-                ):
-                    _restore_streamlit_state(st, loaded_state, None)
-                    _auto_save_streamlit_state(st)
-                    st.rerun()
-            except Exception as error:
-                st.error(_state_error_message(error))
+        _render_saved_tournament_resume(st, uploaded_file.getvalue(), None, "resume_uploaded_state")
 
 
-def _team_tournament_content(state_file: Path) -> bytes | None:
-    import json
-
+def _render_saved_tournament_resume(st, content: bytes, path: Path | None, key: str) -> None:
+    """Résumé d'une sauvegarde et bouton pour la reprendre."""
     try:
-        content = Path(state_file).read_bytes()
-        return content if is_team_tournament_data(json.loads(content.decode("utf-8"))) else None
-    except (OSError, ValueError):
-        return None
-
-
-def _render_team_tournament_resume(st, content: bytes, key: str) -> None:
-    try:
-        tournament = load_tournament_bytes(content)
-    except (ValueError, KeyError, TypeError) as error:
-        st.error(_state_error_message(error))
-        return
-    st.info(
-        f"{TEAM_FORMAT_LABELS[tournament.format]} : {tournament.name or '(sans nom)'} · "
-        f"{len(tournament.entrants)} équipes"
-    )
-    if st.button("Reprendre ce tournoi", key=key, use_container_width=True):
-        start_team_tournament(st, tournament)
-        st.rerun()
-
-
-def _render_state_summary(st, state_file: Path) -> None:
-    try:
-        summary = state_summary_from_path(state_file)
+        kind, label, finished = _saved_tournament(content)
     except Exception as error:
         st.warning(_state_error_message(error))
         return
-    _write_state_summary(st, summary)
-
-
-def _render_loaded_state_summary(st, loaded_state: dict) -> None:
-    _write_state_summary(
-        st,
-        {
-            "name": loaded_state["configuration"].name,
-            "mode": loaded_state["configuration"].mode,
-            "player_count": len(loaded_state["configuration"].players),
-            "completed_rounds": len(loaded_state["played_rounds"]),
-            "current_round": loaded_state["current_round"],
-            "saved_at": loaded_state.get("saved_at", ""),
-        },
-    )
-
-
-def _write_state_summary(st, summary: dict) -> None:
-    st.caption(
-        " | ".join(
-            [
-                f"Tournoi : {summary['name']}",
-                f"Mode : {summary['mode']}",
-                f"Joueurs : {summary['player_count']}",
-                f"Manches terminées : {summary['completed_rounds']}",
-                f"Manche courante : {summary['current_round']}",
-                f"Dernière sauvegarde : {summary['saved_at'] or 'inconnue'}",
-            ]
-        )
-    )
+    st.info(label + (" · terminé" if finished else ""))
+    if st.button("Reprendre ce tournoi", key=key, use_container_width=True):
+        try:
+            _resume_saved_tournament(st, kind, content, path)
+            st.rerun()
+        except Exception as error:
+            st.error(_state_error_message(error))
 
 
 def _restore_streamlit_state(st, loaded_state: dict, state_file: Path | None) -> None:

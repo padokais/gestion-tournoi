@@ -48,22 +48,17 @@ def public_title(name: str | None, date: str | None) -> str:
     return title
 
 
-def latest_state_file(directory: Path) -> Path | None:
-    files = sorted(Path(directory).glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
-    return files[0] if files else None
-
-
 def render_public_view(st) -> None:
     @st.fragment(run_every=REFRESH_SECONDS)
     def refresh() -> None:
-        from state_persistence import STATE_DIRECTORY
+        from state_persistence import available_state_files
 
-        path = latest_state_file(STATE_DIRECTORY)
-        if path is None:
+        state_files = available_state_files()
+        if not state_files:
             st.info("Aucun tournoi en cours pour l'instant.")
             return
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(state_files[0].read_text(encoding="utf-8"))
         except (OSError, ValueError):
             st.info("Mise à jour en cours…")
             return

@@ -1163,11 +1163,11 @@ def is_team_tournament_data(data: dict) -> bool:
 
 
 def save_tournament(tournament: TeamTournament, directory: Path) -> Path:
-    directory.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^A-Za-z0-9]+", "_", tournament.name or tournament.format).strip("_") or "tournoi"
     path = directory / f"{slug}_{tournament.date or 'sans_date'}_{tournament.format}.json"
-    path.write_text(json.dumps(tournament_to_dict(tournament), ensure_ascii=False, indent=2), encoding="utf-8")
-    return path
+    from state_persistence import write_json_atomically  # import différé : évite un cycle
+
+    return write_json_atomically(path, tournament_to_dict(tournament))
 
 
 def load_tournament_bytes(content: bytes) -> TeamTournament:

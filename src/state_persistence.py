@@ -5,6 +5,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 import json
+import os
 import re
 import unicodedata
 from uuid import uuid4
@@ -17,6 +18,25 @@ from app_paths import application_paths, is_frozen
 
 STATE_SCHEMA_VERSION = 1
 STATE_DIRECTORY = application_paths().states if is_frozen() else Path("state")
+
+
+def write_json_atomically(path: str | Path, payload: dict) -> Path:
+    """
+    Écrit la sauvegarde sans jamais laisser un fichier à moitié écrit.
+
+    Le JSON part d'abord dans un fichier temporaire voisin, forcé sur le disque,
+    qui remplace ensuite l'ancien en une seule opération. Si le PC s'éteint en
+    pleine écriture, la sauvegarde précédente reste intacte et lisible.
+    """
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.tmp")
+    with temporary.open("w", encoding="utf-8") as file:
+        json.dump(payload, file, ensure_ascii=False, indent=2)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, target)
+    return target
 
 
 class StatePersistenceError(ValueError):
@@ -44,7 +64,6 @@ def save_streamlit_state(
         if path is not None
         else unique_state_path(configuration, state_directory)
     )
-    target_path.parent.mkdir(parents=True, exist_ok=True)
     payload = streamlit_state_to_dict(
         tournament=tournament,
         configuration=configuration,
@@ -54,11 +73,7 @@ def save_streamlit_state(
         current_round=current_round,
         state_id=state_id,
     )
-    target_path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    return target_path
+    return write_json_atomically(target_path, payload)
 
 
 def load_streamlit_state(path: str | Path) -> dict:
@@ -464,16 +479,9 @@ POOL_STATE_SCHEMA_VERSION = 1
 def save_pool_tournament(tournament, path: str | Path | None = None) -> Path:
     """Sérialise un PoolTournament en JSON et retourne le chemin du fichier."""
     if path is None:
-        STATE_DIRECTORY.mkdir(parents=True, exist_ok=True)
         name_slug = re.sub(r"[^A-Za-z0-9]+", "_", (tournament.name or "poules")).strip("_")
         path = STATE_DIRECTORY / f"{name_slug}_{tournament.date or 'sans_date'}_poules.json"
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        json.dumps(pool_tournament_to_dict(tournament), ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    return target
+    return write_json_atomically(path, pool_tournament_to_dict(tournament))
 
 
 def load_pool_tournament_bytes(content: bytes):
@@ -678,15 +686,9 @@ def knockout_bracket_from_dict(data: dict):
     )
 
 
-def save_knockout_bracket(bracket, path=None) -> "Path":
-    import json
-    STATE_DIRECTORY.mkdir(parents=True, exist_ok=True)
+def save_knockout_bracket(bracket, path: str | Path | None = None) -> Path:
+    """Sérialise un tableau éliminatoire en JSON et retourne le chemin du fichier."""
     if path is None:
         name_slug = (bracket.name or "knockout").replace(" ", "_").lower()
         path = STATE_DIRECTORY / f"{name_slug}_{bracket.date or 'sans_date'}_knockout.json"
-    path = Path(path)
-    path.write_text(
-        json.dumps(knockout_bracket_to_dict(bracket), ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    return path
+    return write_json_atomically(path, knockout_bracket_to_dict(bracket))

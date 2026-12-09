@@ -118,7 +118,7 @@ def test_team_tournament_can_be_resumed_from_local_save(monkeypatch, tmp_path):
     app = app.button("tf_close").click().run()
     assert app.session_state.team_tournament is None if "team_tournament" in app.session_state else True
 
-    app = app.button("resume_local_team_state").click().run()
+    app = app.button("resume_local_state").click().run()
     assert not list(app.exception)
     assert len(app.session_state.team_tournament.entrants) == 2
 
