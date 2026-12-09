@@ -92,6 +92,7 @@ class GameAllocator:
     def _round_game_candidates(
         self,
         rnd,
+        match_ids: list[tuple[int, ...]],
         state: dict,
         target_counts: dict[str, int],
         candidate_limit: int | None,
@@ -112,14 +113,14 @@ class GameAllocator:
         candidates = set()
 
         for games in combinations(available_games, match_count):
-            for games_for_round in self._limited_game_orders(rnd, games, state):
+            for games_for_round in self._limited_game_orders(match_ids, games, state):
                 if self._can_use_games(games_for_round, state["game_usage"], target_counts):
                     candidates.add(games_for_round)
 
         sorted_candidates = sorted(
             candidates,
             key=lambda games_for_round: self._candidate_score(
-                rnd,
+                match_ids,
                 games_for_round,
                 state,
                 target_counts,
@@ -131,7 +132,7 @@ class GameAllocator:
 
     def _limited_game_orders(
         self,
-        rnd,
+        match_ids: list[tuple[int, ...]],
         games: tuple[str, ...],
         state: dict,
     ) -> set[tuple[str, ...]]:
@@ -149,34 +150,34 @@ class GameAllocator:
         for offset in range(len(games_by_need)):
             orders.add(games_by_need[offset:] + games_by_need[:offset])
 
-        orders.add(self._greedy_game_order(rnd, games_by_need, state, reverse_matches=False))
-        orders.add(self._greedy_game_order(rnd, games_by_need, state, reverse_matches=True))
+        orders.add(self._greedy_game_order(match_ids, games_by_need, state, reverse_matches=False))
+        orders.add(self._greedy_game_order(match_ids, games_by_need, state, reverse_matches=True))
 
         return orders
 
     def _greedy_game_order(
         self,
-        rnd,
+        match_ids: list[tuple[int, ...]],
         games: tuple[str, ...],
         state: dict,
         reverse_matches: bool,
     ) -> tuple[str, ...]:
         remaining_games = list(games)
-        ordered_games = [None] * len(rnd.matches)
-        match_indexes = list(range(len(rnd.matches)))
+        ordered_games = [None] * len(match_ids)
+        match_indexes = list(range(len(match_ids)))
 
         if reverse_matches:
             match_indexes.reverse()
 
+        usage = state["player_game_usage"]
         for match_index in match_indexes:
-            match = rnd.matches[match_index]
+            # Lire usage[player_id] crée un compteur vide pour un nouveau joueur :
+            # le score partiel en tient compte, on garde donc ces lectures telles quelles.
+            player_usages = [usage[player_id] for player_id in match_ids[match_index]]
             selected_game = min(
                 remaining_games,
                 key=lambda game: (
-                    sum(
-                        state["player_game_usage"][player.id][game]
-                        for player in self._players_in_match(match)
-                    ),
+                    sum(player_usage[game] for player_usage in player_usages),
                     state["game_usage"][game],
                     game,
                 ),
@@ -188,7 +189,7 @@ class GameAllocator:
 
     def _candidate_score(
         self,
-        rnd,
+        match_ids: list[tuple[int, ...]],
         games_for_round: tuple[str, ...],
         state: dict,
         target_counts: dict[str, int],
@@ -199,12 +200,13 @@ class GameAllocator:
         player_repetition = 0
         player_missing = 0
 
-        for match, game in zip(rnd.matches, games_for_round):
+        for player_ids, game in zip(match_ids, games_for_round):
             quota_pressure += game_usage[game] - target_counts[game]
 
-            for player in self._players_in_match(match):
-                if player_game_usage[player.id][game]:
-                    player_repetition += player_game_usage[player.id][game] * 10
+            for player_id in player_ids:
+                played = player_game_usage[player_id][game]
+                if played:
+                    player_repetition += played * 10
                 else:
                     player_missing -= 1
 
@@ -259,11 +261,10 @@ class GameAllocator:
         game_usage: Counter,
         target_counts: dict[str, int],
     ) -> bool:
-        temp = game_usage.copy()
-
+        added: dict[str, int] = {}
         for game in games_for_round:
-            temp[game] += 1
-            if temp[game] > target_counts[game]:
+            added[game] = added.get(game, 0) + 1
+            if game_usage[game] + added[game] > target_counts[game]:
                 return False
 
         return True
@@ -281,28 +282,30 @@ class GameAllocator:
         ``beam_width`` meilleurs. Les candidats sont d'abord seulement notés ;
         seuls les états conservés sont construits (même ordre, mêmes scores).
         """
+        # Joueurs de chaque match, calculés une seule fois pour toute la manche.
+        match_ids = [tuple(player.id for player in self._players_in_match(match)) for match in rnd.matches]
         scored = []
         for state in states:
+            # Les candidats respectent déjà les quotas de jeux.
             for games_for_round in self._round_game_candidates(
                 rnd,
+                match_ids,
                 state,
                 target_counts,
                 candidate_limit,
             ):
-                if not self._can_use_games(games_for_round, state["game_usage"], target_counts):
-                    continue
-                score = self._assignment_score(state, rnd, games_for_round, target_counts)
+                score = self._assignment_score(state, match_ids, games_for_round, target_counts)
                 scored.append((score, state, games_for_round))
         scored.sort(key=lambda item: item[0])
         return [
-            self._apply_round_assignment(state, rnd, games_for_round, target_counts, score)
+            self._apply_round_assignment(state, match_ids, games_for_round, target_counts, score)
             for score, state, games_for_round in scored[:beam_width]
         ]
 
     def _assignment_score(
         self,
         state: dict,
-        rnd,
+        match_ids: list[tuple[int, ...]],
         games_for_round: tuple[str, ...],
         target_counts: dict[str, int],
     ) -> int:
@@ -312,10 +315,10 @@ class GameAllocator:
         new_player_penalty = len(self.games) * 500
         play_delta = _PLAY_DELTA
         added: dict[str, int] = {}
-        for match, game in zip(rnd.matches, games_for_round):
+        for player_ids, game in zip(match_ids, games_for_round):
             added[game] = added.get(game, 0) + 1
-            for player in match.team1.players() + match.team2.players():
-                previous = get_usage(player.id)
+            for player_id in player_ids:
+                previous = get_usage(player_id)
                 if previous is None:
                     score += new_player_penalty + play_delta[0]
                     continue
@@ -331,13 +334,11 @@ class GameAllocator:
     def _apply_round_assignment(
         self,
         state: dict,
-        rnd,
+        match_ids: list[tuple[int, ...]],
         games_for_round: tuple[str, ...],
         target_counts: dict[str, int],
-        score: int | None = None,
+        score: int,
     ) -> dict:
-        if score is None:
-            score = self._assignment_score(state, rnd, games_for_round, target_counts)
         parent_usage = state["player_game_usage"]
         game_usage = state["game_usage"].copy()
 
@@ -345,17 +346,17 @@ class GameAllocator:
         # partagés avec l'état parent (jamais modifiés en place ensuite).
         player_game_usage = defaultdict(_GameCounts, parent_usage)
         touched: set[int] = set()
-        for match, game in zip(rnd.matches, games_for_round):
+        for player_ids, game in zip(match_ids, games_for_round):
             game_usage[game] += 1
 
-            for player in self._players_in_match(match):
-                if player.id not in touched:
-                    touched.add(player.id)
-                    previous = parent_usage.get(player.id)
-                    player_game_usage[player.id] = (
+            for player_id in player_ids:
+                if player_id not in touched:
+                    touched.add(player_id)
+                    previous = parent_usage.get(player_id)
+                    player_game_usage[player_id] = (
                         _GameCounts() if previous is None else _GameCounts(previous)
                     )
-                player_game_usage[player.id][game] += 1
+                player_game_usage[player_id][game] += 1
 
         return {
             "assignments": state["assignments"] + [games_for_round],
