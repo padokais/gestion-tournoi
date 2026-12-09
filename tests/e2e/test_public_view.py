@@ -154,6 +154,8 @@ def _assert_celebration_under_results(public: AppTest) -> None:
     _assert_read_only(public)
     html = _cards(public)
     assert "Bravo à tous" in html and "pub-card" not in html
+    # st.html efface les balises <svg> : le joueur épuisé doit arriver en image.
+    assert '<img alt="Un joueur de badminton' in html and "<svg" not in html.split("data:image")[0]
     headers = [header.value for header in public.subheader]
     assert headers and headers[0] in {"Classement final", "Podium"}
     assert not any("Prochains appelés" in header for header in headers)

@@ -5,10 +5,14 @@ de badminton épuisé, assis par terre, qui reprend son souffle.
 Tout est en HTML, SVG et CSS (aucun script, aucune image externe) : le dessin
 s'affiche aussi dans l'exécutable hors ligne. Les animations s'arrêtent si
 l'ordinateur demande de réduire les mouvements.
+
+st.html supprime les balises SVG : le dessin est donc glissé dans une balise
+<img> (SVG encodé en base64), avec ses animations à l'intérieur du SVG.
 """
 
 from __future__ import annotations
 
+from base64 import b64encode
 from html import escape
 
 _CONFETTI_COLORS = ["#e74c3c", "#f1c40f", "#2ecc71", "#3498db", "#9b59b6", "#e67e22"]
@@ -19,15 +23,31 @@ _CSS = """
 .bravo { position:relative; overflow:hidden; text-align:center; margin:28px 0 8px;
          padding:24px 12px 8px; border-radius:16px;
          background:linear-gradient(180deg,#fffbea 0%,#fff 100%); }
-.bravo h2 { font-size:clamp(2.4rem,6vw,4.5rem); margin:0; line-height:1.1; font-weight:900;
+.bravo .bravo-title { font-size:clamp(2.6rem,6vw,4.8rem) !important; margin:0; line-height:1.15; font-weight:900;
             background:linear-gradient(90deg,#e74c3c,#f39c12,#27ae60,#2980b9,#8e44ad);
             -webkit-background-clip:text; background-clip:text; color:transparent;
             animation:bravo-bounce 1.6s ease-in-out infinite; display:inline-block; }
 .bravo p  { font-size:clamp(1.1rem,2.4vw,1.6rem); color:#555; margin:10px 0 0; }
-.bravo svg { width:min(480px,90%); height:auto; margin-top:6px; }
+.bravo img { width:min(520px,90%); height:auto; margin-top:6px; }
 .confetti { position:absolute; top:-12px; width:10px; height:16px; opacity:.9;
             animation:confetti-fall linear infinite; }
 
+
+@keyframes bravo-bounce { 0%,100% { transform:translateY(0) rotate(-1deg); }
+                          50%     { transform:translateY(-8px) rotate(1deg); } }
+@keyframes confetti-fall { 0%   { transform:translateY(0) rotate(0); }
+                           100% { transform:translateY(560px) rotate(720deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bravo * { animation:none !important; }
+  .confetti { display:none; }
+}
+</style>"""
+
+# Joueur assis par terre, jambes allongées, raquette lâchée à côté de lui.
+_PLAYER_SVG = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 210">
+  <style>
 .breath   { transform-box:fill-box; transform-origin:50% 100%; animation:breath 1.1s ease-in-out infinite; }
 .pant     { transform-box:fill-box; transform-origin:center; animation:pant .55s ease-in-out infinite; }
 .drop     { animation:drop 1.8s ease-in infinite; }
@@ -35,11 +55,6 @@ _CSS = """
 .drop.d3  { animation-delay:1.2s; }
 .shuttle  { transform-box:fill-box; transform-origin:center; animation:hop 2.4s ease-in-out infinite; }
 .sigh     { animation:sigh 3s ease-in-out infinite; }
-
-@keyframes bravo-bounce { 0%,100% { transform:translateY(0) rotate(-1deg); }
-                          50%     { transform:translateY(-8px) rotate(1deg); } }
-@keyframes confetti-fall { 0%   { transform:translateY(0) rotate(0); }
-                           100% { transform:translateY(560px) rotate(720deg); } }
 @keyframes breath { 0%,100% { transform:scale(1,1); } 50% { transform:scale(1.03,1.06); } }
 @keyframes pant   { 0%,100% { transform:scaleY(.5); } 50% { transform:scaleY(1.15); } }
 @keyframes drop   { 0% { transform:translateY(0); opacity:0; } 15% { opacity:1; }
@@ -47,16 +62,8 @@ _CSS = """
 @keyframes hop    { 0%,70%,100% { transform:translateY(0) rotate(0); }
                     80% { transform:translateY(-14px) rotate(-25deg); } 90% { transform:translateY(0) rotate(10deg); } }
 @keyframes sigh   { 0%,100% { opacity:0; transform:translateY(4px); } 30%,70% { opacity:1; transform:translateY(0); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .bravo *, .bravo h2 { animation:none !important; }
-  .confetti { display:none; }
-}
-</style>"""
-
-# Joueur assis par terre, jambes allongées, raquette lâchée à côté de lui.
-_PLAYER_SVG = """
-<svg viewBox="0 0 320 210" role="img" aria-label="Un joueur de badminton épuisé reprend son souffle">
+    @media (prefers-reduced-motion: reduce) { * { animation:none !important; } }
+  </style>
   <ellipse cx="160" cy="188" rx="130" ry="11" fill="#000" opacity=".08"/>
   <g class="breath">
     <!-- jambes, chaussures -->
@@ -110,12 +117,16 @@ def celebration_html(message: str = "Bravo à tous !", subtitle: str = "Merci d'
         f'transform:rotate({index * 29}deg)"></span>'
         for index in range(_CONFETTI_COUNT)
     )
-    player = _PLAYER_SVG.replace("{racket}", _RACKET_SVG if badminton else "")
+    player_svg = _PLAYER_SVG.replace("{racket}", _RACKET_SVG if badminton else "")
+    player = (
+        '<img alt="Un joueur de badminton épuisé reprend son souffle" '
+        f'src="data:image/svg+xml;base64,{b64encode(player_svg.encode("utf-8")).decode("ascii")}">'
+    )
     return (
         _CSS
         + '<div class="bravo">'
         + confetti
-        + f"<h2>🎉 {escape(message)} 🎉</h2>"
+        + f'<div class="bravo-title">🎉 {escape(message)} 🎉</div>'
         + f"<p>{escape(subtitle)}</p>"
         + player
         + "</div>"
