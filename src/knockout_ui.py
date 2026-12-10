@@ -153,6 +153,11 @@ def render_knockout_app(st, bracket) -> None:
             for match in rnd.matches:
                 _render_knockout_match(st, bracket, match)
 
+    from report_ui import render_report_section
+    from tournament_report import report_from_knockout
+
+    render_report_section(st, lambda: report_from_knockout(bracket), key="ko_report")
+
 
 def _render_knockout_match(st, bracket, match) -> None:
     """Affiche un match éliminatoire (bye, en attente, à saisir, joué)."""

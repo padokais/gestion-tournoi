@@ -127,7 +127,8 @@ En mode badminton, l'option « Organisation des matchs » propose deux formats :
 En rotation continue :
 
 - la file d'attente est triée par nombre de matchs joués, puis par temps d'attente ; les joueurs qui sortent du terrain passent en fin de file ;
-- la proposition évite de répéter les mêmes partenaires et adversaires et équilibre les équipes selon les niveaux déclarés et les résultats ;
+- chaque équipe associe d'abord un gagnant et un perdant de leur dernier match, comme en mode par manches ;
+- ensuite, la proposition évite de répéter les mêmes partenaires et adversaires et équilibre les équipes selon les niveaux déclarés et les résultats ;
 - après « Match terminé », le match suivant démarre automatiquement sur ce terrain : il suffit d'appeler les joueurs affichés ;
 - si un joueur appelé n'est pas là, « Annuler le match » libère le terrain ; « Changer » permet alors de remplacer un joueur ou d'obtenir une autre proposition avant « Lancer le match » ;
 - les absences se gèrent en mettant un joueur en pause, puis en le retirant de la pause à son retour ;
@@ -242,6 +243,16 @@ Le classeur contient :
 - `Calculs` : formules internes, masquées.
 - `Statistiques` : statistiques internes, masquées.
 - `Règles` : rappel du fonctionnement du tournoi et des jeux.
+
+## Statistiques et bilan PDF
+
+Sous le classement, le bloc **📊 Statistiques et bilan PDF** s'ouvre d'un clic, quel que soit le type de tournoi :
+
+- **Records et anecdotes** : plus longue série de victoires, invaincus, duo le plus efficace, joueur aux partenaires les plus variés, match le plus serré et plus large victoire (quand on saisit des scores), durée moyenne et match le plus long (rotation continue). De quoi animer la remise des prix.
+- **Équilibre des matchs** : nombre de matchs de chacun, partenaires et adversaires différents, et combien de fois au plus on a retrouvé le même partenaire ou le même adversaire.
+- **Scores** (pétanque, mölkky, poules, tableau…) : points marqués, encaissés, différence et écart moyen.
+
+Le bouton **📄 Télécharger le bilan PDF** produit un document à imprimer ou à envoyer aux joueurs : podium, classement complet, critères de départage, statistiques et historique de tous les matchs. Il fonctionne hors ligne, depuis l'exécutable.
 
 ## Saisir les résultats
 

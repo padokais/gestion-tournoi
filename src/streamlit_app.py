@@ -923,6 +923,7 @@ def _render_badminton_app(st, tournament, configuration) -> None:
             output_path,
         ),
     )
+    _render_round_report(st, tournament, key="badminton_report")
 
 
 def _render_badminton_export(st, configuration, *, disabled: bool, export) -> None:
@@ -1196,6 +1197,19 @@ def _render_unusual_games_app(st, tournament) -> None:
         "Télécharger l'export Excel",
     )
     _render_state_download(st)
+    _render_round_report(st, tournament, key="unusual_report")
+
+
+def _render_round_report(st, tournament, *, key: str) -> None:
+    """Statistiques et bilan PDF d'un tournoi par manches ou en rotation continue."""
+    from report_ui import played_rounds, render_report_section
+    from tournament_report import report_from_rounds
+
+    render_report_section(
+        st,
+        lambda: report_from_rounds(tournament, played_rounds(st, tournament), st.session_state.ranking),
+        key=key,
+    )
 
 
 def _render_unusual_pauses(st, tournament, played_round_count: int) -> None:

@@ -72,6 +72,7 @@ La CLI `tournament.py` sert de point d'entrée unique.
 - `state_persistence.py` : sauvegarde et reprise JSON de tous les modes (manches, équipes, poules, tableau). L'écriture est atomique (`write_json_atomically`) : un plantage pendant l'écriture laisse intacte la sauvegarde précédente. Au démarrage, `streamlit_app.py` propose de reprendre le dernier tournoi non terminé sauvegardé depuis moins de 8 h.
 - `pool_models.py`, `pool_generator.py`, `pool_ranking.py`, `pool_workflow.py`, `pool_excel_export.py` : tournoi par poules en doublettes fixes.
 - `knockout_models.py`, `knockout_generator.py`, `knockout_workflow.py`, `knockout_ui.py` : tableau éliminatoire seul.
+- `tournament_report.py` : bilan commun à tous les types de tournois (matchs joués ramenés à des `PlayedMatch`, équilibre, scores, records) ; `report_ui.py` : bloc « Statistiques et bilan PDF » sous chaque classement ; `pdf_export.py` : bilan PDF avec fpdf2 et la police DejaVu Sans de `src/assets/fonts` (licence jointe).
 - `html_export.py` : export HTML imprimable (poules, tableau) ; `table_rendering.py` : classement en tableau Streamlit ou HTML.
 - `app_paths.py`, `launcher.py` : dossiers de données et lancement de l'exécutable ; `type_utils.py` : petits utilitaires.
 

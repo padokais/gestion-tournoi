@@ -85,6 +85,21 @@ def test_partners_are_not_repeated_while_avoidable():
     assert max(partners.values()) == 1
 
 
+def test_each_team_pairs_a_winner_with_a_loser():
+    tournament = create_continuous_tournament(_players(8), courts=2)
+    winners = set()
+    for court, rnd in list(ongoing_matches(tournament).items()):
+        record_result(tournament, rnd.number, court % 2 + 1)
+        winning_team = rnd.matches[0].team1 if court % 2 == 0 else rnd.matches[0].team2
+        winners |= set(winning_team.ids())
+
+    for court in free_courts(tournament):
+        proposal = propose_match(tournament, court)
+        for team in (proposal.team1, proposal.team2):
+            assert len(winners & set(team.ids())) == 1
+        start_match(tournament, proposal)
+
+
 def test_paused_players_are_never_proposed():
     tournament = create_continuous_tournament(_players(30), courts=5)
     paused = [player.id for player in waiting_players(tournament)[:3]]

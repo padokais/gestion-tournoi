@@ -121,6 +121,9 @@ def render_continuous_app(st, tournament, configuration) -> None:
         disabled=finished_count == 0,
         export=lambda output_path: export_continuous_tournament(tournament, output_path),
     )
+    from streamlit_app import _render_round_report
+
+    _render_round_report(st, tournament, key="continuous_report")
 
 
 def _render_continuous_ongoing_match(st, tournament, rnd) -> None:

@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- **Badminton, rotation continue** : chaque équipe proposée associe d'abord un gagnant et un perdant de leur dernier match (déjà le cas par manches), avant d'éviter les partenaires répétés.
+- **Statistiques et bilan PDF**, pour tous les types de tournois : records et anecdotes, équilibre des matchs, scores (quand le jeu en a), et bilan PDF complet (podium, classement, départage, statistiques, historique des matchs). Nouvelle dépendance : fpdf2.
+
 - **Plantage du PC** : au redémarrage, un bandeau propose de reprendre le dernier tournoi non terminé (tous les types). Les sauvegardes sont écrites de façon atomique : un arrêt brutal ne peut plus les abîmer. Les sauvegardes de poules et de tableau sont reprises depuis la liste locale.
 - **Écran public, fin de tournoi** : classement final (ou podium), critères de départage, puis au badminton un GIF animé « Fin du tournoi ! Bravo à tous ! » qui occupe 75 % de la place restante sous le classement (autres jeux : « Bravo à tous ! » animé avec confettis). Plus de lignes vides sous les classements.
 - Jeux insolites : génération du planning environ 33 % plus rapide, à résultats identiques.

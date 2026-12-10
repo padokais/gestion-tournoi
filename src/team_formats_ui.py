@@ -524,6 +524,11 @@ def render_team_tournament(st, tournament) -> None:
     _render_results(st, tournament)
     _render_standings(st, tournament)
 
+    from report_ui import render_report_section
+    from tournament_report import report_from_team_tournament
+
+    render_report_section(st, lambda: report_from_team_tournament(tournament), key="tf_report")
+
 
 def _entrants_text(tournament) -> str:
     if tournament.format == FORMAT_MELEE:
