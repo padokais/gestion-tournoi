@@ -216,6 +216,7 @@ def render_pool_app(st, tournament) -> None:
             _render_final_standings(st, tournament)
         with tabs[1]:
             _render_pool_standings_all(st, phase_number, tournament)
+        _render_pool_report(st, tournament)
         return
 
     # Vue organisateur : prochains matchs par terrain
@@ -264,6 +265,14 @@ def render_pool_app(st, tournament) -> None:
         for prev_phase in tournament.phases[:-1]:
             with st.expander(f"Résultats Phase {prev_phase.number}", expanded=False):
                 _render_pool_standings_all(st, prev_phase.number, tournament)
+    _render_pool_report(st, tournament)
+
+
+def _render_pool_report(st, tournament) -> None:
+    from report_ui import render_report_section
+    from tournament_report import report_from_pools
+
+    render_report_section(st, lambda: report_from_pools(tournament), key="pool_report")
 
 
 def _render_organizer_view(st, tournament) -> None:

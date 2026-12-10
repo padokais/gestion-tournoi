@@ -243,6 +243,16 @@ Le classeur contient :
 - `Statistiques` : statistiques internes, masquées.
 - `Règles` : rappel du fonctionnement du tournoi et des jeux.
 
+## Statistiques et bilan PDF
+
+Sous le classement, le bloc **📊 Statistiques et bilan PDF** s'ouvre d'un clic, quel que soit le type de tournoi :
+
+- **Records et anecdotes** : plus longue série de victoires, invaincus, duo le plus efficace, joueur aux partenaires les plus variés, match le plus serré et plus large victoire (quand on saisit des scores), durée moyenne et match le plus long (rotation continue). De quoi animer la remise des prix.
+- **Équilibre des matchs** : nombre de matchs de chacun, partenaires et adversaires différents, et combien de fois au plus on a retrouvé le même partenaire ou le même adversaire.
+- **Scores** (pétanque, mölkky, poules, tableau…) : points marqués, encaissés, différence et écart moyen.
+
+Le bouton **📄 Télécharger le bilan PDF** produit un document à imprimer ou à envoyer aux joueurs : podium, classement complet, critères de départage, statistiques et historique de tous les matchs. Il fonctionne hors ligne, depuis l'exécutable.
+
 ## Saisir les résultats
 
 Dans la feuille `Tournoi`, renseignez uniquement la colonne `Équipe gagnante`.
