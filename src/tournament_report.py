@@ -230,12 +230,12 @@ def match_rows(matches: list[PlayedMatch]) -> list[dict]:
     for match in matches:
         row = {
             "Match": match.label,
-            "Camp 1": " + ".join(match.side1),
-            "Camp 2": " + ".join(match.side2),
+            "Équipe A": " + ".join(match.side1),
+            "Équipe B": " + ".join(match.side2),
         }
         if match.score is not None:
             row["Score"] = f"{match.score[0]}-{match.score[1]}"
-        row["Vainqueur"] = {1: "Camp 1", 2: "Camp 2"}.get(match.winner, "Égalité")
+        row["Vainqueur"] = {1: "Équipe A", 2: "Équipe B"}.get(match.winner, "Égalité")
         rows.append(row)
     if any("Score" in row for row in rows):
         for row in rows:

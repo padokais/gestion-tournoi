@@ -127,7 +127,8 @@ En mode badminton, l'option « Organisation des matchs » propose deux formats :
 En rotation continue :
 
 - la file d'attente est triée par nombre de matchs joués, puis par temps d'attente ; les joueurs qui sortent du terrain passent en fin de file ;
-- la proposition évite de répéter les mêmes partenaires et adversaires et équilibre les équipes selon les niveaux déclarés et les résultats ;
+- chaque équipe associe d'abord un gagnant et un perdant de leur dernier match, comme en mode par manches ;
+- ensuite, la proposition évite de répéter les mêmes partenaires et adversaires et équilibre les équipes selon les niveaux déclarés et les résultats ;
 - après « Match terminé », le match suivant démarre automatiquement sur ce terrain : il suffit d'appeler les joueurs affichés ;
 - si un joueur appelé n'est pas là, « Annuler le match » libère le terrain ; « Changer » permet alors de remplacer un joueur ou d'obtenir une autre proposition avant « Lancer le match » ;
 - les absences se gèrent en mettant un joueur en pause, puis en le retirant de la pause à son retour ;

@@ -12,6 +12,7 @@ import time
 
 from models import Match, Player, Round, Team, Tournament
 from strategies import get_strategy
+from strategies.badminton import BadmintonStrategy
 
 
 ROUND_ROTATION = "manches"
@@ -383,6 +384,8 @@ def _ranked_match_options(
     # Jeux insolites : éviter de renvoyer un joueur sur un atelier déjà fait.
     # Jeux insolites : d'abord envoyer sur l'atelier ceux qui l'ont le moins pratiqué.
     game_counts = _player_game_counts(tournament, game) if tournament.mode == "jeux_insolites" else Counter()
+    # Badminton : chaque équipe associe si possible un gagnant et un perdant de leur dernier match.
+    last_outcomes = _last_outcomes(tournament) if tournament.mode != "jeux_insolites" else {}
 
     scored = []
     for companions in combinations(pool[1:], 3):
@@ -402,8 +405,17 @@ def _ranked_match_options(
                 sum(strengths[player.id] for player in team1.players())
                 - sum(strengths[player.id] for player in team2.players())
             )
+            outcome_penalty = sum(
+                BadmintonStrategy._outcome_pair_penalty(
+                    last_outcomes.get(team.player1.id, 0),
+                    last_outcomes.get(team.player2.id, 0),
+                )
+                for team in (team1, team2)
+                if last_outcomes and not team.is_solo
+            )
             score = (
                 sum(game_counts[player.id] for player in group),
+                outcome_penalty,
                 partner_repeats,
                 strength_gap > MAX_BALANCED_STRENGTH_GAP,
                 max(opponent_repeats),
@@ -416,6 +428,17 @@ def _ranked_match_options(
 
     scored.sort(key=lambda item: item[0])
     return [(team1, team2) for _score, team1, team2 in scored]
+
+
+def _last_outcomes(tournament: Tournament) -> dict[int, int]:
+    """Résultat du dernier match terminé de chaque joueur : 1 gagné, -1 perdu."""
+    outcomes: dict[int, int] = {}
+    for rnd in sorted(finished_rounds(tournament), key=lambda rnd: rnd.number):
+        match = rnd.matches[0]
+        for side, team in ((1, match.team1), (2, match.team2)):
+            for player in team.players():
+                outcomes[player.id] = 1 if match.winner == side else -1
+    return outcomes
 
 
 def _player_game_counts(tournament: Tournament, game: str | None) -> Counter:
