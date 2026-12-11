@@ -164,6 +164,8 @@ En mode par manches, l'encadré apparaît sous les matchs de la manche, et « An
 
 Le menu « 📺 Écran public », en haut de l'écran du tournoi en cours, ouvre une page en lecture seule à afficher sur un vidéoprojecteur ou un second écran : matchs en cours par terrain, prochains appelés et classement complet. Elle se met à jour toute seule toutes les 10 secondes à partir de la dernière sauvegarde automatique et ne contient aucun bouton (pas même « Quitter »). Elle fonctionne pour le badminton et les jeux insolites (par manches ou en rotation continue), pour les tournois par poules et pour tous les formats à équipes (mêlée, suisse, championnat, poules puis tableau, élimination). Son titre est le nom du tournoi suivi de sa date.
 
+« Ouvrir dans une fenêtre » ouvre l'écran public dans une fenêtre à part, à glisser sur le projecteur puis à passer en plein écran avec F11. Avec Edge (toujours présent sous Windows), Chrome ou Chromium, cette fenêtre n'a ni onglets ni barre d'adresse ; avec Firefox, c'est une fenêtre classique. « Ouvrir dans un onglet » reste disponible en secours.
+
 À la fin du tournoi, l'écran public n'affiche plus que le classement final (ou le podium), suivi d'une animation « Fin du tournoi ! Bravo à tous ! » (au badminton) ou d'un grand « Bravo à tous ! » animé (autres jeux), dimensionnée pour tenir dans l'écran.
 
 ## En cas de plantage

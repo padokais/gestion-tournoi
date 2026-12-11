@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from html import escape
 import json
+from urllib.parse import urlsplit, urlunsplit
 
 from celebration import render_celebration
 from table_rendering import ranking_table_height, render_ranking_table
@@ -22,14 +23,34 @@ _NEW_MATCH_WINDOW = 60  # secondes pendant lesquelles un match clignote
 _PODIUM_LINE_PX = 52  # hauteur d'une ligne « 🥇 Équipe » du podium
 
 
+def public_window_url(page_url: str | None) -> str | None:
+    """Adresse complète de l'écran public, seulement si l'app tourne sur ce PC."""
+    if not page_url:
+        return None
+    parts = urlsplit(page_url)
+    if parts.hostname not in ("127.0.0.1", "localhost", "::1"):
+        return None  # jamais de navigateur lancé à la demande d'un autre poste
+    return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", f"{PUBLIC_QUERY_KEY}={PUBLIC_QUERY_VALUE}", ""))
+
+
 def render_public_link(st) -> None:
-    """Bouton vers l'écran public (vidéoprojecteur, second écran)."""
+    """Boutons vers l'écran public (vidéoprojecteur, second écran)."""
+    help_text = ("Matchs en cours, prochains appelés et classement — lecture seule, "
+                 "mis à jour automatiquement. À ouvrir en plein écran sur le projecteur.")
     with st.popover("📺 Écran public"):
+        url = public_window_url(st.context.url)
+        if url is not None:
+            if st.button("Ouvrir dans une fenêtre ↗", key="open_public_window", help=help_text, type="primary"):
+                from browser_window import open_in_window
+
+                if open_in_window(url):
+                    st.caption("Fenêtre ouverte : glissez-la sur le projecteur, puis F11 pour le plein écran.")
+                else:
+                    st.warning("Aucun navigateur trouvé pour ouvrir une fenêtre : utilisez l'onglet ci-dessous.")
         st.link_button(
-            "Ouvrir sur ce PC ↗",
+            "Ouvrir dans un onglet ↗",
             f"?{PUBLIC_QUERY_KEY}={PUBLIC_QUERY_VALUE}",
-            help="Matchs en cours, prochains appelés et classement — lecture seule, "
-            "mis à jour automatiquement. À ouvrir en plein écran sur le projecteur.",
+            help=help_text,
         )
 
 

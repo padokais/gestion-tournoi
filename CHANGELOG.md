@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- **Écran public dans une fenêtre** : « Ouvrir dans une fenêtre » lance Edge, Chrome ou Chromium en fenêtre sans onglets (Firefox : nouvelle fenêtre), sous Windows comme sous Linux. « Ouvrir dans un onglet » reste disponible.
 - **Badminton, rotation continue** : chaque équipe proposée associe d'abord un gagnant et un perdant de leur dernier match (déjà le cas par manches), avant d'éviter les partenaires répétés.
 - **Statistiques et bilan PDF**, pour tous les types de tournois : records et anecdotes, équilibre des matchs, scores (quand le jeu en a), et bilan PDF complet (podium, classement, départage, statistiques, historique des matchs). Nouvelle dépendance : fpdf2.
 
