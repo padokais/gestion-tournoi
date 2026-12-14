@@ -242,6 +242,10 @@ def configuration_from_dict(data: dict) -> StreamlitTournamentConfig:
         },
         seed_by_level=bool(data.get("seed_by_level", False)),
         badminton_rotation=str(data.get("badminton_rotation") or "manches"),
+        player_genders={
+            str(name): str(gender)
+            for name, gender in (data.get("player_genders") or {}).items()
+        },
     )
 
 
@@ -293,7 +297,10 @@ def tournament_from_dict(data: dict) -> Tournament:
 
 
 def player_to_dict(player: Player) -> dict:
-    return {"id": player.id, "name": player.name, "level": player.level}
+    data = {"id": player.id, "name": player.name, "level": player.level}
+    if player.gender is not None:
+        data["gender"] = player.gender
+    return data
 
 
 def player_from_dict(data: dict) -> Player:
@@ -302,6 +309,7 @@ def player_from_dict(data: dict) -> Player:
         id=int(data["id"]),
         name=str(data["name"]),
         level=int(level) if level is not None else None,
+        gender=data.get("gender"),
     )
 
 

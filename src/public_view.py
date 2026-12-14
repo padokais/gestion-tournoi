@@ -385,6 +385,6 @@ def _render_round_ranking(st, tournament, ranking: list[dict]) -> None:
     render_ranking_table(st, ranking)
     if tournament.mode != "jeux_insolites":
         st.caption(
-            "Départage : 1. Victoires · 2. Difficulté du parcours (somme des victoires des adversaires) · "
-            "3. Force des partenaires (somme des victoires des partenaires) · 4. Défaites · 5. Alphabétique"
+            "Départage : 1. Victoires · 2. Difficulté du parcours (% de victoires des adversaires) · "
+            "3. Force des partenaires (% de victoires des partenaires) · 4. Défaites · 5. Alphabétique"
         )

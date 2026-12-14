@@ -2,6 +2,14 @@
 
 ## Non publié
 
+- **Badminton, genre des joueurs (H/F)** : choix à l'écran à côté du niveau, ou `Nom;niveau;H` dans la liste et le YAML. En rotation continue, les matchs se jouent de préférence mixte contre mixte, sinon à composition égale ; 2 hommes contre 2 femmes seulement en dernier recours (règle placée juste après le brassage). Au 13/12, 14 matchs FF contre HH, tous perdus par les femmes ; en simulation : 0 %, et 97-99 % des matchs à composition égale.
+- **Badminton, rotation continue, brassage** (constaté au tournoi du 13/12 : 61 % des joueurs retrouvaient quelqu'un de leur match précédent, 21 % jouaient contre leur ex-partenaire) :
+  - les joueurs qui sortent du même match ne sont plus regroupés, puis on évite ceux qu'on a déjà beaucoup croisés dans la journée ; les 4 joueurs sont choisis parmi les 10 premiers de la file (au lieu de 6) ;
+  - un terrain libéré attend pour bien brasser : moins de 20 joueurs, la fin de tous les matchs ; à partir de 20, au moins 10 joueurs prêts. Bouton « Lancer quand même » ;
+  - règle gagnant + perdant : un joueur qui n'a pas encore fini de match est neutre (seuls deux gagnants ou deux perdants ensemble sont évités) ;
+  - en simulation (16 à 40 joueurs) : 1 à 3 % de retrouvailles d'un match à l'autre dès 20 joueurs, gagnant + perdant 99-100 %.
+- **Bilan** : plus de records de durée (« Durée moyenne », « Match le plus long ») : l'application mesure le temps entre lancement et saisie, pas le temps de jeu. L'estimation de fin reste, et l'en-tête indique « ≈ X min par match, appel et saisie compris ».
+- **Classement badminton** : « Difficulté du parcours » et « Force des partenaires » deviennent le taux de victoires moyen des adversaires et des partenaires, en % (au lieu de sommes qui grossissaient avec le nombre de matchs). Comparable entre joueurs, même avec moins de matchs ; au 13/12, seules 3 paires à égalité de victoires auraient échangé leur place.
 - **Écran public dans une fenêtre** : « Ouvrir dans une fenêtre » lance Edge, Chrome ou Chromium en fenêtre sans onglets (Firefox : nouvelle fenêtre), sous Windows comme sous Linux. « Ouvrir dans un onglet » reste disponible.
 - **Badminton, rotation continue** : chaque équipe proposée associe d'abord un gagnant et un perdant de leur dernier match (déjà le cas par manches), avant d'éviter les partenaires répétés.
 - **Statistiques et bilan PDF**, pour tous les types de tournois : records et anecdotes, équilibre des matchs, scores (quand le jeu en a), et bilan PDF complet (podium, classement, départage, statistiques, historique des matchs). Nouvelle dépendance : fpdf2.

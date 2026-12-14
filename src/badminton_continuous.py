@@ -12,15 +12,19 @@ import time
 
 from models import Match, Player, Round, Team, Tournament
 from strategies import get_strategy
-from strategies.badminton import BadmintonStrategy
 
 
 ROUND_ROTATION = "manches"
 CONTINUOUS_ROTATION = "continue"
-PROPOSAL_POOL_SIZE = 6
+PROPOSAL_POOL_SIZE = 10
 DEFAULT_PLAYER_LEVEL = 2
 MAX_BALANCED_STRENGTH_GAP = 2
 MIN_MATCH_MINUTES = 1
+# Badminton : sous ce nombre de joueurs, on attend la fin de tous les matchs ;
+# au-delà, un terrain libéré attend d'avoir assez de joueurs prêts pour bien brasser.
+SMALL_TOURNAMENT_PLAYERS = 20
+FIRST_WAVE_DRAWS = 50
+MIN_READY_PLAYERS = 10
 
 
 def is_continuous(tournament: Tournament | None) -> bool:
@@ -36,11 +40,20 @@ def create_continuous_tournament(
     """Rotation continue ; avec ``games``, chaque jeu est un atelier (jeux insolites)."""
     if games:
         courts = len(games)
-    tournament = get_strategy("badminton").generate_tournament(
-        players,
-        courts=courts,
-        seed_by_level=seed_by_level,
-    )
+    strategy = get_strategy("badminton")
+    draw = lambda: strategy.generate_tournament(players, courts=courts, seed_by_level=seed_by_level)
+    tournament = draw()
+    if not games and any(player.gender for player in players):
+        # Tirage aléatoire du 1er tour : on garde le plus mixte de quelques essais.
+        mixed_score = lambda candidate: sum(
+            _gender_penalty(match.team1, match.team2) for match in candidate.rounds[0].matches
+        )
+        for _ in range(FIRST_WAVE_DRAWS):
+            if mixed_score(tournament) == 0:
+                break
+            candidate = draw()
+            if mixed_score(candidate) < mixed_score(tournament):
+                tournament = candidate
     tournament.rounds = [
         Round(number=number, teams=[match.team1, match.team2], matches=[match])
         for number, match in enumerate(tournament.rounds[0].matches, start=1)
@@ -100,6 +113,22 @@ def started_match_counts(tournament: Tournament) -> Counter[int]:
 def active_players(tournament: Tournament) -> list[Player]:
     paused_ids = set(tournament.paused_players)
     return [player for player in tournament.players if player.id not in paused_ids]
+
+
+def launch_wait_reason(tournament: Tournament) -> str | None:
+    """Pourquoi un terrain libre attend avant d'être relancé (badminton), sinon None.
+
+    Relancer aussitôt regrouperait les joueurs qui sortent du même match. Sans
+    aucun match en cours, on relance toujours.
+    """
+    if tournament.mode == "jeux_insolites" or not ongoing_matches(tournament):
+        return None
+    if len(active_players(tournament)) < SMALL_TOURNAMENT_PLAYERS:
+        return "en attente de la fin des autres matchs"
+    ready = len(waiting_players(tournament))
+    if ready < MIN_READY_PLAYERS:
+        return f"en attente : {ready}/{MIN_READY_PLAYERS} joueurs prêts"
+    return None
 
 
 def target_options(tournament: Tournament, count: int = 3) -> list[dict[str, int]]:
@@ -386,11 +415,21 @@ def _ranked_match_options(
     game_counts = _player_game_counts(tournament, game) if tournament.mode == "jeux_insolites" else Counter()
     # Badminton : chaque équipe associe si possible un gagnant et un perdant de leur dernier match.
     last_outcomes = _last_outcomes(tournament) if tournament.mode != "jeux_insolites" else {}
+    # Brassage : ne pas regrouper des joueurs qui sortent du même match.
+    last_mates = _last_match_mates(tournament)
 
     scored = []
     for companions in combinations(pool[1:], 3):
         group = (pool[0], *companions)
         position_sum = sum(positions[player.id] for player in group)
+        reunions = sum(
+            1 for first, second in combinations(group, 2) if second.id in last_mates.get(first.id, ())
+        )
+        # Brassage sur la journée : rencontres déjà faites entre ces 4 joueurs.
+        meetings = sum(
+            partner_counts[_pair_key(first, second)] + opponent_counts[_pair_key(first, second)]
+            for first, second in combinations(group, 2)
+        )
         for team1, team2 in _team_splits(group):
             partner_repeats = (
                 partner_counts[_pair_key(*team1.players())]
@@ -405,18 +444,20 @@ def _ranked_match_options(
                 sum(strengths[player.id] for player in team1.players())
                 - sum(strengths[player.id] for player in team2.players())
             )
+            # Deux gagnants (ou deux perdants) ensemble ; un joueur sans match terminé est neutre.
             outcome_penalty = sum(
-                BadmintonStrategy._outcome_pair_penalty(
-                    last_outcomes.get(team.player1.id, 0),
-                    last_outcomes.get(team.player2.id, 0),
-                )
+                1
                 for team in (team1, team2)
-                if last_outcomes and not team.is_solo
+                if not team.is_solo
+                and last_outcomes.get(team.player1.id, 0) * last_outcomes.get(team.player2.id, 0) == 1
             )
             score = (
                 sum(game_counts[player.id] for player in group),
                 outcome_penalty,
+                reunions,
+                _gender_penalty(team1, team2),
                 partner_repeats,
+                meetings,
                 strength_gap > MAX_BALANCED_STRENGTH_GAP,
                 max(opponent_repeats),
                 position_sum,
@@ -428,6 +469,16 @@ def _ranked_match_options(
 
     scored.sort(key=lambda item: item[0])
     return [(team1, team2) for _score, team1, team2 in scored]
+
+
+def _last_match_mates(tournament: Tournament) -> dict[int, set[int]]:
+    """Joueurs croisés (partenaire ou adversaires) lors du dernier match de chacun."""
+    mates: dict[int, set[int]] = {}
+    for rnd in sorted(tournament.rounds, key=lambda rnd: rnd.number):
+        ids = [player.id for player in _round_players(rnd)]
+        for player_id in ids:
+            mates[player_id] = set(ids) - {player_id}
+    return mates
 
 
 def _last_outcomes(tournament: Tournament) -> dict[int, int]:
@@ -488,6 +539,18 @@ def _player_strengths(tournament: Tournament) -> dict[int, int]:
         for player in losing_team.players():
             strengths[player.id] -= 1
     return strengths
+
+
+def _gender_penalty(team1: Team, team2: Team) -> int:
+    """0 : mixte contre mixte ; 1 : même composition ; 2 : un homme de plus ; 3 : 2 hommes contre 2 femmes."""
+    players = team1.players() + team2.players()
+    if team1.is_solo or team2.is_solo or any(player.gender not in ("H", "F") for player in players):
+        return 0
+    men1 = sum(player.gender == "H" for player in team1.players())
+    men2 = sum(player.gender == "H" for player in team2.players())
+    if men1 == men2:
+        return 0 if men1 == 1 else 1
+    return 2 if abs(men1 - men2) == 1 else 3
 
 
 def _pair_key(first: Player, second: Player) -> tuple[int, int]:

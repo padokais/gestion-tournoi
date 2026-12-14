@@ -406,11 +406,12 @@ def _render_schedule_config(st, mode: str):
 
 
 def _render_player_levels_config(st, mode: str, player_validation: dict):
-    """Niveaux joueurs (badminton uniquement). Retourne (player_levels, seed_by_level)."""
+    """Niveaux et genres (badminton uniquement). Retourne (player_levels, player_genders, seed_by_level)."""
     player_levels: dict = {}
+    player_genders: dict = {}
     seed_by_level = False
     if mode == "badminton" and player_validation["players"]:
-        player_levels = _render_player_levels(st, player_validation["players"])
+        player_levels, player_genders = _render_player_levels(st, player_validation["players"])
         if player_levels:
             seed_by_level = st.checkbox(
                 "Équilibrer le tirage du 1er tour par niveau",
@@ -418,7 +419,7 @@ def _render_player_levels_config(st, mode: str, player_validation: dict):
                 key="config_seed_by_level",
                 help="Apparie un confirmé avec un débutant pour des équipes équilibrées.",
             )
-    return player_levels, seed_by_level
+    return player_levels, player_genders, seed_by_level
 
 
 def _render_mode_specific_config(st, mode: str):
@@ -516,7 +517,7 @@ def _render_configuration_form(st) -> None:
         st.session_state["_pending_sort"] = True
         st.rerun()
 
-    player_levels, seed_by_level = _render_player_levels_config(st, mode, player_validation)
+    player_levels, player_genders, seed_by_level = _render_player_levels_config(st, mode, player_validation)
 
     st.divider()
     ordered_games, games_text, selected_games, custom_games, courts = (
@@ -549,6 +550,7 @@ def _render_configuration_form(st) -> None:
         "badminton_round_strategy": badminton_strategy,
         "seed_by_level": seed_by_level,
         "player_levels": player_levels,
+        "player_genders": player_genders,
         "badminton_rotation": rotation,
     }
 
@@ -675,11 +677,16 @@ def player_list_validation(players_text: str) -> dict:
 
 
 _LEVEL_OPTIONS = {"": None, "Débutant": 1, "Intermédiaire": 2, "Confirmé": 3}
+_GENDER_OPTIONS = ["", "H", "F"]
 
 
-def _render_player_levels(st, players: list[str]) -> dict[str, int]:
-    st.caption("Niveau de chaque joueur (optionnel) :")
+def _render_player_levels(st, players: list[str]) -> tuple[dict[str, int], dict[str, str]]:
+    st.caption(
+        "Niveau et genre de chaque joueur (optionnels). Le genre évite les matchs "
+        "2 hommes contre 2 femmes en rotation continue."
+    )
     levels: dict[str, int] = {}
+    genders: dict[str, str] = {}
     cols_per_row = 3
     for i in range(0, len(players), cols_per_row):
         cols = st.columns(cols_per_row)
@@ -688,14 +695,24 @@ def _render_player_levels(st, players: list[str]) -> dict[str, int]:
                 break
             name = players[i + j]
             with col:
-                selected = st.selectbox(
+                level_column, gender_column = st.columns([3, 1])
+                selected = level_column.selectbox(
                     name,
                     options=list(_LEVEL_OPTIONS.keys()),
+                    format_func=lambda option: option or "—",
                     key=f"config_level_{name}",
                 )
                 if _LEVEL_OPTIONS[selected] is not None:
                     levels[name] = _LEVEL_OPTIONS[selected]
-    return levels
+                gender = gender_column.selectbox(
+                    "H/F",
+                    options=_GENDER_OPTIONS,
+                    format_func=lambda option: option or "—",
+                    key=f"config_gender_{name}",
+                )
+                if gender:
+                    genders[name] = gender
+    return levels, genders
 
 
 def _render_player_validation(st, validation: dict) -> None:
@@ -1956,8 +1973,8 @@ def _render_badminton_tiebreakers(st) -> None:
         st.markdown(
             """
 1. Nombre de victoires
-2. Difficulté du parcours : somme des victoires de tous les adversaires rencontrés. Une valeur élevée indique que le joueur a joué contre des joueurs qui gagnent beaucoup.
-3. Force des partenaires : somme des victoires de tous les partenaires de jeu. À victoires égales, une valeur plus faible signifie que le joueur a performé avec des partenaires moins bien classés — ce qui valorise sa performance.
+2. Difficulté du parcours : taux de victoires moyen des adversaires rencontrés, en %. Au-dessus de 50 %, le joueur a affronté des adversaires qui gagnent plus souvent qu'ils ne perdent.
+3. Force des partenaires : taux de victoires moyen des partenaires, en %. À victoires égales, une valeur plus faible signifie que le joueur a performé avec des partenaires moins bien classés — ce qui valorise sa performance.
 4. Défaites
 5. Ordre alphabétique
 """
@@ -2141,10 +2158,10 @@ def _render_yaml_selector(st) -> None:
 
 
 def _initialize_configuration_session(session_state) -> None:
-    from streamlit_config import _parse_players_with_levels
+    from streamlit_config import parse_players
     cfg = _load_yaml_config(session_state)
     players_raw = cfg["players"]
-    player_names, player_levels = _parse_players_with_levels("\n".join(players_raw))
+    player_names, player_levels, player_genders = parse_players("\n".join(players_raw))
     rounds = cfg["tournament_rounds"]
     absences = cfg["absences"]
     try:
@@ -2179,6 +2196,8 @@ def _initialize_configuration_session(session_state) -> None:
         level_key = f"config_level_{name}"
         if level_key not in session_state:
             session_state[level_key] = _level_label.get(level, "")
+    for name, gender in player_genders.items():
+        session_state.setdefault(f"config_gender_{name}", gender)
     for index, absence in enumerate(absences):
         player_key = f"absence_player_{index}"
         rounds_key = f"absence_rounds_{index}"

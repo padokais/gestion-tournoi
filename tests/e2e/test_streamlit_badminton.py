@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from badminton_continuous import waiting_players
+from badminton_continuous import ongoing_matches, waiting_players
 from badminton_workflow import played_tournament
 from tests.e2e.excel_assertions import assert_excel_matches_tournament
 
@@ -194,6 +194,40 @@ def test_continuous_rotation_relaunches_a_cancelled_court(monkeypatch, tmp_path)
 
 @pytest.mark.ui
 @pytest.mark.e2e
+def test_continuous_rotation_waits_for_enough_ready_players(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
+    app = AppTest.from_file(str(app_path), default_timeout=60).run()
+    app.selectbox("config_mode").set_value("badminton").run()
+    app.radio("config_badminton_rotation").set_value("continue").run()
+    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 25)))
+    app.number_input("config_courts").set_value(5)
+    app.run()
+    app = app.button("launch_tournament").click().run(timeout=60)
+    tournament = app.session_state.tournament
+    first, second = list(ongoing_matches(tournament).values())[:2]
+
+    # 4 joueurs en attente + 4 qui sortent : le terrain attend d'en avoir 10.
+    app.radio(f"continuous_winner_{first.number}").set_value(1).run()
+    app = app.button(f"continuous_validate_{first.number}").click().run(timeout=60)
+    assert not list(app.exception)
+    assert len(ongoing_matches(tournament)) == 4
+    assert any("8/10 joueurs prêts" in element.value for element in app.success)
+    court = first.matches[0].court
+    assert app.button(f"continuous_start_{court}").label == "Lancer quand même"
+
+    # Un 2e match terminé : 12 joueurs prêts, un terrain repart ; il en reste 8, l'autre attend.
+    app.radio(f"continuous_winner_{second.number}").set_value(2).run()
+    app = app.button(f"continuous_validate_{second.number}").click().run(timeout=60)
+    assert not list(app.exception)
+    assert len(ongoing_matches(tournament)) == 4
+    assert sum("appelez" in element.value for element in app.success) == 1
+    assert len(waiting_players(tournament)) == 8
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
 def test_continuous_rotation_offers_equal_end_targets(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
@@ -238,3 +272,28 @@ def test_continuous_player_history(monkeypatch, tmp_path):
     app.selectbox("continuous_history_player").set_value(player.id).run()
     assert not list(app.exception)
     assert any(": 1 gagné(s), 0 perdu(s)." in c.value for c in app.caption)
+
+
+@pytest.mark.ui
+@pytest.mark.e2e
+def test_player_genders_are_chosen_on_screen(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
+    app = AppTest.from_file(str(app_path), default_timeout=60).run()
+    app.selectbox("config_mode").set_value("badminton").run()
+    app.radio("config_badminton_rotation").set_value("continue").run()
+    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 9)))
+    app.number_input("config_courts").set_value(2)
+    app.run()
+    for index in range(1, 9):
+        app.selectbox(f"config_gender_Joueur {index}").set_value("H" if index % 2 else "F")
+    app.run()
+    app = app.button("launch_tournament").click().run(timeout=60)
+
+    assert not list(app.exception)
+    tournament = app.session_state.tournament
+    assert {player.gender for player in tournament.players} == {"H", "F"}
+    for rnd in tournament.rounds:
+        match = rnd.matches[0]
+        assert ["".join(sorted(p.gender for p in team.players())) for team in (match.team1, match.team2)] == ["FH", "FH"]

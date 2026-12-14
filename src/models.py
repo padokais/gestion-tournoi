@@ -11,6 +11,7 @@ class Player:
     id: int
     name: str
     level: int | None = None
+    gender: str | None = None  # "H" ou "F" (facultatif), pour éviter 2 hommes contre 2 femmes
 
 
 @dataclass(frozen=True)

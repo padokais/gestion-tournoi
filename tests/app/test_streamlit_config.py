@@ -369,3 +369,28 @@ def test_exports_custom_game_icon_and_flow_as_yaml():
     assert "icone: ⚪" in yaml_content
     assert "deroulement: Chaque équipe lance ses boules à tour de rôle." in yaml_content
     assert "condition_victoire: Meilleur score." in yaml_content
+
+
+def test_player_genders_are_read_saved_and_exported():
+    from state_persistence import configuration_from_dict, configuration_to_dict, player_from_dict, player_to_dict
+
+    players_text = "David;confirmé;H\nEmma;F\nZoé;débutant\nAlex\n" + names(4)
+    configuration = build_streamlit_config(
+        mode="badminton",
+        name="Mixte",
+        tournament_date="2026-12-13",
+        rounds=None,
+        players_text=players_text,
+        courts=2,
+        badminton_rotation="continue",
+    )
+    assert configuration.players[:4] == ["David", "Emma", "Zoé", "Alex"]
+    assert configuration.player_levels == {"David": 3, "Zoé": 1}
+    assert configuration.player_genders == {"David": "H", "Emma": "F"}
+    assert configuration_from_dict(configuration_to_dict(configuration)) == configuration
+    assert "David;confirmé;H" in configuration_to_yaml(configuration)
+    assert "Emma;F" in configuration_to_yaml(configuration)
+
+    tournament = generate_from_streamlit_config(configuration)
+    david = next(player for player in tournament.players if player.name == "David")
+    assert david.gender == "H" and player_from_dict(player_to_dict(david)) == david

@@ -29,6 +29,7 @@ PLAYER_LEVELS: dict[str, int] = {
     "confirmé": 3,
     "confirme": 3,
 }
+PLAYER_GENDERS: dict[str, str] = {"h": "H", "homme": "H", "f": "F", "femme": "F"}
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class StreamlitTournamentConfig:
     player_levels: dict[str, int] = field(default_factory=dict)
     seed_by_level: bool = False
     badminton_rotation: str = ROUND_ROTATION
+    player_genders: dict[str, str] = field(default_factory=dict)
 
 
 def build_streamlit_config(
@@ -67,9 +69,12 @@ def build_streamlit_config(
     seed_by_level: bool = False,
     player_levels: dict[str, int] | None = None,
     badminton_rotation: str = ROUND_ROTATION,
+    player_genders: dict[str, str] | None = None,
 ) -> StreamlitTournamentConfig:
-    players, text_levels = _parse_players_with_levels(players_text)
-    player_levels = player_levels if player_levels is not None else text_levels
+    players, text_levels, text_genders = parse_players(players_text)
+    # Ce qui est choisi à l'écran complète (et remplace) ce qui est écrit dans la liste.
+    player_levels = {**text_levels, **(player_levels or {})}
+    player_genders = {**text_genders, **(player_genders or {})}
     games, game_rules = _games_and_rules(
         mode=mode,
         games_text=games_text,
@@ -131,6 +136,7 @@ def build_streamlit_config(
         player_levels=player_levels,
         seed_by_level=seed_by_level and bool(player_levels),
         badminton_rotation=CONTINUOUS_ROTATION if continuous else ROUND_ROTATION,
+        player_genders=player_genders,
     )
 
 
@@ -138,7 +144,12 @@ def generate_from_streamlit_config(
     configuration: StreamlitTournamentConfig,
 ) -> Tournament:
     players = [
-        Player(id=index, name=name, level=configuration.player_levels.get(name))
+        Player(
+            id=index,
+            name=name,
+            level=configuration.player_levels.get(name),
+            gender=configuration.player_genders.get(name),
+        )
         for index, name in enumerate(configuration.players)
     ]
     if configuration.badminton_rotation == CONTINUOUS_ROTATION:
@@ -195,9 +206,11 @@ def configuration_to_yaml(configuration: StreamlitTournamentConfig) -> str:
 
     _level_label = {1: "débutant", 2: "intermédiaire", 3: "confirmé"}
     players_yaml = [
-        f"{name};{_level_label[configuration.player_levels[name]]}"
-        if name in configuration.player_levels
-        else name
+        ";".join(
+            [name]
+            + ([_level_label[configuration.player_levels[name]]] if name in configuration.player_levels else [])
+            + ([configuration.player_genders[name]] if name in configuration.player_genders else [])
+        )
         for name in configuration.players
     ]
     data = {
@@ -238,31 +251,41 @@ def _lines_from_text(value: str) -> list[str]:
 def _parse_players_with_levels(
     players_text: str,
 ) -> tuple[list[str], dict[str, int]]:
+    names, levels, _genders = parse_players(players_text)
+    return names, levels
+
+
+def parse_players(players_text: str) -> tuple[list[str], dict[str, int], dict[str, str]]:
+    """« Nom;niveau;H » : niveau et genre facultatifs, dans n'importe quel ordre."""
     names: list[str] = []
     levels: dict[str, int] = {}
+    genders: dict[str, str] = {}
     for raw in players_text.splitlines():
         line = raw.strip()
-        if not line:
+        if ";" not in line:
             names.append(line)
             continue
-        if ";" in line:
-            name_part, level_part = line.split(";", 1)
-            name = name_part.strip()
-            level_key = level_part.strip().lower()
-            level_key_ascii = (
-                unicodedata.normalize("NFKD", level_key)
-                .encode("ascii", "ignore")
-                .decode("ascii")
-            )
-            level = PLAYER_LEVELS.get(level_key) or PLAYER_LEVELS.get(level_key_ascii)
-            if name and level is not None:
-                levels[name] = level
-                names.append(name)
+        name, *fields = (part.strip() for part in line.split(";"))
+        level = gender = None
+        recognized = bool(name)
+        for value in fields:
+            key = value.lower()
+            key_ascii = unicodedata.normalize("NFKD", key).encode("ascii", "ignore").decode("ascii")
+            if level is None and (PLAYER_LEVELS.get(key) or PLAYER_LEVELS.get(key_ascii)):
+                level = PLAYER_LEVELS.get(key) or PLAYER_LEVELS.get(key_ascii)
+            elif gender is None and key in PLAYER_GENDERS:
+                gender = PLAYER_GENDERS[key]
             else:
-                names.append(line)
-        else:
+                recognized = False
+        if not recognized:
             names.append(line)
-    return names, levels
+            continue
+        names.append(name)
+        if level is not None:
+            levels[name] = level
+        if gender is not None:
+            genders[name] = gender
+    return names, levels, genders
 
 
 def _games_and_rules(

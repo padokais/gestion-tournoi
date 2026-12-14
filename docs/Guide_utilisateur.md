@@ -122,14 +122,19 @@ tournoi:
 En mode badminton, l'option « Organisation des matchs » propose deux formats :
 
 - **Par manches** : tous les terrains démarrent ensemble ; la manche suivante est générée quand tous les résultats sont saisis.
-- **Rotation continue** : dès qu'un match est saisi comme terminé, l'application propose un nouveau match pour ce terrain avec les joueurs qui attendent depuis le plus longtemps. Personne n'attend la fin des autres terrains.
+- **Rotation continue** : dès qu'un match est saisi comme terminé, l'application propose un nouveau match pour ce terrain avec les joueurs qui attendent depuis le plus longtemps, sans attendre la fin des autres terrains (sauf pour bien brasser, voir ci-dessous).
+
+Le niveau et le genre de chaque joueur se choisissent sous la liste des joueurs, ou s'écrivent directement dans la liste et le YAML : `David;confirmé;H`, `Emma;F` (niveau et genre facultatifs, dans n'importe quel ordre).
 
 En rotation continue :
 
 - la file d'attente est triée par nombre de matchs joués, puis par temps d'attente ; les joueurs qui sortent du terrain passent en fin de file ;
-- chaque équipe associe d'abord un gagnant et un perdant de leur dernier match, comme en mode par manches ;
-- ensuite, la proposition évite de répéter les mêmes partenaires et adversaires et équilibre les équipes selon les niveaux déclarés et les résultats ;
+- chaque équipe évite d'abord d'associer deux gagnants ou deux perdants de leur dernier match, comme en mode par manches ;
+- les joueurs qui sortent du même match sont ensuite répartis sur des matchs différents, pour bien brasser ;
+- si le genre des joueurs est renseigné (H/F), les matchs se jouent de préférence homme + femme contre homme + femme, sinon à composition égale (2 hommes contre 2 hommes, 2 femmes contre 2 femmes) ; 2 hommes contre 2 femmes n'est proposé qu'en dernier recours. Le tirage du 1er tour en tient compte aussi ;
+- ensuite, la proposition évite de répéter les mêmes partenaires, les joueurs déjà beaucoup croisés dans la journée, et équilibre les équipes selon les niveaux déclarés et les résultats ;
 - après « Match terminé », le match suivant démarre automatiquement sur ce terrain : il suffit d'appeler les joueurs affichés ;
+- pour bien brasser, un terrain libéré peut attendre (« ⏳ En attente ») : avec moins de 20 joueurs, jusqu'à la fin de tous les matchs en cours ; à partir de 20 joueurs, jusqu'à ce qu'au moins 10 joueurs soient prêts. « Lancer quand même » passe outre ; sans aucun match en cours, le terrain repart toujours ;
 - si un joueur appelé n'est pas là, « Annuler le match » libère le terrain ; « Changer » permet alors de remplacer un joueur ou d'obtenir une autre proposition avant « Lancer le match » ;
 - les absences se gèrent en mettant un joueur en pause, puis en le retirant de la pause à son retour ;
 - un résultat erroné se corrige dans « Corriger un résultat ».
@@ -139,7 +144,7 @@ En rotation continue :
 
 En rotation continue, l'équité se mesure au nombre de matchs joués (et non plus au nombre de repos). Un bandeau indique en permanence l'écart entre joueurs (« de 5 à 6 matchs ») et qui est en retard.
 
-Pour terminer, ouvrez « Terminer le tournoi à égalité » : l'application propose les trois prochains nombres de matchs par joueur qui donnent une égalité parfaite, avec pour chacun le nombre de matchs restant à lancer. Dès que quelques matchs sont terminés, l'application mesure la durée moyenne d'un match (affichée en haut de l'écran) et indique sous chaque proposition le temps restant estimé (« Fin dans ≈ 45 min »). Cliquez sur celui qui convient au temps disponible (« Autre nombre » permet une valeur libre). L'application ne propose plus que les matchs nécessaires, laisse les autres terrains libres et annonce quand l'objectif est atteint.
+Pour terminer, ouvrez « Terminer le tournoi à égalité » : l'application propose les trois prochains nombres de matchs par joueur qui donnent une égalité parfaite, avec pour chacun le nombre de matchs restant à lancer. Dès que quelques matchs sont terminés, l'application mesure le temps moyen par match, appel et saisie compris (affiché en haut de l'écran), et indique sous chaque proposition le temps restant estimé (« Fin dans ≈ 45 min »). Cliquez sur celui qui convient au temps disponible (« Autre nombre » permet une valeur libre). L'application ne propose plus que les matchs nécessaires, laisse les autres terrains libres et annonce quand l'objectif est atteint.
 
 Un match occupe 4 places : si le total des matchs manquants n'est pas un multiple de 4 (par exemple à cause d'un joueur parti en cours de tournoi), 1 à 3 joueurs — le minimum possible — jouent un match de plus pour compléter le dernier match. L'application l'annonce à l'avance.
 
@@ -250,7 +255,7 @@ Le classeur contient :
 
 Sous le classement, le bloc **📊 Statistiques et bilan PDF** s'ouvre d'un clic, quel que soit le type de tournoi :
 
-- **Records et anecdotes** : plus longue série de victoires, invaincus, duo le plus efficace, joueur aux partenaires les plus variés, match le plus serré et plus large victoire (quand on saisit des scores), durée moyenne et match le plus long (rotation continue). De quoi animer la remise des prix.
+- **Records et anecdotes** : plus longue série de victoires, invaincus, duo le plus efficace, joueur aux partenaires les plus variés, match le plus serré et plus large victoire (quand on saisit des scores). Aucun record de durée : l'application ne connaît que le temps entre le lancement et la saisie, pas le temps de jeu. De quoi animer la remise des prix.
 - **Équilibre des matchs** : nombre de matchs de chacun, partenaires et adversaires différents, et combien de fois au plus on a retrouvé le même partenaire ou le même adversaire.
 - **Scores** (pétanque, mölkky, poules, tableau…) : points marqués, encaissés, différence et écart moyen.
 

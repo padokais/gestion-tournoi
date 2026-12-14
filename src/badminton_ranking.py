@@ -1,6 +1,7 @@
 """
-Classement du badminton : victoires, puis difficulté du parcours (victoires des
-adversaires), force des partenaires, défaites et ordre alphabétique.
+Classement du badminton : victoires, puis difficulté du parcours (taux de
+victoires moyen des adversaires rencontrés), force des partenaires (idem pour
+les partenaires), défaites et ordre alphabétique.
 """
 
 from collections import Counter
@@ -43,42 +44,32 @@ def badminton_ranking_rows(
         }
         for player in tournament.players
     ]
-    row_by_player_id = {
-        player.id: row
-        for player, row in zip(tournament.players, rows)
-    }
+    # Victoires et matchs cumulés des adversaires (et des partenaires) rencontrés :
+    # le rapport donne leur taux de victoires moyen, comparable d'un joueur à l'autre.
+    faced = {player.id: {"opponents": [0, 0], "partners": [0, 0]} for player in tournament.players}
+
+    def meet(player, others, kind: str) -> None:
+        for other in others:
+            faced[player.id][kind][0] += stats[other.id]["victories"]
+            faced[player.id][kind][1] += stats[other.id]["matches"]
 
     for rnd in rounds:
         for match in rnd.matches:
-            team1_players = match.team1.players()
-            team2_players = match.team2.players()
-            for player in team1_players:
-                row_by_player_id[player.id]["Force des partenaires"] += sum(
-                    stats[partner.id]["points"]
-                    for partner in team1_players
-                    if partner.id != player.id
-                )
-                row_by_player_id[player.id]["Difficulté du parcours"] += sum(
-                    stats[opponent.id]["points"]
-                    for opponent in team2_players
-                )
-            for player in team2_players:
-                row_by_player_id[player.id]["Force des partenaires"] += sum(
-                    stats[partner.id]["points"]
-                    for partner in team2_players
-                    if partner.id != player.id
-                )
-                row_by_player_id[player.id]["Difficulté du parcours"] += sum(
-                    stats[opponent.id]["points"]
-                    for opponent in team1_players
-                )
+            for team, opponents in ((match.team1, match.team2), (match.team2, match.team1)):
+                for player in team.players():
+                    meet(player, opponents.players(), "opponents")
+                    meet(player, [partner for partner in team.players() if partner.id != player.id], "partners")
+
+    for player, row in zip(tournament.players, rows):
+        row["Difficulté du parcours"] = _win_rate(*faced[player.id]["opponents"])
+        row["Force des partenaires"] = _win_rate(*faced[player.id]["partners"])
 
     ranked_rows = sorted(
         rows,
         key=lambda row: (
             -int(row["Victoires"]),
-            -int(row["Difficulté du parcours"]),
-            int(row["Force des partenaires"]),
+            -float(row["Difficulté du parcours"]),
+            float(row["Force des partenaires"]),
             int(row["Défaites"]),
             str(row["Joueur"]).casefold(),
         ),
@@ -91,6 +82,11 @@ def badminton_ranking_rows(
         }
         for rank, row in enumerate(ranked_rows, start=1)
     ]
+
+
+def _win_rate(victories: int, matches: int) -> float:
+    """Pourcentage de victoires, à une décimale (0 sans match)."""
+    return round(100 * victories / matches, 1) if matches else 0.0
 
 
 def badminton_player_stats(

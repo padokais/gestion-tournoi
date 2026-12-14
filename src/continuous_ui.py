@@ -14,6 +14,8 @@ from badminton_continuous import (
     finished_match_counts,
     finished_rounds,
     finished_tournament,
+    free_courts,
+    launch_wait_reason,
     ongoing_matches,
     propose_match,
     record_result,
@@ -64,7 +66,7 @@ def render_continuous_app(st, tournament, configuration) -> None:
     finished_count = len(finished_rounds(tournament))
 
     average = average_match_minutes(tournament)
-    duration = f" · match moyen **{round(average)} min**" if average is not None else ""
+    duration = f" · ≈ **{round(average)} min** par match, appel et saisie compris" if average is not None else ""
     st.markdown(
         f"**{finished_count}** matchs terminés · **{len(ongoing)}** en cours · "
         f"**{len(queue)}** joueurs en attente · **{len(tournament.paused_players)}** en pause"
@@ -75,7 +77,7 @@ def render_continuous_app(st, tournament, configuration) -> None:
     st.subheader("Ateliers" if tournament.mode == "jeux_insolites" else "Terrains")
     st.caption(
         "Choisissez l'équipe gagnante puis « Match terminé » : le match suivant "
-        "démarre aussitôt sur ce terrain."
+        "démarre sur ce terrain dès qu'assez de joueurs sont prêts pour bien les brasser."
     )
     courts = list(range(1, (tournament.courts or 0) + 1))
     # Tous les terrains sur une ligne tant que possible, sinon deux lignes égales.
@@ -145,7 +147,7 @@ def _render_continuous_ongoing_match(st, tournament, rnd) -> None:
         use_container_width=True,
     ):
         record_result(tournament, rnd.number, winner)
-        _start_next_continuous_match(st, tournament, match.court)
+        _start_waiting_courts(st, tournament, match.court)
         refresh_continuous_state(st)
         st.rerun()
     if cancel_column.button(
@@ -171,6 +173,22 @@ def _render_game_rule(st, tournament, court: int) -> None:
         st.markdown(formatted_game_rule(game, tournament.game_rules.get(game)).replace("\n", "  \n"))
 
 
+def _start_waiting_courts(st, tournament, freed_court: int) -> None:
+    """Relance le terrain libéré, puis les terrains en attente, tant que le brassage le permet."""
+    reason = launch_wait_reason(tournament)
+    if reason is not None:
+        st.session_state.continuous_notice = f"{_court_title(tournament, freed_court)} libéré, {reason}."
+        return
+    notices = []
+    courts = [freed_court] + [court for court in free_courts(tournament) if court != freed_court]
+    for court in courts:
+        if launch_wait_reason(tournament) is not None:
+            break
+        _start_next_continuous_match(st, tournament, court)
+        notices.append(st.session_state.pop("continuous_notice", ""))
+    st.session_state.continuous_notice = "  \n".join(notice for notice in notices if notice)
+
+
 def _start_next_continuous_match(st, tournament, court: int) -> None:
     proposal = propose_match(tournament, court)
     if proposal is None:
@@ -194,8 +212,11 @@ def _render_continuous_free_court(
 ) -> set[int]:
     skips = st.session_state.setdefault("continuous_skips", {})
     proposal = propose_match(tournament, court, excluded_ids, skips.get(court, 0))
+    wait_reason = launch_wait_reason(tournament)
     with st.container(border=True):
         st.markdown(f"**{_court_title(tournament, court)}** · libre")
+        if wait_reason is not None and proposal is not None:
+            st.caption(f"⏳ {wait_reason[0].upper()}{wait_reason[1:]}, pour mieux brasser les joueurs.")
         if proposal is None:
             trio = continuous_two_vs_one_players(tournament, excluded_ids)
             if trio is not None:
@@ -228,9 +249,9 @@ def _render_continuous_free_court(
         )
         start_column, change_column = st.columns([3, 2])
         start_clicked = start_column.button(
-            "Lancer",
+            "Lancer quand même" if wait_reason is not None else "Lancer",
             key=f"continuous_start_{court}",
-            type="primary",
+            type="secondary" if wait_reason is not None else "primary",
             use_container_width=True,
         )
         with change_column.popover("Changer", use_container_width=True):

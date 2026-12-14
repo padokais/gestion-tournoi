@@ -17,8 +17,8 @@ from itertools import combinations
 from typing import Iterable
 
 BADMINTON_TIEBREAK = (
-    "Départage : 1. Victoires · 2. Difficulté du parcours (somme des victoires des adversaires) · "
-    "3. Force des partenaires (somme des victoires des partenaires) · 4. Défaites · 5. Alphabétique"
+    "Départage : 1. Victoires · 2. Difficulté du parcours (% de victoires des adversaires) · "
+    "3. Force des partenaires (% de victoires des partenaires) · 4. Défaites · 5. Alphabétique"
 )
 
 
@@ -32,7 +32,6 @@ class PlayedMatch:
     winner: int | None  # 1, 2, ou None (égalité, pas de vainqueur)
     score: tuple[int, int] | None = None
     court: int | None = None
-    minutes: float | None = None
 
     def sides(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         return self.side1, self.side2
@@ -212,13 +211,6 @@ def records(matches: list[PlayedMatch], *, individual: bool = True) -> list[tupl
         if widest.margin and widest.margin > tightest.margin:
             found.append(("Plus large victoire", _describe(widest)))
 
-    timed = [match for match in matches if match.minutes and match.minutes >= 1]
-    if len(timed) >= 2:
-        average = sum(match.minutes for match in timed) / len(timed)
-        found.append(("Durée moyenne d'un match", f"{average:.0f} min"))
-        longest_match = max(timed, key=lambda m: m.minutes)
-        found.append(("Match le plus long", f"{longest_match.minutes:.0f} min : {_describe(longest_match)}"))
-
     if matches:
         found.append(("Matchs joués", str(len(matches))))
     return found
@@ -256,9 +248,6 @@ def report_from_rounds(tournament, rounds, ranking: list[dict]) -> TournamentRep
     played = sorted(rounds, key=lambda r: r.finished_at or 0) if continuous else list(rounds)
     matches = []
     for rnd in played:
-        minutes = None
-        if rnd.started_at is not None and rnd.finished_at and rnd.finished_at > rnd.started_at:
-            minutes = (rnd.finished_at - rnd.started_at) / 60
         for match in rnd.matches:
             label = f"Match {rnd.number}" if continuous else f"Manche {rnd.number}"
             if not continuous and match.court:
@@ -271,7 +260,6 @@ def report_from_rounds(tournament, rounds, ranking: list[dict]) -> TournamentRep
                 side2=tuple(player.name for player in match.team2.players()),
                 winner=match.winner if match.winner in (1, 2) else None,
                 court=match.court,
-                minutes=minutes,
             ))
     return TournamentReport(
         title=tournament.name or "Tournoi",

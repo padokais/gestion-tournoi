@@ -9,6 +9,7 @@ from badminton_continuous import (
     extra_match_player_count,
     finished_rounds,
     free_courts,
+    launch_wait_reason,
     ongoing_matches,
     propose_match,
     record_result,
@@ -98,6 +99,103 @@ def test_each_team_pairs_a_winner_with_a_loser():
         for team in (proposal.team1, proposal.team2):
             assert len(winners & set(team.ids())) == 1
         start_match(tournament, proposal)
+
+
+def test_players_leaving_the_same_match_are_split_up():
+    # Trois terrains libérés en même temps : 12 joueurs sortent de 3 matchs.
+    # Un groupe de 4 réunit forcément 2 joueurs d'un même match, pas davantage.
+    tournament = create_continuous_tournament(_players(12), courts=3)
+    previous = {}
+    for rnd in list(ongoing_matches(tournament).values()):
+        ids = rnd.matches[0].team1.ids() + rnd.matches[0].team2.ids()
+        previous.update({player_id: set(ids) for player_id in ids})
+        record_result(tournament, rnd.number, 1)
+
+    proposal = propose_match(tournament, 1)
+    ids = proposal.team1.ids() + proposal.team2.ids()
+    reunions = sum(1 for index, first in enumerate(ids) for second in ids[index + 1:] if second in previous[first])
+    assert reunions == 1
+
+
+def test_small_tournaments_wait_for_every_match_to_finish():
+    tournament = create_continuous_tournament(_players(16), courts=4)
+    for rnd in list(ongoing_matches(tournament).values())[:-1]:
+        record_result(tournament, rnd.number, 1)
+        assert launch_wait_reason(tournament) == "en attente de la fin des autres matchs"
+    last = next(iter(ongoing_matches(tournament).values()))
+    record_result(tournament, last.number, 1)
+    assert launch_wait_reason(tournament) is None
+
+
+def test_bigger_tournaments_wait_for_ten_ready_players():
+    tournament = create_continuous_tournament(_players(24), courts=5)
+    assert len(waiting_players(tournament)) == 4
+    first = next(iter(ongoing_matches(tournament).values()))
+    record_result(tournament, first.number, 1)
+    assert launch_wait_reason(tournament) == "en attente : 8/10 joueurs prêts"
+    second = next(iter(ongoing_matches(tournament).values()))
+    record_result(tournament, second.number, 1)
+    assert launch_wait_reason(tournament) is None
+
+
+def _simulated_day(player_count: int, courts: int, target: int = 8):
+    """Tournoi complet jusqu'à l'objectif ; les terrains attendent si le brassage l'exige."""
+    import random
+
+    rng = random.Random(player_count)
+    tournament = create_continuous_tournament(_players(player_count), courts=courts)
+    set_target(tournament, target)
+    launched = []
+    while not target_reached(tournament):
+        # Les matchs durent à peu près autant : l'un des deux plus anciens se termine.
+        oldest = sorted(ongoing_matches(tournament).values(), key=lambda rnd: rnd.number)[:2]
+        if oldest:
+            record_result(tournament, rng.choice(oldest).number, rng.choice([1, 2]))
+        for court in free_courts(tournament):
+            if ongoing_matches(tournament) and launch_wait_reason(tournament) is not None:
+                break
+            proposal = propose_match(tournament, court)
+            if proposal is not None:
+                launched.append(start_match(tournament, proposal))
+    return tournament, launched
+
+
+@pytest.mark.parametrize("player_count, courts", [(16, 4), (20, 5), (24, 5), (28, 5), (36, 5)])
+def test_players_are_well_mixed_over_a_whole_day(player_count, courts):
+    tournament, launched = _simulated_day(player_count, courts)
+    counts = started_match_counts(tournament)
+    assert {counts[player.id] for player in tournament.players} == {8}
+
+    previous: dict[int, set[int]] = {}
+    reunions = transitions = 0
+    for rnd in launched:
+        ids = rnd.matches[0].team1.ids() + rnd.matches[0].team2.ids()
+        for player_id in ids:
+            if player_id in previous:
+                transitions += 1
+                reunions += bool(previous[player_id] & set(ids))
+            previous[player_id] = set(ids) - {player_id}
+    partners = Counter(
+        team.ids() for rnd in tournament.rounds for team in (rnd.matches[0].team1, rnd.matches[0].team2)
+    )
+    # Moins de 10 % des joueurs retrouvent quelqu'un de leur match précédent.
+    assert reunions / transitions < 0.1
+    assert max(partners.values()) <= 2
+
+
+def test_mixed_teams_avoid_two_men_against_two_women():
+    genders = ["H", "H", "F", "F"] * 3
+    players = [Player(id=index, name=f"Joueur {index + 1}", level=2, gender=gender) for index, gender in enumerate(genders)]
+    tournament = create_continuous_tournament(players, courts=3)
+    for rnd in tournament.rounds:
+        match = rnd.matches[0]
+        assert {"".join(sorted(p.gender for p in team.players())) for team in (match.team1, match.team2)} != {"FF", "HH"}
+    for rnd in list(ongoing_matches(tournament).values()):
+        record_result(tournament, rnd.number, 1)
+
+    proposal = propose_match(tournament, 1)
+    compositions = ["".join(sorted(p.gender for p in team.players())) for team in (proposal.team1, proposal.team2)]
+    assert compositions == ["FH", "FH"]
 
 
 def test_paused_players_are_never_proposed():

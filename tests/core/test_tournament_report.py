@@ -89,9 +89,8 @@ def test_round_tournament_report_and_pdf():
 
     assert [m.label for m in report.matches] == ["Match 1", "Match 2"]
     assert not report.has_scores and report.tiebreak
-    found = dict(report.records())
-    assert found["Durée moyenne d'un match"] == "15 min"
-    assert found["Match le plus long"].startswith("20 min : Alice + Chloé contre Bob + David")
+    # Le temps entre lancement et saisie n'est pas du temps de jeu : pas de record de durée.
+    assert not any("min" in title for title, _ in report.records())
 
     pdf = report_to_pdf(report)
     assert pdf.startswith(b"%PDF") and len(pdf) > 5000
@@ -136,3 +135,4 @@ def test_pool_and_knockout_reports():
 def test_pdf_keeps_accents_and_drops_emojis():
     report = report_from_rounds(_round_tournament(), [], [{"Rang": 1, "Joueur": "Zoé 🏸"}])
     assert report_to_pdf(report).startswith(b"%PDF")
+

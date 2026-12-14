@@ -47,8 +47,8 @@ def test_badminton_ranking_uses_tiebreakers_in_expected_order():
     assert [row["Joueur"] for row in rows] == ["Bob", "Alice", "David", "Claire"]
     assert rows[0]["Victoires"] == 2
     assert rows[1]["Victoires"] == 1
-    assert rows[1]["Difficulté du parcours"] == 4
-    assert rows[2]["Force des partenaires"] == 2
+    assert rows[1]["Difficulté du parcours"] == 50.0  # adversaires : 4 victoires en 8 matchs
+    assert rows[2]["Force des partenaires"] == 50.0  # partenaires : 2 victoires en 4 matchs
     assert rows[3]["Défaites"] == 2
 
 
