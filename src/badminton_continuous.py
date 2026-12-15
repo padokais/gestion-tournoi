@@ -456,10 +456,10 @@ def _ranked_match_options(
             score = (
                 sum(game_counts[player.id] for player in group),
                 outcome_penalty,
-                partner_repeats,
                 level_gap,
                 reunions,
                 _gender_penalty(team1, team2),
+                partner_repeats,
                 meetings,
                 strength_gap > MAX_BALANCED_STRENGTH_GAP,
                 max(opponent_repeats),
