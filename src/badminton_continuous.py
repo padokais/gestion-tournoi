@@ -340,6 +340,8 @@ def record_result(tournament: Tournament, match_number: int, winner: int) -> Non
     rnd.matches[0].winner = winner
     if rnd.finished_at is None:  # une correction ultérieure ne change pas la durée
         rnd.finished_at = time.time()
+    if in_final_phase(tournament) and target_reached(tournament):
+        tournament.closed = True  # la phase finale termine le tournoi
 
 
 def average_match_minutes(tournament: Tournament) -> float | None:

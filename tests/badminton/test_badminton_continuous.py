@@ -527,6 +527,7 @@ def test_final_phase_plays_whole_rounds_until_equality():
         start_final_round(tournament)
     assert set(started_match_counts(tournament).values()) == {9}
     assert final_phase_progress(tournament) == (7, 7)
+    assert tournament.closed  # la phase finale termine le tournoi
 
     leave_final_phase(tournament)
     assert not in_final_phase(tournament) and tournament.target_matches is None

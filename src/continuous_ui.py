@@ -400,6 +400,8 @@ def _render_continuous_balance(st, tournament, ongoing: dict) -> None:
         )
         if tournament.closed:
             st.success("Tournoi terminé : le classement final et le bilan PDF sont ci-dessous.")
+            if in_final_phase(tournament):
+                return  # fin de la phase finale : rien d'autre à proposer
             if st.button("Reprendre le tournoi", key="continuous_reopen"):
                 tournament.closed = False
                 refresh_continuous_state(st)

@@ -358,3 +358,12 @@ def test_final_phase_after_equality(monkeypatch, tmp_path):
     app = app.button(f"continuous_validate_{second.number}").click().run()
     assert len(ongoing_matches(app.session_state.tournament)) == 2
     assert any("manche 2/2" in info.value for info in app.info)
+
+    # Fin de la phase finale : tournoi terminé d'office, sans reproposer les choix.
+    for rnd in sorted(ongoing_matches(app.session_state.tournament).values(), key=lambda rnd: rnd.number):
+        app.radio(f"continuous_winner_{rnd.number}").set_value(1).run()
+        app = app.button(f"continuous_validate_{rnd.number}").click().run()
+    assert app.session_state.tournament.closed
+    assert any("Tournoi terminé" in success.value for success in app.success)
+    keys = {button.key for button in app.button}
+    assert not keys & {"continuous_final_start", "continuous_finish", "continuous_classic", "continuous_reopen"}
