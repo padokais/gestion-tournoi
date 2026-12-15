@@ -16,6 +16,10 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Iterable
 
+ESTIMATED_LEVELS_TEXT = (
+    "Niveau déduit des résultats pour les joueurs sans niveau saisi (partis intermédiaires), "
+    "en tenant compte des partenaires et adversaires. À reporter dans la liste des joueurs la prochaine fois."
+)
 BADMINTON_TIEBREAK = (
     "Départage : 1. Victoires · 2. Difficulté du parcours (% de victoires des adversaires) · "
     "3. Force des partenaires (% de victoires des partenaires) · 4. Défaites · 5. Alphabétique"
@@ -53,6 +57,8 @@ class TournamentReport:
     # True : les camps changent à chaque match (statistiques par joueur) ;
     # False : équipes fixes (statistiques par équipe, un camp = un nom).
     individual: bool = True
+    # Rotation continue : (joueur, « ↑ confirmé ») pour chaque joueur sans niveau saisi.
+    estimated_levels: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def has_scores(self) -> bool:
@@ -261,12 +267,18 @@ def report_from_rounds(tournament, rounds, ranking: list[dict]) -> TournamentRep
                 winner=match.winner if match.winner in (1, 2) else None,
                 court=match.court,
             ))
+    estimates = []
+    if continuous and tournament.mode == "badminton":
+        from badminton_continuous import estimated_level_text, estimated_levels
+
+        estimates = [(player.name, estimated_level_text(level)) for player, level in estimated_levels(tournament)]
     return TournamentReport(
         title=tournament.name or "Tournoi",
         date=tournament.date,
         ranking=ranking,
         matches=matches,
         tiebreak=BADMINTON_TIEBREAK if tournament.mode == "badminton" else None,
+        estimated_levels=estimates,
     )
 
 

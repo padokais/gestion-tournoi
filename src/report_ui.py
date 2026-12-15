@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Callable
 
 from table_rendering import render_ranking_table
-from tournament_report import TournamentReport
+from tournament_report import ESTIMATED_LEVELS_TEXT, TournamentReport
 
 
 def played_rounds(st, tournament) -> list:
@@ -52,3 +52,8 @@ def render_report_section(st, make_report: Callable[[], TournamentReport], *, ke
         if scores:
             st.markdown("#### 🎯 Scores")
             render_ranking_table(st, scores)
+
+        if report.estimated_levels:
+            st.markdown("#### 📈 Niveaux estimés")
+            st.caption(ESTIMATED_LEVELS_TEXT)
+            render_ranking_table(st, [{"Joueur": name, "Niveau estimé": level} for name, level in report.estimated_levels])

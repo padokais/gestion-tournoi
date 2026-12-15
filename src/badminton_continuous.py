@@ -10,6 +10,7 @@ from itertools import combinations
 from statistics import median
 import time
 
+from level_estimate import LEVEL_LABELS, estimate_levels
 from models import Match, Player, Round, Team, Tournament
 from strategies import get_strategy
 
@@ -417,6 +418,7 @@ def _ranked_match_options(
     last_outcomes = _last_outcomes(tournament) if tournament.mode != "jeux_insolites" else {}
     # Brassage : ne pas regrouper des joueurs qui sortent du même match.
     last_mates = _last_match_mates(tournament)
+    levels = player_levels(tournament)
 
     scored = []
     for companions in combinations(pool[1:], 3):
@@ -451,8 +453,8 @@ def _ranked_match_options(
                 if not team.is_solo
                 and last_outcomes.get(team.player1.id, 0) * last_outcomes.get(team.player2.id, 0) == 1
             )
-            # Au 13/12, un seul niveau déclaré d'écart faisait gagner l'équipe la mieux notée 83 % du temps.
-            level_gap = abs(_declared_level(team1) - _declared_level(team2))
+            # Au 13/12, un seul niveau d'écart faisait gagner l'équipe la mieux notée 83 % du temps.
+            level_gap = abs(_team_level(team1, levels) - _team_level(team2, levels))
             score = (
                 sum(game_counts[player.id] for player in group),
                 outcome_penalty,
@@ -544,8 +546,45 @@ def _player_strengths(tournament: Tournament) -> dict[int, int]:
     return strengths
 
 
-def _declared_level(team: Team) -> int:
-    return sum(player.level or DEFAULT_PLAYER_LEVEL for player in team.players())
+_estimate_cache: dict[tuple, dict[int, int]] = {}
+
+
+def player_levels(tournament: Tournament) -> dict[int, int]:
+    """Niveau saisi des joueurs connus ; niveau estimé d'après les résultats pour les inconnus."""
+    levels = {player.id: player.level or DEFAULT_PLAYER_LEVEL for player in tournament.players}
+    unknown = frozenset(player.id for player in tournament.players if not player.level)
+    if not unknown or tournament.mode == "jeux_insolites":
+        return levels
+    # Matchs à 2 contre 1 exclus : le total des niveaux n'y compare pas des équipes semblables.
+    matches = tuple(
+        (rnd.matches[0].team1.ids(), rnd.matches[0].team2.ids(), rnd.matches[0].winner)
+        for rnd in finished_rounds(tournament)
+        if not (rnd.matches[0].team1.is_solo or rnd.matches[0].team2.is_solo)
+    )
+    key = (tuple(sorted(levels.items())), unknown, matches)
+    if key not in _estimate_cache:
+        _estimate_cache.clear()
+        _estimate_cache[key] = estimate_levels(levels, set(unknown), list(matches))
+    return dict(_estimate_cache[key])
+
+
+def estimated_levels(tournament: Tournament) -> list[tuple[Player, int]]:
+    """Joueurs inconnus (sans niveau saisi) et leur niveau estimé, par ordre alphabétique."""
+    if tournament.mode == "jeux_insolites":
+        return []
+    levels = player_levels(tournament)
+    unknown = [player for player in tournament.players if not player.level]
+    return [(player, levels[player.id]) for player in sorted(unknown, key=lambda p: p.name.casefold())]
+
+
+def estimated_level_text(level: int) -> str:
+    """« ↑ confirmé » : la flèche dit si l'inconnu est monté ou descendu depuis intermédiaire."""
+    arrow = "↑ " if level > DEFAULT_PLAYER_LEVEL else "↓ " if level < DEFAULT_PLAYER_LEVEL else ""
+    return arrow + LEVEL_LABELS[level]
+
+
+def _team_level(team: Team, levels: dict[int, int]) -> int:
+    return sum(levels[player.id] for player in team.players())
 
 
 def _gender_penalty(team1: Team, team2: Team) -> int:

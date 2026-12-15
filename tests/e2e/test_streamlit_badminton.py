@@ -297,3 +297,25 @@ def test_player_genders_are_chosen_on_screen(monkeypatch, tmp_path):
     for rnd in tournament.rounds:
         match = rnd.matches[0]
         assert ["".join(sorted(p.gender for p in team.players())) for team in (match.team1, match.team2)] == ["FH", "FH"]
+
+
+def test_players_without_level_get_an_estimated_level(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
+    app = AppTest.from_file(str(app_path), default_timeout=60).run()
+    app.selectbox("config_mode").set_value("badminton").run()
+    app.radio("config_badminton_rotation").set_value("continue").run()
+    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 9)))
+    app.number_input("config_courts").set_value(2)
+    app.run()
+    for index in range(1, 7):
+        app.selectbox(f"config_level_Joueur {index}").set_value("Confirmé" if index % 2 else "Débutant")
+    app.run()
+    assert app.selectbox("config_level_Joueur 7").value == ""
+    app = app.button("launch_tournament").click().run(timeout=60)
+
+    assert not list(app.exception)
+    tournament = app.session_state.tournament
+    assert [player.level for player in tournament.players][-2:] == [None, None]
+    assert any(expander.label.startswith("Niveaux estimés (2 joueurs") for expander in app.expander)

@@ -126,11 +126,13 @@ En mode badminton, l'option « Organisation des matchs » propose deux formats :
 
 Le niveau et le genre de chaque joueur se choisissent sous la liste des joueurs, ou s'écrivent directement dans la liste et le YAML : `David;confirmé;H`, `Emma;F` (niveau et genre facultatifs, dans n'importe quel ordre).
 
+Un joueur dont on ne connaît pas le niveau reste sur « Inconnu » (ou `Paul;inconnu` dans la liste). En rotation continue, il part intermédiaire puis son niveau s'ajuste selon ses résultats, en tenant compte du niveau de ses partenaires et adversaires : gagner avec un débutant contre deux confirmés compte beaucoup, gagner avec un confirmé contre deux débutants presque rien. Les joueurs dont le niveau a été saisi servent de repères et ne bougent jamais, même après une mauvaise journée. Le bloc **Niveaux estimés**, sous la file d'attente, montre où en est chaque inconnu (↑ monté, ↓ descendu), et le bilan PDF les récapitule pour les noter la fois suivante. En simulation, avec un tiers d'inconnus, environ 3 sur 4 retrouvent leur vrai niveau en 12 matchs, plus de 9 sur 10 en 25 matchs.
+
 En rotation continue :
 
 - la file d'attente est triée par nombre de matchs joués, puis par temps d'attente ; les joueurs qui sortent du terrain passent en fin de file ;
 - chaque équipe évite d'abord d'associer deux gagnants ou deux perdants de leur dernier match, comme en mode par manches ;
-- les deux équipes ont ensuite, autant que possible, le même total de niveaux déclarés : au tournoi du 13/12, un seul niveau d'écart faisait gagner l'équipe la mieux notée 83 % du temps. Bien renseigner les niveaux compte donc beaucoup (un joueur sans niveau compte comme intermédiaire) ;
+- les deux équipes ont ensuite, autant que possible, le même total de niveaux déclarés : au tournoi du 13/12, un seul niveau d'écart faisait gagner l'équipe la mieux notée 83 % du temps. Bien renseigner les niveaux compte donc beaucoup ; pour un joueur « Inconnu », c'est son niveau estimé qui compte ;
 - les joueurs qui sortent du même match sont ensuite répartis sur des matchs différents, pour bien brasser ;
 - si le genre des joueurs est renseigné (H/F), les matchs se jouent de préférence homme + femme contre homme + femme, sinon à composition égale (2 hommes contre 2 hommes, 2 femmes contre 2 femmes) ; 2 hommes contre 2 femmes n'est proposé qu'en dernier recours. Le tirage du 1er tour en tient compte aussi ;
 - ensuite, la proposition évite de répéter les mêmes partenaires, les joueurs déjà beaucoup croisés dans la journée, et équilibre les équipes selon les niveaux déclarés et les résultats ;
@@ -259,6 +261,7 @@ Sous le classement, le bloc **📊 Statistiques et bilan PDF** s'ouvre d'un clic
 - **Records et anecdotes** : plus longue série de victoires, invaincus, duo le plus efficace, joueur aux partenaires les plus variés, match le plus serré et plus large victoire (quand on saisit des scores). Aucun record de durée : l'application ne connaît que le temps entre le lancement et la saisie, pas le temps de jeu. De quoi animer la remise des prix.
 - **Équilibre des matchs** : nombre de matchs de chacun, partenaires et adversaires différents, et combien de fois au plus on a retrouvé le même partenaire ou le même adversaire.
 - **Scores** (pétanque, mölkky, poules, tableau…) : points marqués, encaissés, différence et écart moyen.
+- **Niveaux estimés** (badminton en rotation continue) : le niveau déduit des résultats pour chaque joueur laissé « Inconnu », à reporter dans la liste des joueurs la fois suivante.
 
 Le bouton **📄 Télécharger le bilan PDF** produit un document à imprimer ou à envoyer aux joueurs : podium, classement complet, critères de départage, statistiques et historique de tous les matchs. Il fonctionne hors ligne, depuis l'exécutable.
 

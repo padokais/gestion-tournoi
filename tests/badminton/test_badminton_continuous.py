@@ -6,6 +6,8 @@ from badminton_continuous import (
     CONTINUOUS_ROTATION,
     cancel_match,
     create_continuous_tournament,
+    estimated_level_text,
+    estimated_levels,
     extra_match_player_count,
     finished_rounds,
     free_courts,
@@ -16,13 +18,14 @@ from badminton_continuous import (
     remaining_matches_to_target,
     set_target,
     start_match,
+    player_levels,
     started_match_counts,
     target_options,
     target_reached,
     waiting_players,
 )
 from badminton_workflow import continuous_ranking_rows, export_continuous_tournament
-from models import Match, Player, Team
+from models import Match, Player, Round, Team, Tournament
 from state_persistence import tournament_from_dict, tournament_to_dict
 
 
@@ -193,6 +196,34 @@ def test_players_are_well_mixed_over_a_whole_day(player_count, courts):
     assert level_ties / len(launched) > 0.85
     assert reunions / transitions < 0.25
     assert max(partners.values()) <= 2
+
+
+def test_players_without_level_follow_their_results():
+    # Paul (sans niveau) gagne avec des débutants contre des intermédiaires ; Hugo, confirmé
+    # saisi, perd tout : seul l'inconnu bouge.
+    players = [Player(id=0, name="Paul"), Player(id=1, name="Hugo", level=3)] + [
+        Player(id=index, name=f"Joueur {index}", level=1 if index < 5 else 2) for index in range(2, 8)
+    ]
+    by_id = {player.id: player for player in players}
+    played = [((0, 2), (5, 6), 1), ((0, 3), (6, 7), 1), ((0, 4), (5, 7), 1), ((1, 5), (6, 7), 2), ((1, 6), (5, 7), 2)]
+    rounds = [
+        Round(number, matches=[Match(Team(*(by_id[i] for i in team1)), Team(*(by_id[i] for i in team2)),
+                                     game="Badminton", winner=winner, court=1)])
+        for number, (team1, team2, winner) in enumerate(played, start=1)
+    ]
+    tournament = Tournament(players=players, rounds=rounds, mode="badminton", rotation=CONTINUOUS_ROTATION)
+
+    levels = player_levels(tournament)
+    assert levels[0] == 3 and levels[1] == 3
+    assert [(player.name, level) for player, level in estimated_levels(tournament)] == [("Paul", 3)]
+    assert estimated_level_text(3) == "↑ confirmé" and estimated_level_text(1) == "↓ débutant"
+    assert estimated_level_text(2) == "intermédiaire"
+
+
+def test_known_levels_give_no_estimate():
+    tournament = create_continuous_tournament(_players(8), courts=2)
+    assert estimated_levels(tournament) == []
+    assert player_levels(tournament) == {player.id: player.level for player in tournament.players}
 
 
 def test_mixed_teams_avoid_two_men_against_two_women():

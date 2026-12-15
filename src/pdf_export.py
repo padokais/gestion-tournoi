@@ -14,7 +14,7 @@ from datetime import datetime
 import unicodedata
 
 from app_paths import resource_root
-from tournament_report import TournamentReport
+from tournament_report import ESTIMATED_LEVELS_TEXT, TournamentReport
 
 FONT_DIR = resource_root() / "assets" / "fonts"
 _FONT = "DejaVu"
@@ -174,6 +174,10 @@ class _ReportPDF:
         if scores:
             self.heading("Scores")
             self.table(scores)
+        if report.estimated_levels:
+            self.heading("Niveaux estimés")
+            self.paragraph(ESTIMATED_LEVELS_TEXT)
+            self.table([{"Joueur": name, "Niveau estimé": level} for name, level in report.estimated_levels])
 
     def history(self) -> None:
         rows = self.report.match_rows()

@@ -91,6 +91,8 @@ def test_round_tournament_report_and_pdf():
     assert not report.has_scores and report.tiebreak
     # Le temps entre lancement et saisie n'est pas du temps de jeu : pas de record de durée.
     assert not any("min" in title for title, _ in report.records())
+    # Aucun niveau saisi : chacun reçoit un niveau estimé d'après ses résultats.
+    assert [name for name, _ in report.estimated_levels] == ["Alice", "Bob", "Chloé", "David"]
 
     pdf = report_to_pdf(report)
     assert pdf.startswith(b"%PDF") and len(pdf) > 5000

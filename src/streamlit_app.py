@@ -683,7 +683,8 @@ _GENDER_OPTIONS = ["", "H", "F"]
 def _render_player_levels(st, players: list[str]) -> tuple[dict[str, int], dict[str, str]]:
     st.caption(
         "Niveau et genre de chaque joueur (optionnels). Le genre évite les matchs "
-        "2 hommes contre 2 femmes en rotation continue."
+        "2 hommes contre 2 femmes en rotation continue. En rotation continue, un joueur "
+        "« Inconnu » part intermédiaire puis son niveau s'ajuste selon ses résultats."
     )
     levels: dict[str, int] = {}
     genders: dict[str, str] = {}
@@ -699,7 +700,7 @@ def _render_player_levels(st, players: list[str]) -> tuple[dict[str, int], dict[
                 selected = level_column.selectbox(
                     name,
                     options=list(_LEVEL_OPTIONS.keys()),
-                    format_func=lambda option: option or "—",
+                    format_func=lambda option: option or "Inconnu",
                     key=f"config_level_{name}",
                 )
                 if _LEVEL_OPTIONS[selected] is not None:

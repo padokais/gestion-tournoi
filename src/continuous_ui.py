@@ -10,6 +10,8 @@ from badminton_continuous import (
     estimated_minutes,
     cancel_match,
     court_game,
+    estimated_level_text,
+    estimated_levels,
     extra_match_player_count,
     finished_match_counts,
     finished_rounds,
@@ -112,6 +114,7 @@ def render_continuous_app(st, tournament, configuration) -> None:
     with _col_h:
         _render_player_history(st, tournament)
     _render_continuous_corrections(st, tournament)
+    _render_estimated_levels(st, tournament)
 
     st.subheader("Classement")
     if tournament.mode == "badminton":
@@ -523,6 +526,19 @@ def _render_continuous_corrections(st, tournament) -> None:
             record_result(tournament, number, winner)
             refresh_continuous_state(st)
             st.rerun()
+
+
+def _render_estimated_levels(st, tournament) -> None:
+    estimates = estimated_levels(tournament)
+    if not estimates:
+        return
+    with st.expander(f"Niveaux estimés ({len(estimates)} joueurs sans niveau saisi)"):
+        st.caption(
+            "Partis intermédiaires, ils montent ou descendent selon leurs résultats, en tenant compte "
+            "du niveau de leurs partenaires et adversaires. Les matchs suivants en tiennent compte. "
+            "Les joueurs dont le niveau a été saisi ne bougent jamais."
+        )
+        st.markdown(" · ".join(f"{player.name} : {estimated_level_text(level)}" for player, level in estimates))
 
 
 def player_history_rows(tournament, player_id: int) -> list[dict]:

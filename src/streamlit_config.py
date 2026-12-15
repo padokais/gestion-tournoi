@@ -29,6 +29,7 @@ PLAYER_LEVELS: dict[str, int] = {
     "confirmé": 3,
     "confirme": 3,
 }
+UNKNOWN_LEVEL = "inconnu"
 PLAYER_GENDERS: dict[str, str] = {"h": "H", "homme": "H", "f": "F", "femme": "F"}
 
 
@@ -273,6 +274,8 @@ def parse_players(players_text: str) -> tuple[list[str], dict[str, int], dict[st
             key_ascii = unicodedata.normalize("NFKD", key).encode("ascii", "ignore").decode("ascii")
             if level is None and (PLAYER_LEVELS.get(key) or PLAYER_LEVELS.get(key_ascii)):
                 level = PLAYER_LEVELS.get(key) or PLAYER_LEVELS.get(key_ascii)
+            elif key == UNKNOWN_LEVEL:
+                continue  # niveau laissé à estimer d'après les résultats
             elif gender is None and key in PLAYER_GENDERS:
                 gender = PLAYER_GENDERS[key]
             else:

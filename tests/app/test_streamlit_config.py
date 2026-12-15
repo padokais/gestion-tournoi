@@ -394,3 +394,11 @@ def test_player_genders_are_read_saved_and_exported():
     tournament = generate_from_streamlit_config(configuration)
     david = next(player for player in tournament.players if player.name == "David")
     assert david.gender == "H" and player_from_dict(player_to_dict(david)) == david
+
+
+def test_unknown_level_can_be_written_in_the_list():
+    from streamlit_config import parse_players
+
+    names_, levels, genders = parse_players("Hugo;inconnu;H\nPaul;Inconnu\nZoé;débutant")
+    assert names_ == ["Hugo", "Paul", "Zoé"]
+    assert levels == {"Zoé": 1} and genders == {"Hugo": "H"}
