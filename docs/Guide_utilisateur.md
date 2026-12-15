@@ -130,9 +130,11 @@ En rotation continue :
 
 - la file d'attente est triée par nombre de matchs joués, puis par temps d'attente ; les joueurs qui sortent du terrain passent en fin de file ;
 - chaque équipe évite d'abord d'associer deux gagnants ou deux perdants de leur dernier match, comme en mode par manches ;
+- on évite ensuite de reformer une paire de partenaires qui a déjà joué ensemble ;
+- les deux équipes ont ensuite, autant que possible, le même total de niveaux déclarés : au tournoi du 13/12, un seul niveau d'écart faisait gagner l'équipe la mieux notée 83 % du temps. Bien renseigner les niveaux compte donc beaucoup (un joueur sans niveau compte comme intermédiaire) ;
 - les joueurs qui sortent du même match sont ensuite répartis sur des matchs différents, pour bien brasser ;
 - si le genre des joueurs est renseigné (H/F), les matchs se jouent de préférence homme + femme contre homme + femme, sinon à composition égale (2 hommes contre 2 hommes, 2 femmes contre 2 femmes) ; 2 hommes contre 2 femmes n'est proposé qu'en dernier recours. Le tirage du 1er tour en tient compte aussi ;
-- ensuite, la proposition évite de répéter les mêmes partenaires, les joueurs déjà beaucoup croisés dans la journée, et équilibre les équipes selon les niveaux déclarés et les résultats ;
+- ensuite, la proposition évite les joueurs déjà beaucoup croisés dans la journée, et équilibre les équipes selon les niveaux déclarés et les résultats ;
 - après « Match terminé », le match suivant démarre automatiquement sur ce terrain : il suffit d'appeler les joueurs affichés ;
 - pour bien brasser, un terrain libéré peut attendre (« ⏳ En attente ») : avec moins de 20 joueurs, jusqu'à la fin de tous les matchs en cours ; à partir de 20 joueurs, jusqu'à ce qu'au moins 10 joueurs soient prêts. « Lancer quand même » passe outre ; sans aucun match en cours, le terrain repart toujours ;
 - si un joueur appelé n'est pas là, « Annuler le match » libère le terrain ; « Changer » permet alors de remplacer un joueur ou d'obtenir une autre proposition avant « Lancer le match » ;

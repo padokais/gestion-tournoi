@@ -178,8 +178,14 @@ def test_players_are_well_mixed_over_a_whole_day(player_count, courts):
     partners = Counter(
         team.ids() for rnd in tournament.rounds for team in (rnd.matches[0].team1, rnd.matches[0].team2)
     )
-    # Moins de 10 % des joueurs retrouvent quelqu'un de leur match précédent.
-    assert reunions / transitions < 0.1
+    # Partenaires puis niveaux égaux passent avant le brassage : presque tous les
+    # matchs à niveaux égaux, et peu de joueurs retrouvent quelqu'un de leur match précédent.
+    level_ties = sum(
+        sum(p.level for p in rnd.matches[0].team1.players()) == sum(p.level for p in rnd.matches[0].team2.players())
+        for rnd in launched
+    )
+    assert level_ties / len(launched) > 0.9
+    assert reunions / transitions < 0.2
     assert max(partners.values()) <= 2
 
 

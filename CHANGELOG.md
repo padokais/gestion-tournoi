@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- **Badminton, rotation continue, ordre des règles** : 1. un gagnant avec un perdant ; 2. pas de partenaire répété ; 3. **niveaux égaux** (nouveau : même total de niveaux déclarés dans les deux équipes) ; 4. pas de retrouvailles avec ceux de son match précédent ; 5. mixage H/F. Au 13/12, 99 matchs sur 140 avaient un écart, et un seul niveau d'écart faisait gagner l'équipe la mieux notée 83 % du temps. En simulation avec les joueurs du 13/12 : 86-94 % de matchs à niveaux égaux (contre 40-46 %), moins d'une paire de partenaires reformée par journée (contre 5-7) ; en contrepartie, à 16-20 joueurs, jusqu'à 1 joueur sur 6 retrouve un adversaire de son match précédent.
 - **Badminton, genre des joueurs (H/F)** : choix à l'écran à côté du niveau, ou `Nom;niveau;H` dans la liste et le YAML. En rotation continue, les matchs se jouent de préférence mixte contre mixte, sinon à composition égale ; 2 hommes contre 2 femmes seulement en dernier recours (règle placée juste après le brassage). Au 13/12, 14 matchs FF contre HH, tous perdus par les femmes ; en simulation : 0 %, et 97-99 % des matchs à composition égale.
 - **Badminton, rotation continue, brassage** (constaté au tournoi du 13/12 : 61 % des joueurs retrouvaient quelqu'un de leur match précédent, 21 % jouaient contre leur ex-partenaire) :
   - les joueurs qui sortent du même match ne sont plus regroupés, puis on évite ceux qu'on a déjà beaucoup croisés dans la journée ; les 4 joueurs sont choisis parmi les 10 premiers de la file (au lieu de 6) ;
