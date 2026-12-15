@@ -175,6 +175,11 @@ def test_public_view_celebrates_the_end_of_a_continuous_tournament(in_tmp):
         app.radio(f"continuous_winner_{rnd.number}").set_value(1).run()
         app = app.button(f"continuous_validate_{rnd.number}").click().run()
 
+    # L'égalité atteinte n'est pas forcément la fin : phase finale ou nouvelle égalité.
+    public = _public(in_tmp)
+    assert "Classement final" not in [header.value for header in public.subheader]
+
+    app.button("continuous_finish").click().run()
     public = _public(in_tmp)
     _assert_celebration_under_results(public)
     assert "ranking-table" in " ".join(markdown.value for markdown in public.markdown)

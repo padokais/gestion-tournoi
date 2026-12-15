@@ -264,6 +264,9 @@ def tournament_to_dict(tournament: Tournament) -> dict:
         "rotation": tournament.rotation,
         "paused_players": list(tournament.paused_players),
         "target_matches": tournament.target_matches,
+        "final_phase_from": tournament.final_phase_from,
+        "final_phase_first_match": tournament.final_phase_first_match,
+        "closed": tournament.closed,
     }
 
 
@@ -289,11 +292,16 @@ def tournament_from_dict(data: dict) -> Tournament:
         absences=list(data.get("absences") or []),
         rotation=str(data.get("rotation") or "manches"),
         paused_players=[int(player_id) for player_id in data.get("paused_players") or []],
-        target_matches=(
-            int(data["target_matches"]) if data.get("target_matches") is not None else None
-        ),
+        target_matches=_optional_int(data.get("target_matches")),
+        final_phase_from=_optional_int(data.get("final_phase_from")),
+        final_phase_first_match=_optional_int(data.get("final_phase_first_match")),
+        closed=bool(data.get("closed")),
     )
     return tournament
+
+
+def _optional_int(value) -> int | None:
+    return int(value) if value is not None else None
 
 
 def player_to_dict(player: Player) -> dict:

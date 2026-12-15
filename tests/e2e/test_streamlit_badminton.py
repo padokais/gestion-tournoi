@@ -319,3 +319,42 @@ def test_players_without_level_get_an_estimated_level(monkeypatch, tmp_path):
     tournament = app.session_state.tournament
     assert [player.level for player in tournament.players][-2:] == [None, None]
     assert any(expander.label.startswith("Niveaux estimés (2 joueurs") for expander in app.expander)
+
+
+def test_final_phase_after_equality(monkeypatch, tmp_path):
+    from badminton_continuous import in_final_phase, ongoing_matches
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TOURNOI_TABLE_BACKEND", "html")
+    app_path = Path(__file__).parents[2] / "src" / "streamlit_app.py"
+    app = AppTest.from_file(str(app_path), default_timeout=60).run()
+    app.selectbox("config_mode").set_value("badminton").run()
+    app.radio("config_badminton_rotation").set_value("continue").run()
+    app.text_area("config_players").set_value("\n".join(f"Joueur {i}" for i in range(1, 9)))
+    app.number_input("config_courts").set_value(2)
+    app.run()
+    app = app.button("launch_tournament").click().run(timeout=60)
+    tournament = app.session_state.tournament
+    tournament.target_matches = 1
+    for rnd in list(tournament.rounds):
+        app.radio(f"continuous_winner_{rnd.number}").set_value(1).run()
+        app = app.button(f"continuous_validate_{rnd.number}").click().run()
+
+    # Égalité atteinte : phase finale, fin du tournoi ou retour au mode classique.
+    assert app.button("continuous_finish") and app.button("continuous_classic")
+    app.selectbox("continuous_final_matches").set_value(2).run()
+    app = app.button("continuous_final_start").click().run()
+    tournament = app.session_state.tournament
+    assert not list(app.exception)
+    assert in_final_phase(tournament) and len(ongoing_matches(tournament)) == 2
+    assert any("Phase finale : manche 1/2" in info.value for info in app.info)
+
+    # La manche suivante part d'un bloc quand tous les matchs sont terminés.
+    first, second = sorted(ongoing_matches(tournament).values(), key=lambda rnd: rnd.number)
+    app.radio(f"continuous_winner_{first.number}").set_value(1).run()
+    app = app.button(f"continuous_validate_{first.number}").click().run()
+    assert len(ongoing_matches(app.session_state.tournament)) == 1
+    app.radio(f"continuous_winner_{second.number}").set_value(2).run()
+    app = app.button(f"continuous_validate_{second.number}").click().run()
+    assert len(ongoing_matches(app.session_state.tournament)) == 2
+    assert any("manche 2/2" in info.value for info in app.info)

@@ -8,7 +8,15 @@ from badminton_continuous import (
     create_continuous_tournament,
     estimated_level_text,
     estimated_levels,
+    FINAL_PHASE_WAIT,
     extra_match_player_count,
+    final_phase_options,
+    final_phase_progress,
+    final_round_plan,
+    in_final_phase,
+    leave_final_phase,
+    start_final_phase,
+    start_final_round,
     finished_rounds,
     free_courts,
     launch_wait_reason,
@@ -460,3 +468,80 @@ def test_player_history_lists_partners_opponents_and_results():
     assert rows[0]["Résultat"] == "Gagné"
     assert rows[0]["Partenaire"] == first.matches[0].team1.player2.name
     assert rows[0]["Lieu"] == "Terrain 1"
+
+
+def _play_to_equality(player_count: int, courts: int, target: int):
+    import random
+
+    random.seed(player_count)
+    rng = random.Random(player_count)
+    tournament = create_continuous_tournament(_players(player_count), courts=courts)
+    set_target(tournament, target)
+    while not target_reached(tournament):
+        for rnd in list(ongoing_matches(tournament).values()):
+            record_result(tournament, rnd.number, rng.choice([1, 2]))
+        for court in free_courts(tournament):
+            proposal = propose_match(tournament, court)
+            if proposal is not None:
+                start_match(tournament, proposal)
+    return tournament
+
+
+def test_final_round_groups_neighbours_in_the_ranking(monkeypatch):
+    import badminton_continuous
+
+    tournament = _play_to_equality(20, courts=5, target=2)
+    order = [player.name for player in reversed(tournament.players)]
+    monkeypatch.setattr(badminton_continuous, "_ranking_names", lambda _tournament: order)
+    rounds = start_final_phase(tournament, 1)
+    rank = {name: index + 1 for index, name in enumerate(order)}
+    teams = [
+        tuple(sorted(rank[player.name] for player in team.players()) for team in (match.team1, match.team2))
+        for match in (rnd.matches[0] for rnd in rounds)
+    ]
+    # 20 joueurs : deux groupes de 8 (1+8 contre 2+7, 3+6 contre 4+5) puis un reste de 4.
+    assert teams == [
+        ([1, 8], [2, 7]), ([3, 6], [4, 5]),
+        ([9, 16], [10, 15]), ([11, 14], [12, 13]),
+        ([17, 20], [18, 19]),
+    ]
+    assert [rnd.matches[0].court for rnd in rounds] == [1, 2, 3, 4, 5]
+
+
+def test_final_phase_plays_whole_rounds_until_equality():
+    tournament = _play_to_equality(28, courts=5, target=4)
+    assert [option["matches"] for option in final_phase_options(tournament)] == [1, 2, 3, 4, 5]
+    rounds = start_final_phase(tournament, 5)
+    assert in_final_phase(tournament) and len(rounds) == 5
+    assert final_phase_progress(tournament) == (1, 7)
+
+    record_result(tournament, rounds[0].number, 1)
+    # Les groupes dépendent du classement : on attend la fin de toute la manche.
+    assert launch_wait_reason(tournament) == FINAL_PHASE_WAIT
+    assert propose_match(tournament, rounds[0].matches[0].court) is None
+    assert final_round_plan(tournament) == []
+
+    while not target_reached(tournament):
+        for rnd in list(ongoing_matches(tournament).values()):
+            record_result(tournament, rnd.number, 1)
+        start_final_round(tournament)
+    assert set(started_match_counts(tournament).values()) == {9}
+    assert final_phase_progress(tournament) == (7, 7)
+
+    leave_final_phase(tournament)
+    assert not in_final_phase(tournament) and tournament.target_matches is None
+
+
+def test_final_phase_only_offers_equal_endings():
+    # 26 joueurs : un match de plus chacun ferait 26 places, pas un multiple de 4.
+    tournament = _play_to_equality(26, courts=5, target=2)
+    assert [option["matches"] for option in final_phase_options(tournament)] == [2, 4]
+
+
+def test_final_phase_is_saved():
+    tournament = _play_to_equality(8, courts=2, target=1)
+    start_final_phase(tournament, 2)
+    tournament.closed = True
+    restored = tournament_from_dict(tournament_to_dict(tournament))
+    assert (restored.final_phase_from, restored.final_phase_first_match, restored.closed) == (1, 3, True)
+    assert in_final_phase(restored)

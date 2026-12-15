@@ -2302,11 +2302,12 @@ def _styled_ranking_dataframe(rows, total_rows: int | None = None):
     import pandas as pd
 
     dataframe = pd.DataFrame(rows)
+    # Pourcentages à une décimale : « 48.5 » et « 48 », pas « 48.000000 ».
     return dataframe.style.apply(
         _ranking_row_style,
         axis=1,
         total_rows=total_rows or len(dataframe),
-    )
+    ).format(lambda value: f"{value:g}" if isinstance(value, float) else value)
 
 
 def _apply_global_style(st) -> None:

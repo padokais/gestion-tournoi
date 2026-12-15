@@ -13,6 +13,13 @@ from badminton_continuous import (
     estimated_level_text,
     estimated_levels,
     extra_match_player_count,
+    final_phase_options,
+    final_phase_progress,
+    final_round_plan,
+    in_final_phase,
+    leave_final_phase,
+    start_final_phase,
+    start_final_round,
     finished_match_counts,
     finished_rounds,
     finished_tournament,
@@ -182,6 +189,11 @@ def _start_waiting_courts(st, tournament, freed_court: int) -> None:
     if reason is not None:
         st.session_state.continuous_notice = f"{_court_title(tournament, freed_court)} libéré, {reason}."
         return
+    if in_final_phase(tournament):
+        rounds = start_final_round(tournament)
+        if rounds:
+            st.session_state.continuous_notice = _final_round_notice(tournament, rounds)
+        return
     notices = []
     courts = [freed_court] + [court for court in free_courts(tournament) if court != freed_court]
     for court in courts:
@@ -213,6 +225,9 @@ def _render_continuous_free_court(
     excluded_ids: set[int],
     match_counts: Counter,
 ) -> set[int]:
+    if in_final_phase(tournament):
+        _render_final_free_court(st, tournament, court)
+        return set()
     skips = st.session_state.setdefault("continuous_skips", {})
     proposal = propose_match(tournament, court, excluded_ids, skips.get(court, 0))
     wait_reason = launch_wait_reason(tournament)
@@ -224,7 +239,9 @@ def _render_continuous_free_court(
             trio = continuous_two_vs_one_players(tournament, excluded_ids)
             if trio is not None:
                 return _render_continuous_two_vs_one(st, tournament, court, trio)
-            if tournament.target_matches is not None:
+            if target_reached(tournament):
+                st.info("Égalité atteinte : choisissez la suite au-dessus des terrains.")
+            elif tournament.target_matches is not None:
                 st.info("Rien à lancer ici : le tournoi se termine sur les autres terrains.")
             else:
                 st.info("Pas assez de joueurs disponibles pour lancer un match.")
@@ -294,6 +311,26 @@ def _render_continuous_free_court(
     return set(selected_ids)
 
 
+def _render_final_free_court(st, tournament, court: int) -> None:
+    """Phase finale : la manche se lance d'un bloc, groupes faits sur le classement du moment."""
+    with st.container(border=True):
+        st.markdown(f"**{_court_title(tournament, court)}** · libre")
+        if ongoing_matches(tournament):
+            st.caption("⏳ La manche finale suivante démarre quand tous les matchs sont terminés.")
+            return
+        match = next((match for match in final_round_plan(tournament) if match.court == court), None)
+        if match is None:
+            st.info("Pas de match sur ce terrain pour cette manche.")
+            return
+        st.markdown(f"**Éq. A** · {match.team1}  \n**Éq. B** · {match.team2}")
+        if st.button("Lancer la manche", key=f"continuous_final_round_{court}", type="primary",
+                     use_container_width=True):
+            rounds = start_final_round(tournament)
+            st.session_state.continuous_notice = _final_round_notice(tournament, rounds)
+            refresh_continuous_state(st)
+            st.rerun()
+
+
 def _render_continuous_two_vs_one(st, tournament, court: int, trio: list[Player]) -> set[int]:
     """Trois joueurs en attente et ce terrain libre : ils attendent ou jouent un 2 contre 1."""
     names = {player.id: player.name for player in trio}
@@ -361,11 +398,30 @@ def _render_continuous_balance(st, tournament, ongoing: dict) -> None:
             if extra_players
             else ""
         )
-        st.success(
-            f"Objectif atteint : tous les joueurs ont joué {target} matchs.{extra_text} "
-            "Vous pouvez arrêter le tournoi."
+        if tournament.closed:
+            st.success("Tournoi terminé : le classement final et le bilan PDF sont ci-dessous.")
+            if st.button("Reprendre le tournoi", key="continuous_reopen"):
+                tournament.closed = False
+                refresh_continuous_state(st)
+                st.rerun()
+            return
+        st.success(f"Égalité atteinte : tous les joueurs ont joué {target} matchs.{extra_text}")
+        _render_after_target_choices(st, tournament)
+        return
+    if in_final_phase(tournament):
+        current, total = final_phase_progress(tournament)
+        st.info(
+            f"Phase finale : manche {current}/{total}, objectif {target} matchs par joueur. "
+            "Groupes de 8 voisins au classement : 1er + 8e contre 2e + 7e, 3e + 6e contre 4e + 5e. "
+            "La manche suivante démarre quand tous les matchs sont terminés."
         )
-    elif target is not None:
+        if st.button("Abandonner la phase finale", key="continuous_final_leave",
+                     help="Revenir à la rotation classique, sans objectif de fin."):
+            leave_final_phase(tournament)
+            refresh_continuous_state(st)
+            st.rerun()
+        return
+    if target is not None:
         extra_text = (
             f" {extra_players} joueur(s) en joueront {target + 1} pour compléter le "
             "dernier match (un match occupe 4 places)."
@@ -386,7 +442,7 @@ def _render_continuous_balance(st, tournament, ongoing: dict) -> None:
             f"À {lowest} match(s) : {behind_text}."
         )
 
-    with st.expander("Terminer le tournoi à égalité de matchs", expanded=target is not None):
+    with st.expander("Terminer la manche à égalité de matchs", expanded=target is not None):
         if target is not None:
             if st.button("Annuler l'objectif", key="continuous_target_clear"):
                 set_target(tournament, None)
@@ -394,6 +450,60 @@ def _render_continuous_balance(st, tournament, ongoing: dict) -> None:
                 st.rerun()
             return
         _render_continuous_target_choices(st, tournament)
+
+
+def _render_after_target_choices(st, tournament) -> None:
+    """Égalité atteinte : phase finale, fin du tournoi ou retour à la rotation classique."""
+    final_column, finish_column, classic_column = st.columns(3)
+    if tournament.mode == "badminton":
+        with final_column:
+            _render_final_phase_choice(st, tournament)
+    with finish_column:
+        st.caption("Le classement actuel devient le classement final.")
+        if st.button("Terminer le tournoi", key="continuous_finish", use_container_width=True):
+            tournament.closed = True
+            refresh_continuous_state(st)
+            st.rerun()
+    with classic_column:
+        st.caption("Reprendre la rotation habituelle, puis choisir une nouvelle égalité de matchs.")
+        if st.button("Repartir en mode classique", key="continuous_classic", use_container_width=True):
+            leave_final_phase(tournament)
+            refresh_continuous_state(st)
+            st.rerun()
+
+
+def _render_final_phase_choice(st, tournament) -> None:
+    options = {option["matches"]: option for option in final_phase_options(tournament)}
+    matches = st.selectbox(
+        "Matchs de phase finale",
+        options=list(options),
+        index=len(options) - 1,
+        format_func=lambda count: f"{count} match(s) chacun",
+        key="continuous_final_matches",
+    )
+    option = options[matches]
+    detail = f"{option['remaining_matches']} matchs, par groupes de 8 voisins au classement."
+    minutes = estimated_minutes(tournament, option["remaining_matches"])
+    if minutes is not None:
+        detail += f" Fin dans ≈ {_duration_text(minutes)}."
+    if option["extra_players"]:
+        detail += f" {option['extra_players']} joueur(s) avec un match de plus."
+    st.caption(detail)
+    if st.button("Passer en phase finale", key="continuous_final_start", type="primary",
+                 use_container_width=True):
+        rounds = start_final_phase(tournament, matches)
+        st.session_state.continuous_notice = _final_round_notice(tournament, rounds)
+        refresh_continuous_state(st)
+        st.rerun()
+
+
+def _final_round_notice(tournament, rounds) -> str:
+    current, total = final_phase_progress(tournament)
+    calls = "  \n".join(
+        f"{_court_title(tournament, rnd.matches[0].court)} : {rnd.matches[0].team1} contre {rnd.matches[0].team2}"
+        for rnd in rounds
+    )
+    return f"Phase finale, manche {current}/{total} : appelez  \n{calls}"
 
 
 def _render_continuous_target_choices(st, tournament) -> None:

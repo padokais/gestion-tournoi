@@ -2,6 +2,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 import table_rendering
 
 
@@ -116,3 +118,14 @@ def test_long_ranking_is_split_in_two_tables_keeping_last_place_color(monkeypatc
     assert "J15<" in rendered[0] and "J16<" in rendered[1]
     assert 'class="ranking-last"' in rendered[1]
     assert 'class="ranking-last"' not in rendered[0]
+
+
+def test_dataframe_ranking_shows_percentages_with_one_decimal():
+    pytest.importorskip("pandas")
+    from streamlit_app import _styled_ranking_dataframe
+
+    html = _styled_ranking_dataframe([
+        {"Rang": 1, "Joueur": "Alice", "Difficulté du parcours": 48.5},
+        {"Rang": 2, "Joueur": "Bob", "Difficulté du parcours": 48.0},
+    ]).to_html()
+    assert ">48.5<" in html and ">48<" in html and "000" not in html

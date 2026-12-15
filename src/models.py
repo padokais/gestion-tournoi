@@ -89,3 +89,9 @@ class Tournament:
     rotation: str = "manches"
     paused_players: list[int] = field(default_factory=list)
     target_matches: int | None = None
+    # Phase finale (rotation continue) : nombre de matchs de chacun à son début,
+    # et numéro de son premier match.
+    final_phase_from: int | None = None
+    final_phase_first_match: int | None = None
+    # L'organisateur a choisi « Terminer le tournoi ».
+    closed: bool = False

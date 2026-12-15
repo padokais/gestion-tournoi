@@ -26,6 +26,11 @@ MIN_MATCH_MINUTES = 1
 SMALL_TOURNAMENT_PLAYERS = 20
 FIRST_WAVE_DRAWS = 50
 MIN_READY_PLAYERS = 10
+# Phase finale : groupes de 8 voisins au classement (1er + 8e contre 2e + 7e,
+# 3e + 6e contre 4e + 5e), pour départager en fin de tournoi.
+FINAL_GROUP_SIZE = 8
+MAX_FINAL_MATCHES = 5
+FINAL_PHASE_WAIT = "phase finale : la manche suivante démarre quand tous les matchs sont terminés"
 
 
 def is_continuous(tournament: Tournament | None) -> bool:
@@ -124,6 +129,8 @@ def launch_wait_reason(tournament: Tournament) -> str | None:
     """
     if tournament.mode == "jeux_insolites" or not ongoing_matches(tournament):
         return None
+    if in_final_phase(tournament):
+        return FINAL_PHASE_WAIT
     if len(active_players(tournament)) < SMALL_TOURNAMENT_PLAYERS:
         return "en attente de la fin des autres matchs"
     ready = len(waiting_players(tournament))
@@ -274,6 +281,8 @@ def propose_match(
     choisis parmi les suivants pour limiter les partenaires et adversaires
     répétés, puis pour équilibrer les équipes. ``skip`` donne l'option suivante.
     """
+    if in_final_phase(tournament):
+        return next((match for match in final_round_plan(tournament) if match.court == court), None)
     queue = [
         player
         for player in waiting_players(tournament)
@@ -362,6 +371,89 @@ def cancel_match(tournament: Tournament, match_number: int) -> None:
     if rnd.matches[0].winner is not None:
         raise ValueError("Un match terminé ne peut pas être annulé.")
     tournament.rounds.remove(rnd)
+
+
+def in_final_phase(tournament: Tournament) -> bool:
+    return tournament.final_phase_from is not None and tournament.target_matches is not None
+
+
+def final_phase_options(tournament: Tournament) -> list[dict[str, int]]:
+    """Nombres de matchs de phase finale proposés (1 à 5), avec égalité parfaite si possible."""
+    counts = started_match_counts(tournament)
+    base = max([counts[player.id] for player in active_players(tournament)] + [0])
+    options = []
+    for matches in range(1, MAX_FINAL_MATCHES + 1):
+        deficit, extras = _target_slots(tournament, base + matches, counts)
+        options.append({"matches": matches, "remaining_matches": (deficit + extras) // 4, "extra_players": extras})
+    perfect = [option for option in options if option["extra_players"] == 0]
+    return perfect or options
+
+
+def start_final_phase(tournament: Tournament, matches: int) -> list[Round]:
+    """Passe en phase finale pour ``matches`` matchs de plus chacun, et lance la 1re manche."""
+    if ongoing_matches(tournament):
+        raise ValueError("La phase finale démarre quand tous les matchs sont terminés.")
+    counts = started_match_counts(tournament)
+    base = max(counts[player.id] for player in active_players(tournament))
+    set_target(tournament, base + matches)
+    tournament.final_phase_from = base
+    tournament.final_phase_first_match = max((rnd.number for rnd in tournament.rounds), default=0) + 1
+    tournament.closed = False
+    return start_final_round(tournament)
+
+
+def leave_final_phase(tournament: Tournament) -> None:
+    """Retour à la rotation classique, sans objectif de fin."""
+    tournament.final_phase_from = None
+    tournament.final_phase_first_match = None
+    tournament.closed = False
+    set_target(tournament, None)
+
+
+def final_round_plan(tournament: Tournament) -> list[Match]:
+    """Matchs de la prochaine manche finale, terrain par terrain.
+
+    Jouent ceux qui ont le moins de matchs (puis qui attendent le plus) ; ils sont
+    rangés selon le classement du moment puis groupés par 8 voisins : 1er + 8e
+    contre 2e + 7e, 3e + 6e contre 4e + 5e. Un reste de 4 joue 1er + 4e contre 2e + 3e.
+    """
+    if ongoing_matches(tournament) or not in_final_phase(tournament):
+        return []
+    queue = waiting_players(tournament)
+    match_count = min(tournament.courts or 0, len(queue) // 4, remaining_matches_to_target(tournament))
+    playing = {player.id: player for player in queue[: 4 * match_count]}
+    rank = {name: index for index, name in enumerate(_ranking_names(tournament))}
+    ranked = sorted(playing.values(), key=lambda player: rank.get(player.name, len(rank)))
+    matches = []
+    for start in range(0, len(ranked), FINAL_GROUP_SIZE):
+        group = ranked[start:start + FINAL_GROUP_SIZE]
+        size = len(group)
+        for index in range(0, size // 2, 2):
+            team1 = Team(group[index], group[size - 1 - index])
+            team2 = Team(group[index + 1], group[size - 2 - index])
+            matches.append(Match(team1, team2, game="Badminton", court=len(matches) + 1))
+    return matches
+
+
+def start_final_round(tournament: Tournament) -> list[Round]:
+    """Lance toute la manche finale d'un coup : chaque groupe dépend du classement."""
+    return [start_match(tournament, match) for match in final_round_plan(tournament)]
+
+
+def final_phase_progress(tournament: Tournament) -> tuple[int, int] | None:
+    """(manche en cours ou dernière lancée, nombre total de manches) en phase finale."""
+    if not in_final_phase(tournament):
+        return None
+    started = sum(1 for rnd in tournament.rounds if rnd.number >= (tournament.final_phase_first_match or 0))
+    per_round = max(1, min(tournament.courts or 1, len(active_players(tournament)) // 4))
+    total = -(-(started + remaining_matches_to_target(tournament)) // per_round)
+    return -(-started // per_round), total
+
+
+def _ranking_names(tournament: Tournament) -> list[str]:
+    from badminton_ranking import badminton_ranking_rows
+
+    return [str(row["Joueur"]) for row in badminton_ranking_rows(finished_tournament(tournament))]
 
 
 def _options_keeping_target_reachable(

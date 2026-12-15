@@ -342,19 +342,32 @@ def _render_round_tournament(st, data: dict) -> None:
 
 
 def _round_tournament_finished(tournament, state: dict) -> bool:
-    """Badminton ou jeux insolites : plus aucun match à jouer."""
+    """Badminton ou jeux insolites : plus aucun match à jouer.
+
+    Rotation continue : une égalité de matchs atteinte n'est pas forcément la fin
+    (phase finale, ou nouvelle égalité) ; l'organisateur choisit « Terminer le tournoi ».
+    """
     from badminton_continuous import is_continuous, ongoing_matches, propose_match, target_reached
 
     if not is_continuous(tournament):
         return len(state["played_rounds"]) >= len(tournament.rounds)
     if ongoing_matches(tournament):
         return False
-    return target_reached(tournament) or propose_match(tournament, 1) is None
+    if tournament.closed:
+        return True
+    return not target_reached(tournament) and propose_match(tournament, 1) is None
 
 
 def _render_continuous_courts(st, tournament) -> None:
     """Rotation continue : terrains occupés puis les deux prochains matchs appelés."""
-    from badminton_continuous import court_game, ongoing_matches, propose_match
+    from badminton_continuous import (
+        court_game,
+        final_phase_progress,
+        final_round_plan,
+        in_final_phase,
+        ongoing_matches,
+        propose_match,
+    )
 
     workshops = tournament.mode == "jeux_insolites"
     ongoing = sorted(ongoing_matches(tournament).items())
@@ -368,6 +381,14 @@ def _render_continuous_courts(st, tournament) -> None:
         )
         for court, rnd in ongoing
     ])
+    if in_final_phase(tournament):
+        current, total = final_phase_progress(tournament)
+        st.caption(f"🏆 Phase finale · manche {current}/{total} : groupes de voisins au classement")
+        plan = final_round_plan(tournament)
+        if plan:
+            st.subheader("⬇️ Manche suivante")
+            _render_cards(st, [(f"Terrain {match.court}", str(match.team1), str(match.team2), False) for match in plan])
+        return
     next_matches: list[tuple[str, str, str, bool]] = []
     excluded: set[int] = set()
     for label in ("Prochain match", "Match suivant"):
