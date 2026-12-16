@@ -43,4 +43,5 @@ jobs:
           name: Tournoi-${{ runner.os }}-Python312
           path: dist/Tournoi/
           if-no-files-found: error
+          retention-days: 3
 
