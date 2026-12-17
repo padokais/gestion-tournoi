@@ -11,3 +11,8 @@ dist/
 .idea/
 .vscode/
 config_tournoi_*.yaml
+
+# Configurations réelles (prénoms de vrais joueurs) : jamais dans le dépôt
+config_tournoi.yaml
+config_tournoi_*.yaml
+!config_*_example.yaml
