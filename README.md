@@ -60,6 +60,15 @@ Sous Windows (PowerShell), utiliser
 `$env:TOURNOI_TABLE_BACKEND = "html"`. Le mode `html` est recommandé sur un
 processeur sans SSE4.2. La borne `numpy<2.4` est intentionnelle.
 
+Sur un processeur sans AVX2 (SSE4a ou antérieur), PyArrow — dépendance
+transitive de Streamlit — génère une instruction illégale dès l'import et
+fait planter les workers de test. Il faut le désinstaller après chaque
+`pip install` :
+
+```bash
+pip uninstall pyarrow -y
+```
+
 ## Configuration
 
 Chaque tournoi peut être décrit dans un fichier YAML placé à côté du projet (ou
