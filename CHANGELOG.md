@@ -2,6 +2,10 @@
 
 ## Non publié
 
+## v2026.12.17 (17/12/2026)
+
+Première version publique : code sur https://github.com/padokais/gestion-tournoi, exécutables Windows et Linux dans les Releases. Les configurations réelles (`config_tournoi*.yaml`, prénoms des joueurs) ne sont plus suivies par git. Exécutables de l'intégration continue conservés 3 jours.
+
 - **Badminton, rotation continue, phase finale** : une fois l'égalité de matchs atteinte, trois choix : passer en phase finale (1 à 5 matchs, égalité parfaite), terminer le tournoi, ou repartir en mode classique jusqu'à une nouvelle égalité. En phase finale, chaque manche se lance d'un bloc quand tous les matchs sont terminés ; les joueurs sont groupés par 8 voisins au classement (1er + 8e contre 2e + 7e, 3e + 6e contre 4e + 5e). En simulation du 13/12 (17 matchs puis 5 de plus) : corrélation entre classement et vrai niveau 0,56 au lieu de 0,31, podium juste 1,2/3 au lieu de 0,9 (groupes de 4 : 0,53). La fin de la phase finale termine le tournoi d'office. L'écran public n'affiche plus le podium dès l'égalité, mais quand l'organisateur choisit « Terminer le tournoi ». Bouton renommé « Terminer la manche à égalité de matchs ».
 - **Classement** : les pourcentages de départage s'affichent « 48.5 » au lieu de « 48.500000 ».
 
